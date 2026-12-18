@@ -16,9 +16,9 @@
  *    Log's date histograms, Sighting's date grouping, the dashboard evolution
  *    widgets, AccessLog's table maintenance, Correlation's on-demand counters -
  *    so the assertions double as a record of the statement each future call site
- *    has to keep producing. Phase 8 changes live MySQL paths for a benefit that
- *    only materialises on an engine nobody runs yet; this is where "unchanged on
- *    MySQL" stops being a claim.
+ *    has to keep producing. The migration work changes live MySQL paths for a
+ *    benefit that only materialises on an engine nobody runs yet; this is
+ *    where "unchanged on MySQL" stops being a claim.
  *
  * 2. **The PostgreSQL rendering is valid PostgreSQL**, including the two places
  *    it is deliberately not the obvious transliteration: `(x)::date` rather than
@@ -132,6 +132,41 @@ class SqlDialectTest extends TestCase
         $this->assertSame(
             "to_char(date_created, 'YYYY-MM')",
             $this->pgsql->formatYearMonth('date_created')
+        );
+    }
+
+    public function testYearOf()
+    {
+        $this->assertSame('YEAR(d)', $this->mysql->yearOf('d'));
+        $this->assertSame('EXTRACT(YEAR FROM d)', $this->pgsql->yearOf('d'));
+    }
+
+    public function testLatestBy()
+    {
+        $this->assertSame(
+            "SUBSTRING_INDEX(GROUP_CONCAT(v ORDER BY o DESC), ',', 1)",
+            $this->mysql->latestBy('v', 'o')
+        );
+        $this->assertSame(
+            '(ARRAY_AGG(v ORDER BY o DESC))[1]',
+            $this->pgsql->latestBy('v', 'o')
+        );
+    }
+
+    /**
+     * MySQL's two-argument COUNT(DISTINCT) skips a row with a NULL member;
+     * a PostgreSQL row value with one is not NULL, so it would be counted.
+     */
+    public function testCountDistinctPairSkipsANullMemberOnBothEngines()
+    {
+        $this->assertSame(
+            'COUNT(DISTINCT a, b)',
+            $this->mysql->countDistinctPair('a', 'b')
+        );
+        $this->assertSame(
+            'COUNT(DISTINCT CASE WHEN a IS NOT NULL AND b IS NOT NULL'
+                . ' THEN ROW(a, b) END)',
+            $this->pgsql->countDistinctPair('a', 'b')
         );
     }
 
@@ -275,6 +310,9 @@ class SqlDialectTest extends TestCase
             $this->pgsql->unixTimestamp('created'),
             $this->pgsql->fromUnixtime('t'),
             $this->pgsql->formatYearMonth('created'),
+            $this->pgsql->yearOf('created'),
+            $this->pgsql->latestBy('v', 'o'),
+            $this->pgsql->countDistinctPair('a', 'b'),
             $this->pgsql->regexpMatch('col', 'x'),
             $this->pgsql->binaryLiteral('x'),
             $this->pgsql->bytesOf('x'),

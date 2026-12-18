@@ -14,15 +14,15 @@ exact bytes shipped with this release.
 ## Why not in the global asset bundle
 
 The libraries here are scoped to specific views (currently: the
-event-template builder in the Overmind theme). Adding them to the
-layout-level asset set (`app/View/Themed/Overmind/Layouts/default.ctp`)
+event-template builder). Adding them to the
+layout-level asset set (`app/View/Layouts/default.ctp`)
 or to the `mispOvermind` bundle would push their cost onto every
 Overmind page — including high-traffic pages like the events index —
 even though the vast majority of requests never need them.
 
 **Loading rule:** include these files per-view via the `$additionalJs`
 array in the specific view that needs them. For example, the builder's
-`add.ctp` / `edit.ctp` under `app/View/Themed/Overmind/EventTemplates/`
+`add.ctp` / `edit.ctp` under `app/View/EventTemplates/`
 sets `$this->set('additionalJs', ['vendor/sortablejs/Sortable.min', ...])`
 before the content fetch. Do **not** add entries for these libraries to
 `default.ctp` or to `mispOvermind.js`.

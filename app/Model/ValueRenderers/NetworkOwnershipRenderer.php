@@ -12,12 +12,25 @@
  * announcement, so a read that took the first value would draw a
  * single prefix and quietly assert it was the whole of what the holder
  * announces.
+ *
+ * The holder is read from the structured name fields only. `description`
+ * is free text (mmdb_lookup fills it with its database's build notes), so
+ * it is kept as a note and never headlined.
  */
 class NetworkOwnershipRenderer extends ValueRendererBase
 {
     public $id = 'network-ownership';
 
     public $templates = array('asn');
+
+    public $modules = array(
+        'bgpranking', 'censys_enrich', 'dshield', 'geoip_asn',
+        'google_threat_intelligence', 'internetdata', 'ipapi_is', 'ipasn',
+        'ipgeolocation', 'ipinfo', 'lamis_network', 'mmdb_lookup', 'modat',
+        'peeringdb', 'qintel_qsentry', 'ripestat', 'robtex', 'url_dns',
+        'urlscan', 'virustotal', 'virustotal_public', 'vpndetection', 'whisper',
+        'whoisfreaks',
+    );
 
     public $compact = 'Values/Renderers/network_ownership_compact';
 
@@ -26,12 +39,26 @@ class NetworkOwnershipRenderer extends ValueRendererBase
     public $eventUse = self::EVENT_SET;
 
     /** Who holds it, in the order the templates prefer to say it. */
-    const HOLDER = array('description', 'organization', 'name');
+    const HOLDER = array('organization', 'name');
 
     public function __construct()
     {
         $this->description = __('The autonomous system an address is'
             . ' announced from, and its prefixes.');
+    }
+
+    public function sample()
+    {
+        return array('objects' => array(
+            $this->sampleObject('ipasn', 'asn', array(
+                'asn' => 'AS64500',
+                'organization' => 'Example Networks',
+                'description' => 'EXAMPLE-NET',
+                'country' => 'LU',
+                'subnet-announced' => array('203.0.113.0/24',
+                    '198.51.100.0/24'),
+            )),
+        ));
     }
 
     public function matches(array $objects, array $attributes)
@@ -58,6 +85,7 @@ class NetworkOwnershipRenderer extends ValueRendererBase
                 $systems[$asn] = array(
                     'asn' => $asn,
                     'holder' => $this->firstValue($object, self::HOLDER),
+                    'note' => $this->value($object, 'description'),
                     'country' => $this->value($object, 'country'),
                     'prefixes' => array(),
                     'first' => $this->stamp(
@@ -70,11 +98,7 @@ class NetworkOwnershipRenderer extends ValueRendererBase
                 );
             }
             foreach ($prefixes as $prefix) {
-                if (!in_array($prefix, $systems[$asn]['prefixes'],
-                    true)
-                ) {
-                    $systems[$asn]['prefixes'][] = $prefix;
-                }
+                $systems[$asn]['prefixes'][$prefix] = true;
             }
             $module = $object['module'] ?? null;
             if ($module !== null
@@ -89,13 +113,22 @@ class NetworkOwnershipRenderer extends ValueRendererBase
              * full form shows rather than one the compact form picks a
              * winner in.
              */
-            foreach (array('holder', 'country') as $field) {
+            $found = array(
+                'holder' => $this->firstValue($object, self::HOLDER),
+                'note' => $this->value($object, 'description'),
+                'country' => $this->value($object, 'country'),
+            );
+            foreach ($found as $field => $one) {
                 if ($systems[$asn][$field] === null) {
-                    $systems[$asn][$field] = $field === 'holder'
-                        ? $this->firstValue($object, self::HOLDER)
-                        : $this->value($object, 'country');
+                    $systems[$asn][$field] = $one;
                 }
             }
+        }
+        foreach ($systems as $asn => $system) {
+            $systems[$asn]['prefixes'] = array_map(
+                'strval',
+                array_keys($system['prefixes'])
+            );
         }
         $newest = $this->newest($objects);
         $headline = null;
@@ -111,6 +144,20 @@ class NetworkOwnershipRenderer extends ValueRendererBase
             'headline' => $headline === false ? null : $headline,
             'sources' => $this->sources($objects),
         );
+    }
+
+    public function agreement(array $prepared)
+    {
+        $said = array();
+        foreach ((array)($prepared['systems'] ?? array()) as $system) {
+            $label = $system['holder'] === null
+                ? $system['asn']
+                : $system['asn'] . ' (' . $system['holder'] . ')';
+            foreach ($system['sources'] as $module) {
+                $said[] = array($system['asn'], $label, $module);
+            }
+        }
+        return $this->agreementOf(__('Network'), $said);
     }
 
     /**

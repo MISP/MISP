@@ -7,15 +7,13 @@
  *
  * Activation: this file is always loaded alongside `dashboard.default.css`;
  * its rules only apply when `<html>` carries `data-theme="midnight"`.
- * Two things set that attribute (DD-51): the inline boot script in
- * `theme_boot.ctp` seeds it before first paint from the per-user
- * `dashboard_theme` preference (or prefers-color-scheme), and the
- * dashboard's light/dark toggle (`board.module.mjs`) flips it live.
+ * Two things set that attribute: the dashboard layout seeds it before
+ * first paint from the bootstrap theme's mode or the global dark mode,
+ * and the dashboard's light/dark toggle (`board.module.mjs`) flips it
+ * live.
  *
  * This is a stopgap dashboard-local dark mode until a global MISP dark
- * theme ships. When one does, that theme ships an overlay like this at
- * `app/View/Themed/<Name>/webroot/css/...` loaded via the active-theme
- * CSS chain; the local toggle stays an isolated `data-theme` override,
+ * theme ships; the local toggle stays an isolated `data-theme` override,
  * trivial to gate or retire then. PRD §8.1 / DD-51.
  */
 

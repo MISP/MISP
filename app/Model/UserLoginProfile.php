@@ -36,6 +36,8 @@ class UserLoginProfile extends AppModel
         ]
     ];
 
+    const LOG_VALUE_MAX_LENGTH = 512;
+
     const BROWSER_CACHE_DIR = APP . DS . 'tmp' . DS . 'browscap';
     const BROWSER_INI_FILE = APP . DS . 'files' . DS . 'browscap'. DS . 'browscap.ini.gz';       // Browscap file managed by MISP - https://browscap.org/stream?q=Lite_PHP_BrowsCapINI
     const GEOIP_DB_FILE = APP . DS . 'files' . DS . 'geo-open' . DS . 'GeoOpen-Country.mmdb';  // GeoIP file managed by MISP - https://data.public.lu/en/datasets/geo-open-ip-address-geolocation-per-country-in-mmdb-format/
@@ -115,6 +117,17 @@ class UserLoginProfile extends AppModel
         unset($data['hash']);
         unset($data['created_at']);
         return md5(serialize($data));
+    }
+
+    /**
+     * The profile as a log entry written for an unauthenticated request keeps it: header values capped.
+     * @return array
+     */
+    public function profileForLog()
+    {
+        return array_map(function ($value) {
+            return is_string($value) ? mb_substr($value, 0, self::LOG_VALUE_MAX_LENGTH, 'UTF-8') : $value;
+        }, $this->_getUserProfile());
     }
 
     /**

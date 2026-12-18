@@ -25,6 +25,23 @@ class RegistrationRenderer extends ValueRendererBase
 
     public $templates = array('whois');
 
+    // Those whose `whois` carries a creation date, read from their source.
+    public $modules = array(
+        'domaintools_history', 'domaintools_iris_enrich',
+        'domaintools_iris_investigate', 'domaintools_iris_pivot', 'hunt_io',
+        'microsoft_threat_intelligence', 'otilabs', 'rdap', 'rst_whois',
+        'securitytrails',
+    );
+
+    /*
+     * Only the creation date scores (registration age). misp-modules
+     * declares which modules return a `whois` object, not which fill its
+     * creation-date: virustotal's and validin's do not. So grading keeps
+     * this list; the Ask button offers every module declaring `whois`,
+     * since the widget also draws a registrar or nameservers.
+     */
+    public $gradesListedModulesOnly = true;
+
     public $compact = 'Values/Renderers/registration_compact';
 
     public $full = 'Values/Renderers/registration_full';
@@ -64,6 +81,28 @@ class RegistrationRenderer extends ValueRendererBase
     {
         $this->description = __('When a domain was registered, its'
             . ' registrar and its nameservers.');
+    }
+
+    public function sample()
+    {
+        $now = time();
+        return array(
+            'objects' => array(
+                $this->sampleObject('rdap', 'whois', array(
+                    'domain' => 'example.com',
+                    'creation-date' => date('Y-m-d', $now - 8 * 86400),
+                    'expiration-date' => date('Y-m-d', $now + 357 * 86400),
+                    'registrar' => 'Example Registrar, Inc.',
+                    'nameserver' => array('ns1.example.net',
+                        'ns2.example.net'),
+                )),
+            ),
+            'facts' => array(
+                'value' => 'example.com',
+                'first_report' => $now - 2 * 86400,
+                'now' => $now,
+            ),
+        );
     }
 
     public function matches(array $objects, array $attributes)
@@ -127,6 +166,18 @@ class RegistrationRenderer extends ValueRendererBase
             'sources' => $this->sources($objects),
             'thresholds' => $thresholds,
         );
+    }
+
+    public function agreement(array $prepared)
+    {
+        $said = array();
+        foreach ((array)($prepared['records'] ?? array()) as $record) {
+            $day = $record['created'] === null
+                ? null
+                : gmdate('Y-m-d', (int)$record['created']);
+            $said[] = array($day, $day, $record['module']);
+        }
+        return $this->agreementOf(__('Created'), $said);
     }
 
     /**

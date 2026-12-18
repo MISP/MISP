@@ -1,0 +1,50 @@
+/* Communities index (Overmind): what is its own, the card
+   (Elements/Communities/index_card) otherwise drawing the shared parts of
+   index-cards.css (CommunityProfile helper). */
+
+.cyk-vet {
+    position: relative; z-index: 2; flex: none; cursor: default;
+    display: inline-flex; align-items: center; gap: 4px; padding: 0 7px; border-radius: 999px;
+    font-size: .68rem; font-weight: 600; line-height: 16px; white-space: nowrap;
+    color: var(--dk-ink2); border: 1px dashed var(--dk-line);
+}
+.cyk-vet i { font-size: .62rem; }
+.cyk-vet.is-vetted {
+    color: var(--bs-success-text-emphasis); background: var(--bs-success-bg-subtle);
+    border: 1px solid var(--bs-success-border-subtle);
+}
+
+.cyk-country, .cyk-type {
+    position: relative; z-index: 2; cursor: default; min-width: 0;
+    display: inline-flex; align-items: center; gap: 4px;
+}
+.cyk-country { flex: none; }
+.cyk-country > span, .cyk-type { overflow: hidden; text-overflow: ellipsis; }
+.cyk-country img { flex: none; height: 11px !important; border-radius: 2px; }
+.cyk-country > i { margin-right: 0; }
+.cyk-type { display: block; white-space: nowrap; }
+
+/* foot: the website, how to reach it, how to get in */
+.cyk-site {
+    position: relative; z-index: 2; min-width: 0;
+    display: inline-flex; align-items: center; gap: 5px;
+    font-size: .76rem; font-weight: 600; color: var(--dk-ink2); text-decoration: none;
+}
+.cyk-site > span { overflow: hidden; text-overflow: ellipsis; }
+.cyk-site > i { flex: none; font-size: .68rem; color: var(--dk-ink3); }
+a.cyk-site:hover { color: var(--dk-accent); }
+a.cyk-site:hover > i { color: inherit; }
+.cyk-contact { flex: none; display: inline-flex; gap: 2px; margin-left: 10px; }
+.cyk-ic {
+    position: relative; z-index: 2; width: 22px; height: 22px; border-radius: 5px;
+    display: grid; place-items: center; font-size: .74rem; color: var(--dk-ink3); text-decoration: none;
+}
+.cyk-ic:hover { color: var(--dk-accent); background: var(--bs-tertiary-bg); }
+.cyk-join {
+    position: relative; z-index: 2; flex: none; margin-left: auto; cursor: default;
+    display: inline-flex; align-items: center; gap: 5px; height: 22px; padding: 0 8px; border-radius: 6px;
+    font-size: .7rem; font-weight: 600; white-space: nowrap;
+    color: var(--dk-ink2); border: 1px solid var(--dk-line);
+}
+.cyk-join i { font-size: .66rem; }
+.cyk-join.is-open { color: var(--bs-success-text-emphasis); background: var(--bs-success-bg-subtle); border-color: var(--bs-success-border-subtle); }

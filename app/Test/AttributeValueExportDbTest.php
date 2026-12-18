@@ -29,6 +29,9 @@ class AttributeValueExportDbTest extends TestCase
     /** @var array */
     private $user;
 
+    /** @var DbFixture */
+    private $fixture;
+
     /** @var string Keeps the test values apart from real ones. */
     private $token;
 
@@ -58,6 +61,7 @@ class AttributeValueExportDbTest extends TestCase
             }
             require_once __DIR__ . '/OracleBootstrap.php';
             require_once __DIR__ . '/AttributeValueTextSupport.php';
+            require_once __DIR__ . '/DbFixtureSupport.php';
             App::uses('ClassRegistry', 'Utility');
             App::uses('CakeText', 'Utility');
             App::uses('AttributeValue', 'Model');
@@ -71,9 +75,7 @@ class AttributeValueExportDbTest extends TestCase
             $this->db = null;
             $this->markTestSkipped('MySQL/MariaDB only.');
         }
-        $this->user = ClassRegistry::init('User')->getAuthUser(1);
         $this->currentUserId = Configure::read('CurrentUserId');
-        Configure::write('CurrentUserId', $this->user['id']);
         $this->cachedMethods = $this->db->cacheMethods;
         $this->fullDebug = $this->db->fullDebug;
         // One find per Bro type, more statements than the default log keeps
@@ -82,6 +84,9 @@ class AttributeValueExportDbTest extends TestCase
         $logMax->setValue($this->db, 100000);
         $this->token = 'avexp' . bin2hex(random_bytes(4));
         $this->db->begin();
+        $this->fixture = new DbFixture();
+        $this->user = $this->fixture->admin();
+        Configure::write('CurrentUserId', $this->user['id']);
         $this->createFixture();
         $this->hideTextColumns();
         $this->db->fullDebug = true;
@@ -115,13 +120,11 @@ class AttributeValueExportDbTest extends TestCase
     private function createFixture()
     {
         $t = $this->token;
-        $this->exec(sprintf(
-            "INSERT INTO events (org_id, orgc_id, user_id, date, info, uuid, analysis, distribution, sharing_group_id, threat_level_id, published, disable_correlation)"
-            . " VALUES (1, 1, 1, CURDATE(), 'export %s', '%s', 0, 0, 0, 4, 1, 1)",
-            $t,
-            CakeText::uuid()
-        ));
-        $this->eventId = (int)$this->exec('SELECT LAST_INSERT_ID() AS id')[0]['id'];
+        $this->eventId = $this->fixture->event($this->user, [
+            'info' => "export $t",
+            'published' => 1,
+            'disable_correlation' => 1,
+        ])['id'];
         $md5 = md5($t);
         $this->values = [
             'domain' => "$t.example.org",

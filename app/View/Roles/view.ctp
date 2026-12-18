@@ -1,40 +1,26 @@
 <?php
+$roleChip = $this->element('genericElementsBS5/IndexTable/Fields/role', [
+    'row' => $data,
+    'field' => ['data_path' => 'Role', 'no_link' => true, 'size' => 'lg'],
+]);
+$this->set('headerTitleHtml', $roleChip);
+$this->set('headerTitle', $data['Role']['name'] ?? '');
+$this->set('headerIdentity', $data['Role'] ?? []);
+$this->set('headerTimestamps', $data['Role'] ?? []);
 
-$fields = [
-    [
-        'key' => __('Id'),
-        'path' => 'Role.id'
-    ],
-    [
-        'key' => __('Name'),
-        'path' => 'Role.name'
-    ],
-    [
-        'key' => __('Permission level'),
-        'path' => 'Role.permission',
-        'type' => 'mapping',
-        'mapping' => $permissionLevelName
+echo $this->element('genericElementsBS5/Layout/view_layout', [
+    'data' => $data,
+    'tabs' => [
+        [
+            'id' => 'general',
+            'title' => __('General'),
+            'icon' => 'fas fa-info-circle',
+            'left' => [
+                'Roles/View/roles_general',
+            ],
+            'right' => [
+                'Roles/View/roles_actions',
+            ],
+        ],
     ]
-];
-foreach ($permFlags as $permFlag => $permFlagData) {
-    $fields[] = [
-        'key' => $permFlagData['text'],
-        'title' => $permFlagData['title'],
-        'path' => 'Role.' . $permFlag,
-        'type' => 'boolean',
-        'mapping' => [
-            false => '<span class="red bold">Denied</span>',
-            true => '<span class="green bold">Granted</span>'
-        ]
-    ];
-}
-echo $this->element(
-    'genericElements/SingleViews/single_view',
-    [
-        'title' => 'Role view',
-        'data' => $data,
-        'fields' => $fields,
-        'children' => [
-        ]
-    ]
-);
+]);

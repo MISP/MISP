@@ -1,4 +1,5 @@
 import os
+import time
 import uuid
 from pymisp import PyMISP, MISPEvent, MISPGalaxyCluster
 
@@ -6,6 +7,18 @@ from pymisp import PyMISP, MISPEvent, MISPGalaxyCluster
 def check_response(response):
     if isinstance(response, dict) and "errors" in response:
         raise Exception(response["errors"])
+
+
+def wait_for_job(queued, timeout=60):
+    """Status of the job a queued pull or push reply names, once it has ended or timed out."""
+    job_id = queued["message"].rsplit("Job ID: ", 1)[1]
+    deadline = time.time() + timeout
+    while True:
+        jobs = pymisp._check_response(pymisp._prepare_request('GET', f'jobs/getGenerateCorrelationProgress/{job_id}'))
+        status = jobs[job_id]["job_status"]
+        if status in ("Completed", "Failed") or time.time() > deadline:
+            return status
+        time.sleep(0.5)
 
 
 # Load access information for env variables
@@ -75,55 +88,55 @@ check_response(galaxy_cluster)
 # Publish that galaxy cluster
 check_response(pymisp.publish_galaxy_cluster(galaxy_cluster))
 
-# Workspaces. A loopback cannot show one crossing, so a peer's push is
+# Analyst graphs. A loopback cannot show one crossing, so a peer's push is
 # replayed by hand; the pull and push below run with the graph present.
 version = pymisp._check_response(pymisp._prepare_request('GET', 'servers/getVersion'))
-assert version.get("workspace") is True, version
+assert version.get("analyst_graph") is True, version
 
-graph = pymisp._check_response(pymisp._prepare_request('POST', f'analyst_data/add/Workspace/{event.uuid}/Event', data={
-    "name": "Workspace from testlive_sync.py",
+graph = pymisp._check_response(pymisp._prepare_request('POST', f'analyst_data/add/Graph/{event.uuid}/Event', data={
+    "name": "Graph from testlive_sync.py",
     "distribution": 2,
     "content": {"nodes": [{"type": "Event", "uuid": event.uuid}, {"type": "Value", "value": "8.8.8.8"}]},
 }))
 check_response(graph)
-graph = pymisp._check_response(pymisp._prepare_request('GET', f'analyst_data/view/Workspace/{graph["Workspace"]["uuid"]}'))
+graph = pymisp._check_response(pymisp._prepare_request('GET', f'analyst_data/view/Graph/{graph["Graph"]["uuid"]}'))
 check_response(graph)
-graph = graph["Workspace"]
+graph = graph["Graph"]
 
 # A puller that does not name the types it understands never sees a graph
 index = pymisp._check_response(pymisp._prepare_request('POST', 'analyst_data/indexMinimal', data={}))
-assert "Workspace" not in index, index
+assert "Graph" not in index, index
 index = pymisp._check_response(pymisp._prepare_request('POST', 'analyst_data/indexMinimal', data={
-    "types": ["Note", "Opinion", "Relationship", "Workspace"],
+    "types": ["Note", "Opinion", "Relationship", "Graph"],
 }))
-assert index["Workspace"][graph["uuid"]] == {"modified": graph["modified"], "size": int(graph["content_size"])}, index["Workspace"]
+assert index["Graph"][graph["uuid"]] == {"modified": graph["modified"], "size": int(graph["content_size"])}, index["Graph"]
 
 peer_graph = {key: graph[key] for key in (
     "object_uuid", "object_type", "orgc_uuid", "name", "created", "modified", "content",
 )}
 peer_graph.update({"uuid": str(uuid.uuid4()), "distribution": 1, "locked": True, "revision": 9, "Orgc": graph["Orgc"]})
-check_response(pymisp._check_response(pymisp._prepare_request('POST', 'analyst_data/pushAnalystData', data={"Workspace": peer_graph})))
-pushed_graph = pymisp._check_response(pymisp._prepare_request('GET', f'analyst_data/view/Workspace/{peer_graph["uuid"]}'))
+check_response(pymisp._check_response(pymisp._prepare_request('POST', 'analyst_data/pushAnalystData', data={"Graph": peer_graph})))
+pushed_graph = pymisp._check_response(pymisp._prepare_request('GET', f'analyst_data/view/Graph/{peer_graph["uuid"]}'))
 check_response(pushed_graph)
-pushed_graph = pushed_graph["Workspace"]
+pushed_graph = pushed_graph["Graph"]
 assert pushed_graph["locked"] in (True, 1, "1"), pushed_graph["locked"]
 assert int(pushed_graph["revision"]) == 1, pushed_graph["revision"]
 assert int(pushed_graph["node_count"]) == 2, pushed_graph["node_count"]
 
 # An invalid document is refused, not acknowledged
 invalid_graph = dict(peer_graph, uuid=str(uuid.uuid4()), content={"nodes": [{"type": "Tag", "uuid": str(uuid.uuid4())}]})
-refused = pymisp._check_response(pymisp._prepare_request('POST', 'analyst_data/pushAnalystData', data={"Workspace": invalid_graph}))
+refused = pymisp._check_response(pymisp._prepare_request('POST', 'analyst_data/pushAnalystData', data={"Graph": invalid_graph}))
 assert isinstance(refused, dict) and "errors" in refused, refused
 
 # A batched push reports on each record, in order
 assert version.get("analyst_data_batch_push") is True, version
-batch = [{"Workspace": dict(peer_graph, uuid=str(uuid.uuid4()))}, {"Workspace": peer_graph}, {"Workspace": invalid_graph}]
+batch = [{"Graph": dict(peer_graph, uuid=str(uuid.uuid4()))}, {"Graph": peer_graph}, {"Graph": invalid_graph}]
 report = pymisp._check_response(pymisp._prepare_request('POST', 'analyst_data/pushAnalystDataBatch', data=batch))
 assert [r["result"] for r in report["results"]] == ["imported", "ignored", "failed"], report
-assert report["results"][0]["uuid"] == batch[0]["Workspace"]["uuid"], report
-batch_graph = pymisp._check_response(pymisp._prepare_request('GET', f'analyst_data/view/Workspace/{batch[0]["Workspace"]["uuid"]}'))
+assert report["results"][0]["uuid"] == batch[0]["Graph"]["uuid"], report
+batch_graph = pymisp._check_response(pymisp._prepare_request('GET', f'analyst_data/view/Graph/{batch[0]["Graph"]["uuid"]}'))
 check_response(batch_graph)
-batch_graph = batch_graph["Workspace"]
+batch_graph = batch_graph["Graph"]
 
 # Preview index
 url = f'servers/previewIndex/{remote_server["id"]}'
@@ -145,7 +158,8 @@ assert "Pull completed. 0 events pulled, 0 events could not be pulled, 0 proposa
 # Test pull background. Raw POST rather than pymisp.server_pull(): the CI venv
 # installs the PyMISP release pinned in requirements.txt, and no release yet
 # sends POST to the (now POST-only) pull, push and cache actions.
-check_response(pymisp._check_response(pymisp._prepare_request('POST', f'servers/pull/{remote_server["id"]}')))
+pull_queued = pymisp._check_response(pymisp._prepare_request('POST', f'servers/pull/{remote_server["id"]}'))
+check_response(pull_queued)
 
 # Test push
 url = f'servers/push/{remote_server["id"]}/full/disable_background_processing:1'
@@ -154,7 +168,8 @@ check_response(push_response)
 assert "Push complete. 0 events pushed, 0 events could not be pushed." == push_response["message"], push_response["message"]
 
 # Test push background, raw POST for the same reason as the pull above.
-check_response(pymisp._check_response(pymisp._prepare_request('POST', f'servers/push/{remote_server["id"]}')))
+push_queued = pymisp._check_response(pymisp._prepare_request('POST', f'servers/push/{remote_server["id"]}'))
+check_response(push_queued)
 
 # Test caching
 url = f'servers/cache/{remote_server["id"]}/disable_background_processing:1'
@@ -167,11 +182,16 @@ url = f'servers/queryAvailableSyncFilteringRules/{remote_server["id"]}'
 rules_response = pymisp._check_response(pymisp._prepare_request('GET', url))
 check_response(rules_response)
 
+# The queued jobs work on the server and event deleted below
+jobs_status = (wait_for_job(pull_queued), wait_for_job(push_queued))
+
 # Delete server, graphs and test event
 check_response(pymisp.delete_server(remote_server))
 for graph_id in (graph["id"], pushed_graph["id"], batch_graph["id"]):
-    url = f'analyst_data/delete/Workspace/{graph_id}/0'
+    url = f'analyst_data/delete/Graph/{graph_id}/0'
     check_response(pymisp._check_response(pymisp._prepare_request('POST', url)))
 check_response(pymisp.delete_event(event))
 check_response(pymisp.delete_event_blocklist(event))
 check_response(pymisp.delete_galaxy_cluster(galaxy_cluster))
+
+assert jobs_status == ("Completed", "Completed"), jobs_status

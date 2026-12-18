@@ -1,26 +1,98 @@
-<div class="confirmation">
-<legend><?php echo __('Event Delegation');?></legend>
-<div style="padding-left:5px;padding-right:5px;padding-bottom:5px;">
 <?php
-$target = $me['org_id'] == $delegation['Org']['id'] ? __('your organisation') : $delegation['Org']['name'];
-$requester = $me['org_id'] == $delegation['RequesterOrg']['id'] ? __('Your organisation') : $delegation['RequesterOrg']['name'];
+/**
+ * Accept / decline a delegation request.
+ *
+ */
+$delegationId = h($delegation['EventDelegation']['id']);
+
+$target = $me['org_id'] == $delegation['Org']['id']
+    ? __('your organisation')
+    : $delegation['Org']['name'];
+$requester = $me['org_id'] == $delegation['RequesterOrg']['id']
+    ? __('Your organisation')
+    : $delegation['RequesterOrg']['name'];
+
+$canAccept = $isSiteAdmin || $me['org_id'] == $delegation['Org']['id'];
 ?>
-<p>
-<b><?php echo __('Request details</b><br /><span class="red bold">%s</span> is requesting <span class="red bold">%s</span> to take over this event.', h($requester), h($target));?>
-<?php if ($delegation['EventDelegation']['distribution'] != -1): ?>
-    <?php if ($delegation['EventDelegation']['distribution'] < 4): ?> <br />
-    <?php echo __('The desired distribution level is');?> <span class="red bold"><?php echo h($delegation['requested_distribution_level']);?></span>
-    <?php else: ?>
-    <?php echo __('The desired sharing group to distribute the event to is');?>: <span class="red bold"><?php echo h($delegation['SharingGroup']['name']);?></span>.
-    <?php endif;?>
-<?php endif;?>
-</p>
-<p><b><?php echo __('Message from requester');?></b><br /><?php echo h($delegation['EventDelegation']['message']); ?></p>
-    <div class="row-fluid">
-        <?php if ($isSiteAdmin || $me['org_id'] == $delegation['Org']['id']):?>
-            <span role="button" tabindex="0" aria-label="<?php echo __('Accept delegation request');?>" title="<?php echo __('Accept delegation request');?>" class="btn btn-primary" onClick="genericPopup('<?php echo $baseurl?>/event_delegations/acceptDelegation/<?php echo h($delegation['EventDelegation']['id']); ?>', '#confirmation_box');"><?php echo __('Accept');?></span>
-        <?php endif;?>
-        <span role="button" tabindex="0" aria-label="<?php echo __('Decline and remove delegation request');?>" title="<?php echo __('Decline and remove delegation request');?>" class="btn btn-inverse" onClick="genericPopup('<?php echo $baseurl?>/event_delegations/deleteDelegation/<?php echo h($delegation['EventDelegation']['id']); ?>', '#confirmation_box');"><?php echo __('Discard');?></span>
-        <span role="button" tabindex="0" aria-label="<?php echo __('Cancel');?>" title="<?php echo __('Cancel');?>" class="btn btn-inverse" style="float:right;" id="PromptNoButton" onClick="cancelPrompt();"><?php echo __('Cancel');?></span>
+<div class="d-flex justify-content-center">
+    <div class="card shadow-sm d-inline-block">
+        <div class="card-header">
+            <h4 class="card-title mb-2 mt-2">
+                <?= __('Event Delegation') ?>
+            </h4>
+        </div>
+
+        <div class="card-body" style="padding:2rem">
+            <h6 class="fw-bold mb-1"><?= __('Request details') ?></h6>
+            <p class="mb-3">
+                <?= __(
+                    '%s is requesting %s to take over this event.',
+                    '<span class="fw-bold text-danger">' . h($requester) . '</span>',
+                    '<span class="fw-bold text-danger">' . h($target) . '</span>'
+                ) ?>
+                <?php if ($delegation['EventDelegation']['distribution'] != -1): ?>
+                    <br>
+                    <?php if ($delegation['EventDelegation']['distribution'] < 4): ?>
+                        <?= __('The desired distribution level is') ?>
+                        <span class="fw-bold text-danger"><?= h($delegation['requested_distribution_level']) ?></span>
+                    <?php else: ?>
+                        <?= __('The desired sharing group to distribute the event to is') ?>:
+                        <span class="fw-bold text-danger"><?= h($delegation['SharingGroup']['name']) ?></span>.
+                    <?php endif; ?>
+                <?php endif; ?>
+            </p>
+
+            <h6 class="fw-bold mb-1"><?= __('Message from requester') ?></h6>
+            <p class="mb-4 text-muted">
+                <?= nl2br(h($delegation['EventDelegation']['message'])) ?>
+            </p>
+
+            <div class="d-flex justify-content-between align-items-center gap-2">
+                <div class="d-flex gap-2">
+                    <?php if ($canAccept): ?>
+                        <?php
+                            echo $this->Form->create('EventDelegation', [
+                                'id' => 'AcceptDelegationForm',
+                                'url' => $baseurl . '/event_delegations/acceptDelegation/' . $delegationId,
+                                'class' => 'm-0',
+                            ]);
+                        ?>
+                        <button
+                            type="submit"
+                            class="btn btn-primary"
+                            title="<?= __('Accept delegation request') ?>"
+                            aria-label="<?= __('Accept delegation request') ?>">
+                            <i class="fas fa-check me-1"></i><?= __('Accept') ?>
+                        </button>
+                        <?= $this->Form->end() ?>
+                    <?php endif; ?>
+
+                    <?php
+                        echo $this->Form->create('EventDelegation', [
+                            'id' => 'DeclineDelegationForm',
+                            'url' => $baseurl . '/event_delegations/deleteDelegation/' . $delegationId,
+                            'class' => 'm-0',
+                        ]);
+                    ?>
+                    <button
+                        type="submit"
+                        class="btn btn-outline-danger"
+                        title="<?= __('Decline and remove delegation request') ?>"
+                        aria-label="<?= __('Decline and remove delegation request') ?>">
+                        <i class="fas fa-xmark me-1"></i><?= __('Discard') ?>
+                    </button>
+                    <?= $this->Form->end() ?>
+                </div>
+
+                <button
+                    type="button"
+                    class="btn btn-outline-secondary"
+                    title="<?= __('Cancel') ?>"
+                    aria-label="<?= __('Cancel') ?>"
+                    onclick="bootstrap.Modal.getInstance(document.getElementById('mainModal')).hide();">
+                    <?= __('Cancel') ?>
+                </button>
+            </div>
+        </div>
     </div>
 </div>

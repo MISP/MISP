@@ -202,7 +202,7 @@ test('the pivots: both relation directions, analyst relationships, then what a c
     () => build(seed()).then(b => {
         same(b.opts.pivots.map(p => p.id), ['related-clusters', 'relating-clusters',
             'cluster-relationships', 'tagged-events', 'tags', 'feed-events', 'object-surroundings',
-            'card-ids', 'card-network', 'card-attributes']);
+            'card-ids', 'card-network', 'card-attributes', 'where-else']);
     }));
 
 test('analyst relationships: offered on a cluster other than the centre, asked by id', () => {
@@ -269,6 +269,54 @@ test('nothing to write without the analyst role; relationships with it, never a 
 test('the centre\'s notes reach the analyst panel', () => build(seed()).then(b => {
     assert.ok(b.opts.UI.extraPanels.some(p => p.id === 'analyst-data'));
 }));
+
+const whereElse = b => b.opts.pivots.find(p => p.id === 'where-else');
+const occurrence = (uuid, value, extra) => Object.assign({ id: '1', uuid, value, value1: value, value2: '',
+    type: 'ip-dst', category: 'Network activity', to_ids: true, deleted: false }, extra);
+
+test('where else this appears: another event\'s attribute lands its other occurrences as correlations', () => {
+    let posted = null;
+    const routes = [[/graphOccurrences/, init => {
+        posted = JSON.parse(init.body);
+        return {
+            Object: [{ id: '40', uuid: 'obj-e2', name: 'domain-ip', event_id: '7', holds: ['a-in'],
+                       Attribute: [occurrence('a-in', '8.8.8.8', { object_relation: 'ip', event_id: '7' })] }],
+            Attribute: [occurrence('a-e1', '8.8.8.8', { event_id: '6' })],
+            events: { 6: { id: '6', uuid: 'ev-6', info: 'Six' }, 7: { id: '7', uuid: 'ev-7', info: 'Seven' } },
+            ui_priorities: {},
+        };
+    }]];
+    return build(seed(), routes).then(b => {
+        const ip = b.graph.getMutableNode('attr:attr-ip');
+        same(whereElse(b).appliesTo([ip, b.graph.getMutableNode(APT1)]).map(n => n.id), ['attr:attr-ip']);
+        return whereElse(b).fetch([ip], {}, {}).then(r => {
+            same(posted.values, ['8.8.8.8']);
+            same(r.edges.filter(e => e.data.kind === 'correlation').map(e => [e.from, e.to, e.data.label]),
+                 [['attr:attr-ip', 'obj:obj-e2', 'ip'], ['attr:attr-ip', 'attr:a-e1', 'ip-dst']]);
+            same(r.edges.filter(e => e.data.kind === 'in-event').map(e => [e.from, e.to]),
+                 [['obj:obj-e2', 'event:ev-7'], ['attr:a-e1', 'event:ev-6']]);
+        });
+    });
+});
+
+test('where else this appears: an object asks for its attributes\' values, a composite one part by part', () => {
+    let posted = null;
+    const routes = [[/graphOccurrences/, init => {
+        posted = JSON.parse(init.body);
+        return { Object: [], Attribute: [occurrence('a-ip', '1.2.3.4', { event_id: '6' })],
+                 events: { 6: { id: '6', uuid: 'ev-6', info: 'Six' } }, ui_priorities: {} };
+    }]];
+    const child = (uuid, value, type) => ({ getData: () => ({ type: 'attribute', uuid, value, 'attr-type': type }) });
+    const obj = { id: 'obj:o1', getData: () => ({ type: 'object', uuid: 'o1' }),
+                  children: [child('c1', 'evil.example|1.2.3.4', 'domain|ip'), child('c2', 'a|b', 'text')] };
+    return build(seed(), routes).then(b => {
+        same(whereElse(b).appliesTo([obj]).map(n => n.id), ['obj:o1']);
+        return whereElse(b).fetch([obj], {}, {}).then(r => {
+            same(posted.values, ['evil.example', '1.2.3.4', 'a|b']);
+            same(r.edges.filter(e => e.data.kind === 'correlation').map(e => [e.from, e.to]), [['obj:o1', 'attr:a-ip']]);
+        });
+    });
+});
 
 /* ─────────────────────────── runner ───────────────────────────── */
 

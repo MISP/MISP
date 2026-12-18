@@ -202,12 +202,12 @@ class BlocklistComponent extends Component
     /**
      * Modal-friendly deletion used by the Overmind BS5 index views.
      *
-     * On GET it renders the themed confirmation fragment
+     * On GET it renders the confirmation fragment
      * (ajax/<model>DeleteConfirmationForm); on POST/PUT/DELETE it removes the
      * supplied id list (single row action or bulk multi-select) and redirects
      * back to the index. Mirrors CRUDComponent::deleteSelection so the shared
      * scaffold behaves identically for the blocklist family. The legacy
-     * delete()/massDelete() actions are left untouched for the Default theme.
+     * delete()/massDelete() actions are left untouched.
      */
     public function deleteSelection($rest = false, $id = null)
     {

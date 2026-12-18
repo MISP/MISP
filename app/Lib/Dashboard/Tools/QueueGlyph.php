@@ -11,7 +11,7 @@
  * QueueGlyph::get($name) to emit the markup.
  *
  * Inline SVG, not FontAwesome — same reason as StatGlyph (DD-32): the
- * dashboard layouts load different FA majors per theme (base/UiBeta
+ * dashboard layouts load different FA majors per theme (base
  * `font-awesome` = FA5/6, Overmind `fontawesome7.min` = FA7), so FA
  * class names render the wrong glyph (or nothing) depending on the
  * active theme. Inline SVG with `currentColor` is theme-independent.

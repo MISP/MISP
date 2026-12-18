@@ -157,7 +157,9 @@ class IndexPicker
     /**
      * @param array $user
      * @param string $term
-     * @param array $options scope (a namespace, `-` for none), predicate, limit
+     * @param array $options scope (a namespace, `-` for none), predicate,
+     *  limit, attach, for a picker attaching tags: it offers none of the
+     *  taxonomies not enabled, and only, the namespaces a field is held to
      * @return array
      */
     public static function tags(array $user, $term, array $options = [])
@@ -167,13 +169,23 @@ class IndexPicker
             $Tag->createConditions($user),
             ['Tag.hide_tag' => 0, 'Tag.is_galaxy' => 0],
         ];
+        $enabled = empty($options['attach']) ? [] : $Tag->enabledTaxonomyCondition();
+        if (!empty($enabled)) {
+            $conditions[] = $enabled;
+        }
+        $only = self::onlyList($options['only'] ?? null);
+        if (!empty($only)) {
+            $conditions[] = ['OR' => array_map(function ($ns) {
+                return ['Tag.name LIKE' => addcslashes($ns, '%_\\') . ':%'];
+            }, $only)];
+        }
         $scope = trim((string)($options['scope'] ?? ''));
         if ($scope !== '') {
             $conditions[] = self::namespaceCondition($scope, $options['predicate'] ?? null);
         }
         $rows = self::search($Tag, [
             'conditions' => ['AND' => $conditions],
-            'fields' => ['Tag.name', 'Tag.colour'],
+            'fields' => ['Tag.id', 'Tag.name', 'Tag.colour', 'Tag.local_only'],
             'order' => ['Tag.name' => 'ASC'],
             'recursive' => -1,
         ], 'Tag.name', $term, [self::class, 'tagRow'], self::limit($options['limit'] ?? null), $scope === '' ? self::MIN_TERM : 0);
@@ -310,10 +322,13 @@ class IndexPicker
      * carry no namespace. Sizes are rows in `tags`, never event counts.
      *
      * @param array $user
+     * @param bool $attach for a picker attaching tags: enabled taxonomies only
+     * @param string|array|null $only the namespaces a field is held to
      * @return array
      */
-    public static function tagScopes(array $user)
+    public static function tagScopes(array $user, $attach = false, $only = null)
     {
+        $only = self::onlyList($only);
         $counts = self::namespaceCounts($user);
         $plan = self::plan($user);
         $Taxonomy = ClassRegistry::init('Taxonomy');
@@ -328,10 +343,14 @@ class IndexPicker
             $t = $r['Taxonomy'];
             $ns = mb_strtolower($t['namespace']);
             $tags = $counts['namespaces'][$ns][1] ?? 0;
-            if (!$t['enabled'] && !$tags) {
+            // A taxonomy left out is not offered as a bare namespace either.
+            $covered[$ns] = true;
+            if (!$t['enabled'] && ($attach || !$tags)) {
                 continue;
             }
-            $covered[$ns] = true;
+            if (!empty($only) && !in_array($ns, $only, true)) {
+                continue;
+            }
             $taxonomies[] = [
                 'namespace' => $t['namespace'],
                 'description' => $t['description'],
@@ -347,13 +366,39 @@ class IndexPicker
             if (isset($covered[$ns]) || $ns === 'misp-galaxy') {
                 continue;
             }
+            if (!empty($only) && !in_array($ns, $only, true)) {
+                continue;
+            }
             $namespaces[] = ['namespace' => $entry[0], 'tags' => $entry[1]];
         }
         return [
             'taxonomies' => $taxonomies,
             'namespaces' => $namespaces,
-            'no_namespace' => $counts['none'],
+            'no_namespace' => empty($only) ? $counts['none'] : 0,
         ];
+    }
+
+    /**
+     * `?only=` as a list of lowercased names: the taxonomy namespaces or
+     * galaxy types a field is held to.
+     *
+     * @param string|array|null $only comma-separated, or a list
+     * @return array
+     */
+    public static function onlyList($only)
+    {
+        if ($only === null || $only === '' || $only === []) {
+            return [];
+        }
+        $list = is_array($only) ? $only : explode(',', (string)$only);
+        $out = [];
+        foreach ($list as $name) {
+            $name = mb_strtolower(trim((string)$name));
+            if ($name !== '' && !in_array($name, $out, true)) {
+                $out[] = $name;
+            }
+        }
+        return $out;
     }
 
     /**
@@ -409,13 +454,18 @@ class IndexPicker
      *
      * @param array $user
      * @param string $namespace
+     * @param bool $attach for a picker attaching tags: null for a taxonomy not enabled
      * @return array|null
      */
-    public static function taxonomyTree(array $user, $namespace)
+    public static function taxonomyTree(array $user, $namespace, $attach = false)
     {
         $Taxonomy = ClassRegistry::init('Taxonomy');
+        $conditions = ['LOWER(Taxonomy.namespace)' => mb_strtolower(trim((string)$namespace))];
+        if ($attach) {
+            $conditions['Taxonomy.enabled'] = 1;
+        }
         $taxonomy = $Taxonomy->find('first', [
-            'conditions' => ['LOWER(Taxonomy.namespace)' => mb_strtolower(trim((string)$namespace))],
+            'conditions' => $conditions,
             'fields' => ['Taxonomy.id', 'Taxonomy.namespace', 'Taxonomy.description', 'Taxonomy.exclusive'],
             'recursive' => -1,
         ]);
@@ -447,10 +497,12 @@ class IndexPicker
                     'value' => $e['value'],
                     'expanded' => $e['expanded'],
                     'description' => $e['description'] ?? null,
-                    'colour' => $e['colour'] ?: ($live ?: null),
+                    'colour' => $e['colour'] ?: ($live['colour'] ?? null),
                     'numerical_value' => $e['numerical_value'],
                     'tag' => $tag,
                     'tag_exists' => $live !== null,
+                    'tag_id' => $live['id'] ?? null,
+                    'local_only' => !empty($live['local_only']),
                 ];
             }
             $tag = $ns . ':' . $pv;
@@ -459,10 +511,12 @@ class IndexPicker
                 'value' => $pv,
                 'expanded' => $p['TaxonomyPredicate']['expanded'],
                 'description' => $p['TaxonomyPredicate']['description'] ?? null,
-                'colour' => $p['TaxonomyPredicate']['colour'] ?: ($live ?: null),
+                'colour' => $p['TaxonomyPredicate']['colour'] ?: ($live['colour'] ?? null),
                 'exclusive' => !empty($p['TaxonomyPredicate']['exclusive']),
                 'tag' => $entries ? null : $tag,
                 'tag_exists' => $entries ? null : $live !== null,
+                'tag_id' => $entries ? null : ($live['id'] ?? null),
+                'local_only' => !$entries && !empty($live['local_only']),
                 'entries' => $entries,
             ];
         }
@@ -477,7 +531,7 @@ class IndexPicker
     /**
      * @param array $user
      * @param array $names
-     * @return array lowercased name => colour ('' when none), for the tags the reader may see
+     * @return array lowercased name => {id, colour (null when none), local_only}, for the tags the reader may see
      */
     private static function existingTags(array $user, array $names)
     {
@@ -487,19 +541,148 @@ class IndexPicker
         $Tag = ClassRegistry::init('Tag');
         $out = [];
         foreach (array_chunk($names, 1000) as $chunk) {
-            $rows = $Tag->find('list', [
+            $rows = $Tag->find('all', [
                 'conditions' => ['AND' => [
                     $Tag->createConditions($user),
                     ['Tag.hide_tag' => 0, 'Tag.name' => $chunk],
                 ]],
-                'fields' => ['Tag.name', 'Tag.colour'],
+                'fields' => ['Tag.id', 'Tag.name', 'Tag.colour', 'Tag.local_only'],
                 'recursive' => -1,
             ]);
-            foreach ($rows as $name => $colour) {
-                $out[mb_strtolower($name)] = (string)$colour;
+            foreach ($rows as $r) {
+                $out[mb_strtolower($r['Tag']['name'])] = [
+                    'id' => (int)$r['Tag']['id'],
+                    'colour' => $r['Tag']['colour'] ?: null,
+                    'local_only' => !empty($r['Tag']['local_only']),
+                ];
             }
         }
         return $out;
+    }
+
+    /**
+     * The column browser's strings (index-filter-browser.js), for a filter
+     * bar and for the tag and galaxy picker modals that embed it.
+     *
+     * @return array
+     */
+    public static function browserStrings()
+    {
+        return [
+            'aka' => __('aka %s'),
+            'all' => __('All'),
+            'allGalaxies' => __('All galaxies'),
+            'allOf' => __('All of %s'),
+            'allTactics' => __('All tactics'),
+            'allTags' => __('All tags'),
+            'az' => __('A–Z'),
+            'backTo' => __('Back to %s'),
+            'browse' => __('Browse'),
+            'byNamespace' => __('Namespace'),
+            'checkSpelling' => __('Check the spelling, or browse a scope on the left.'),
+            'clear' => __('Clear'),
+            'deprecated' => __('Deprecated'),
+            'enabled' => __('Enabled'),
+            'everywhere' => __('Everywhere'),
+            'exclude' => __('Exclude'),
+            'filterIn' => __('Filter %s…'),
+            'firstMatches' => __('First %s matches · keep typing or narrow'),
+            'galaxies' => __('Galaxies'),
+            'hasSelected' => __('Has selected values'),
+            'inUse' => __('In use'),
+            'inUseTitle' => __('Clusters already attached somewhere'),
+            'keepTyping' => __('Keep typing'),
+            'keyApply' => __('apply'),
+            'keyBack' => __('back'),
+            'keyExclude' => __('exclude'),
+            'keyInclude' => __('include'),
+            'list' => __('List'),
+            'loading' => __('Loading'),
+            'loadingScopes' => __('Loading scopes…'),
+            'loadMatrixFailed' => __('Could not load the matrix.'),
+            'loadScopesFailed' => __('Could not load the scopes.'),
+            'loadValuesFailed' => __('Could not load these values'),
+            'matchAll' => __('All of'),
+            'matchAllTitle' => __('Events tagged with every one of them, on the event itself'),
+            'matchAny' => __('Any of'),
+            'matchAnyTitle' => __('Events with at least one of them, on the event or one of its attributes'),
+            'matchLabel' => __('Match'),
+            'matrix' => __('matrix'),
+            'matrixTitle' => __('A matrix: browse it by tactic'),
+            'matrixView' => __('Matrix'),
+            'mxHint' => __('A click picks or drops a technique; its chip below makes it local.'),
+            'mxHolds' => __('Holds picked sub-techniques'),
+            'mxMatchMany' => __('%s techniques match “%s”'),
+            'mxMatchNone' => __('No technique matches “%s”'),
+            'mxMatchOne' => __('1 technique matches “%s”'),
+            'mxPicked' => __('Picked'),
+            'mxPickedLocal' => __('Picked, local'),
+            'mxSize' => __('%s clusters · %s tactics'),
+            'moreN' => __('+%s more'),
+            'moreNotShown' => __('More not shown · type to narrow'),
+            'moreTypeToNarrow' => __('+%s more · type to narrow'),
+            'namespaces' => __('Namespaces'),
+            'narrowKeeping' => __('Narrow to %s, keeping “%s”'),
+            'narrowTo' => __('Narrow to'),
+            'noClusterInUse' => __('No cluster in use'),
+            'noClusterInUseMatches' => __('No cluster in use matches “%s”'),
+            'noClusterInUseTactic' => __('No cluster in use for this tactic'),
+            'noCollectionMatches' => __('No tag collection matches “%s”'),
+            'noNamespace' => __('No namespace'),
+            'noNamespaceDesc' => __('Free-text tags, written without a "namespace:" prefix.'),
+            'noPredicateMatch' => __('No predicate has a match.'),
+            'not' => __('not'),
+            'notAttached' => __('Not attached to anything yet'),
+            'noTaxonomy' => __('no taxonomy'),
+            'notEnabled' => __('Not enabled'),
+            'nothingHere' => __('Nothing here yet'),
+            'nTags' => __('%s tags'),
+            'nothingInMatches' => __('Nothing in %s matches “%s”'),
+            'nothingMatches' => __('Nothing matches “%s”'),
+            'noValueMatches' => __('No %s value matches “%s”'),
+            'nsDesc' => __('Tags written as "%s:…", with no taxonomy behind them.'),
+            'numericalValue' => __('Numerical value'),
+            'oneTag' => __('1 tag'),
+            'open' => __('Open %s'),
+            'openShort' => __('Open'),
+            'orTypeToSearchAll' => __('or type to search all %s %s values.'),
+            'otherNamespaces' => __('Other namespaces'),
+            'otherTags' => __('Other %s tags'),
+            'otherTagsTitle' => __('Tags in this namespace that are not entries of the taxonomy'),
+            'pickedOnly' => __('Picked only'),
+            'pickHeading' => __('pick a heading to narrow'),
+            'pickPredicate' => __('Pick a predicate'),
+            'pinnedInProfile' => __('Pinned in your profile'),
+            'predicates' => __('Predicates'),
+            'preferredInProfile' => __('Preferred in your profile'),
+            'remove' => __('Remove'),
+            'search' => __('Search'),
+            'searchAllClusters' => __('Search all clusters, or pick a scope'),
+            'searchAllOf' => __('Search all of %s'),
+            'searchAllTags' => __('Search all tags, or pick a scope'),
+            'searchFailed' => __('Search failed'),
+            'searchIn' => __('Search in %s'),
+            'selected' => __('Selected'),
+            'showAll' => __('show all'),
+            'showAllClusters' => __('Show all clusters'),
+            'showAs' => __('Show as'),
+            'showWhere' => __('Show where it lives'),
+            'startsWith' => __('Starts with %s'),
+            'stopExcluding' => __('Stop excluding'),
+            'tactics' => __('Tactics'),
+            'tagCollections' => __('Tag collections'),
+            'tagCollectionsDesc' => __('Picking a collection adds every one of its tags; picking it again removes them.'),
+            'tags' => __('Tags'),
+            'taxonomies' => __('Taxonomies'),
+            'taxonomy' => __('taxonomy'),
+            'trayEmpty' => __('Nothing selected · click a value to include it,'),
+            'trayEmptyExclude' => __('to exclude it'),
+            'tryAgain' => __('Try again'),
+            'twoCharsClusters' => __('Two characters search every cluster, or pick a scope on the left.'),
+            'twoCharsTags' => __('Two characters search every tag, or pick a scope on the left.'),
+            'whereYouAre' => __('Where you are'),
+            'whichClusters' => __('Which clusters'),
+        ];
     }
 
     /**
@@ -508,15 +691,21 @@ class IndexPicker
      * are rows in the galaxy tables, never event counts.
      *
      * @param array $user
+     * @param string|array|null $only the galaxy types a field is held to
      * @return array
      */
-    public static function galaxyScopes(array $user)
+    public static function galaxyScopes(array $user, $only = null)
     {
+        $only = self::onlyList($only);
         $counts = self::clusterCounts($user);
         $plan = self::plan($user);
         $Galaxy = ClassRegistry::init('Galaxy');
+        $galaxyConditions = $Galaxy->buildConditions($user);
+        if (!empty($only)) {
+            $galaxyConditions = ['AND' => [$galaxyConditions, ['LOWER(Galaxy.type)' => $only]]];
+        }
         $rows = $Galaxy->find('all', [
-            'conditions' => $Galaxy->buildConditions($user),
+            'conditions' => $galaxyConditions,
             'fields' => ['Galaxy.id', 'Galaxy.type', 'Galaxy.name', 'Galaxy.namespace', 'Galaxy.icon', 'Galaxy.description', 'Galaxy.kill_chain_order', 'Galaxy.default'],
             'order' => ['Galaxy.name' => 'ASC'],
             'recursive' => -1,
@@ -546,6 +735,7 @@ class IndexPicker
             }
             $type = mb_strtolower($g['type']);
             $out[] = [
+                'id' => (int)$g['id'],
                 'type' => $g['type'],
                 'name' => $g['name'],
                 'namespace' => $g['namespace'],
@@ -624,7 +814,8 @@ class IndexPicker
      * @param array $user
      * @param string $term
      * @param string $valueField 'tag_name', or 'uuid' to name one cluster among same-named ones
-     * @param array $options galaxy (type), kill_chain (tactic or matrix:tactic), in_use, limit
+     * @param array $options galaxy (type), kill_chain (tactic or matrix:tactic), in_use, limit,
+     *  only (the galaxy types a field is held to)
      * @return array
      */
     public static function clusters(array $user, $term, $valueField = 'tag_name', array $options = [])
@@ -634,6 +825,10 @@ class IndexPicker
             $GalaxyCluster->buildConditions($user),
             ['GalaxyCluster.deleted' => 0],
         ]];
+        $only = self::onlyList($options['only'] ?? null);
+        if (!empty($only)) {
+            $conditions['AND'][] = ['LOWER(GalaxyCluster.type)' => $only];
+        }
         $limit = self::limit($options['limit'] ?? null);
         $galaxyId = null;
         $type = trim((string)($options['galaxy'] ?? ''));
@@ -663,13 +858,15 @@ class IndexPicker
         }
         $query = [
             'conditions' => $conditions,
-            'fields' => ['GalaxyCluster.value', 'GalaxyCluster.tag_name', 'GalaxyCluster.uuid', 'GalaxyCluster.description', 'GalaxyCluster.default', 'Galaxy.name', 'Galaxy.icon', 'Galaxy.type'],
+            'fields' => ['GalaxyCluster.id', 'GalaxyCluster.value', 'GalaxyCluster.tag_name', 'GalaxyCluster.uuid', 'GalaxyCluster.description', 'GalaxyCluster.default', 'Galaxy.name', 'Galaxy.icon', 'Galaxy.type'],
             'contain' => ['Galaxy'],
             'order' => ['GalaxyCluster.value' => 'ASC'],
         ];
+        // The id is what the galaxy picker modal attaches.
         $toRow = function (array $r) use ($valueField) {
             $row = self::clusterRow($r);
             $row['value'] = $r['GalaxyCluster'][$valueField];
+            $row['id'] = (int)$r['GalaxyCluster']['id'];
             return $row;
         };
         $rows = self::search($GalaxyCluster, $query, 'LOWER(GalaxyCluster.value)', $term, $toRow, $limit, $galaxyId === null ? self::MIN_TERM : 0);
@@ -679,7 +876,6 @@ class IndexPicker
             $synonyms = self::clusterIdsByElement($galaxyId, 'synonyms', $term, true);
             if (!empty($synonyms)) {
                 $query['conditions']['AND'][] = ['GalaxyCluster.id' => array_keys($synonyms)];
-                $query['fields'][] = 'GalaxyCluster.id';
                 $have = array_flip(array_column($rows, 'value'));
                 foreach ($GalaxyCluster->find('all', $query) as $r) {
                     $row = $toRow($r);
@@ -831,7 +1027,7 @@ class IndexPicker
             $ids = array_values(array_filter($values['tag'], 'ctype_digit'));
             $byName = $Tag->find('all', [
                 'conditions' => ['AND' => [$Tag->createConditions($user), ['Tag.name' => $values['tag']]]],
-                'fields' => ['Tag.name', 'Tag.colour'],
+                'fields' => ['Tag.id', 'Tag.name', 'Tag.colour', 'Tag.local_only'],
                 'recursive' => -1,
             ]);
             foreach ($byName as $r) {
@@ -839,7 +1035,7 @@ class IndexPicker
             }
             $byId = empty($ids) ? [] : $Tag->find('all', [
                 'conditions' => ['AND' => [$Tag->createConditions($user), ['Tag.id' => $ids]]],
-                'fields' => ['Tag.id', 'Tag.name', 'Tag.colour'],
+                'fields' => ['Tag.id', 'Tag.name', 'Tag.colour', 'Tag.local_only'],
                 'recursive' => -1,
             ]);
             foreach ($byId as $r) {
@@ -889,11 +1085,16 @@ class IndexPicker
 
     public static function tagRow(array $r)
     {
-        return [
+        $row = [
             'value' => $r['Tag']['name'],
             'label' => $r['Tag']['name'],
             'style' => ['colour' => $r['Tag']['colour'] ?: null],
+            'id' => (int)$r['Tag']['id'],
         ];
+        if (!empty($r['Tag']['local_only'])) {
+            $row['local_only'] = true;
+        }
+        return $row;
     }
 
     public static function clusterRow(array $r)

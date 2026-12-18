@@ -1,164 +1,438 @@
-<div class="users form">
-    <fieldset>
-        <legend><?php echo __('New Sharing Group'); ?></legend>
-        <?php
-            $data = array(
-                'children' => array(
-                    array(
-                        'children' => array(
-                            array(
-                                'text' => __('General'),
-                                'title' => __('General tab'),
-                                'class' => 'progress_tab',
-                                'id' => 'page1_tab',
-                                'active' => true,
-                                'onClick' => 'simpleTabPage',
-                                'onClickParams' => array(1)
-                            ),
-                            array(
-                                'text' => __('Organisations'),
-                                'title' => __('Organisations tab'),
-                                'class' => 'progress_tab',
-                                'id' => 'page2_tab',
-                                'onClick' => 'simpleTabPage',
-                                'onClickParams' => array(2)
-                            ),
-                            array(
-                                'text' => __('MISP Instances'),
-                                'title' => __('MISP instances tab'),
-                                'class' => 'progress_tab',
-                                'id' => 'page3_tab',
-                                'onClick' => 'simpleTabPage',
-                                'onClickParams' => array(3)
-                            ),
-                            array(
-                                'text' => __('Summary and Save'),
-                                'title' => __('Sharing group summary'),
-                                'class' => 'progress_tab',
-                                'id' => 'page4_tab',
-                                'onClick' => 'simpleTabPage',
-                                'onClickParams' => array(4)
-                            )
-                        )
-                    )
-                )
-            );
-            if (!$ajax) {
-                echo $this->element('/genericElements/ListTopBar/scaffold', array('data' => $data));
-            }
-        ?>
-        <div id="page1_content" class="multi-page-form-div tabContent" style="width:544px;">
-            <?php if ($canModifyUuid): ?>
-            <label for="SharingGroupUuid"><?php echo __('UUID');?></label>
-            <input type="text" class="input-xxlarge" placeholder="<?= __('If not provided, random UUID will be generated') ?>" id="SharingGroupUuid">
-            <?php endif; ?>
-            <label for="SharingGroupName"><?php echo __('Name');?></label>
-            <input type="text" class="input-xxlarge" placeholder="<?php echo __('Example: Multinational sharing group');?>" id="SharingGroupName">
-            <label for="SharingGroupReleasability"><?php echo __('Releasable to');?></label>
-            <input type="text" class="input-xxlarge" placeholder="<?php echo __('Example: Community1, Organisation1, Organisation2');?>" id="SharingGroupReleasability">
-            <label for="SharingGroupDescription"><?php echo __('Description');?></label>
-            <textarea class="input-xxlarge" placeholder="<?php echo __('A description of the sharing group.');?>" cols="30" rows="6" id="SharingGroupDescription"></textarea>
-            <div style="display:block;">
-                <input type="checkbox" style="float:left;" title="<?php echo __('Active sharing groups can be selected by users of the local instance when creating events. Generally, sharing groups received through synchronisation will have this disabled until manually enabled.');?>" value="1" id="SharingGroupActive" checked>
-                <label for="SharingGroupActive" style="padding-left:20px;"><?php echo __('Make the sharing group selectable (active)');?></label>
-            </div>
-            <span role="button" tabindex="0" aria-label="<?php echo __('Next page');?>" title="<?php echo __('Next page');?>" class="btn btn-inverse" onClick="simpleTabPage(2);"><?php echo __('Next page');?></span>
-        </div>
-        <div id="page2_content" class="multi-page-form-div tabContent" style="display:none;width:544px;">
-            <div class="tabMenuFixedContainer">
-                <span role="button" tabindex="0" aria-label="<?php echo __('Add local organisation(s) to the sharing group');?>" title="<?php echo __('Add local organisation(s) to the sharing group');?>" class="tabMenuFixed tabMenuFixedCenter tabMenuSides useCursorPointer" onClick="sharingGroupAdd('organisation', 'local');"><?php echo __('Add local organisation');?></span>
-                <span role="button" tabindex="0" aria-label="<?php echo __('Add remote organisations to the sharing group');?>" title="<?php echo __('Add remote organisations to the sharing group');?>" class="tabMenuFixed tabMenuFixedCenter tabMenuSides useCursorPointer" onClick="sharingGroupAdd('organisation', 'remote');"><?php echo __('Add remote organisation');?></span>
-            </div>
-            <table id="organisations_table" class="table table-striped table-hover table-condensed">
-                <tr id="organisations_table_header">
-                    <th><?php echo __('Type');?></th>
-                    <th><?php echo __('Name');?></th>
-                    <th><?php echo __('UUID');?></th>
-                    <th><?php echo __('Extend');?></th>
-                    <th><?php echo __('Actions');?></th>
-                </tr>
-            </table>
-                <span role="button" tabindex="0" aria-label="<?php echo __('Previous page');?>" title="<?php echo __('Previous page');?>" class="btn btn-inverse" onClick="simpleTabPage(1);"><?php echo __('Previous page');?></span>
-                <span role="button" tabindex="0" aria-label="<?php echo __('Next page');?>" title="<?php echo __('Next page');?>" class="btn btn-inverse" onClick="simpleTabPage(3);"><?php echo __('Next page');?></span>
-        </div>
-        <div id="page3_content" class="multi-page-form-div tabContent" style="display:none;width:544px;">
-            <div style="display:block;">
-                <input type="checkbox" style="float:left;" title="<?php echo __('Enable roaming mode for this sharing group. Roaming mode will allow the sharing group to be passed to any instance where the remote recipient is contained in the organisation list. It is preferred to list the recipient instances instead.');?>" value="1" id="SharingGroupRoaming">
-                <label for="SharingGroupRoaming" style="padding-left:20px;"><?php echo __('<b>Enable roaming mode</b> for this sharing group (pass the event to any connected instance where the sync connection is tied to an organisation contained in the SG organisation list).');?></label>
-            </div>
-            <div id="serverList">
-                <div class="tabMenuFixedContainer">
-                    <span role="button" tabindex="0" aria-label="<?php echo __('Add instance');?>" title="<?php echo __('Add instance');?>" class="tabMenuFixed tabMenuFixedCenter tabMenuSides useCursorPointer" onClick="sharingGroupAdd('server');"><?php echo __('Add instance');?></span>
-                </div>
-                <table id="servers_table" class="table table-striped table-hover table-condensed">
-                    <tr>
-                        <th><?php echo __('Name');?></th>
-                        <th><?php echo __('URL');?></th>
-                        <th><?php echo __('All orgs');?></th>
-                        <th><?php echo __('Actions');?></th>
-                    </tr>
-                </table>
-            </div>
-                <span role="button" tabindex="0" aria-label="<?php echo __('Previous page');?>" title="<?php echo __('Previous page');?>" class="btn btn-inverse" onClick="simpleTabPage(2);"><?php echo __('Previous page');?></span>
-                <span role="button" tabindex="0" aria-label="<?php echo __('Next page');?>" title="<?php echo __('Next page');?>" class="btn btn-inverse" onClick="simpleTabPage(4);"><?php echo __('Next page');?></span>
-        </div>
-    </fieldset>
-    <div id="page4_content" class="multi-page-form-div tabContent" style="display:none;width:544px;">
-        <p><?php echo __('<span class="bold">General: </span>You are about to create the <span id="summarytitle" class="red bold"></span> sharing group, which is intended to be releasable to <span id="summaryreleasable" class="red bold"></span>.');?> </p>
-        <p id="localText"><span class="bold"><?php echo __('Local organisations: </span>It will be visible to <span id="summarylocal" class="red bold"></span>, from which <span id="summarylocalextend" class="red bold"></span> can extend the sharing group.');?> </p>
-        <p id="externalText"><span class="bold"><?php echo __('External organisations: </span>It will also be visible to <span id="summaryexternal" class="red bold"></span>, out of which <span id="summaryexternalextend" class="red bold"></span> can extend the sharing group.');?></p>
-        <p id="synchronisationText"><?php echo __('<span class="bold">Synchronisation: </span>Furthermore, events are automatically pushed to: <span id="summaryservers" class="red bold"></span>');?></p>
-        <p><?php echo __('You can edit this information by going back to one of the previous pages, or if you agree with the above mentioned information, click Submit to create the Sharing group.');?></p>
-        <?php
-            echo $this->Form->create('SharingGroup');
-            echo $this->Form->input('json', array('style' => 'display:none;', 'label' => false, 'div' => false));
-            //echo $this->Form->button(__('Submit'), array('class' => 'btn btn-primary'));
-            echo $this->Form->end();
-        ?>
-        <span role="button" tabindex="0" aria-label="<?php echo __('Previous page');?>" title="<?php echo __('Previous page');?>" class="btn btn-inverse" onClick="simpleTabPage(3);"><?php echo __('Previous page');?></span>
-        <span role="button" tabindex="0" aria-label="<?php echo __('Submit and create sharing group');?>" title="<?php echo __('Submit and create sharing group');?>" class="btn btn-primary" onClick="sgSubmitForm('Add');"><?php echo __('Submit');?></span>
-    </div>
-</div>
 <?php
-    echo $this->element('/genericElements/SideMenu/side_menu', array('menuList' => 'globalActions', 'menuItem' => 'addSG'));
-?>
-<script type="text/javascript">
-    var lastPage = 4;
-    var roaming = false;
-    <?php
-        $org_json = json_encode([[
-            'id' => h($user['Organisation']['id']),
-            'type' => 'local',
-            'name' => h($user['Organisation']['name']),
-            'extend' => true,
-            'uuid' => '',
-            'removable' => 0
-        ]]);
-    ?>
-    var organisations = <?= $org_json ?>;
-    var orgids = ['<?= h($user['Organisation']['id'])?>'];
-    <?php
-        $server_json = json_encode([[
-            'id' => '0',
-            'name' => __('Local instance'),
-            'url' => h(Configure::read('MISP.baseurl') ?: rtrim(Router::url('/', true), '/')),
-            'all_orgs' => false,
-            'removable' => 0
-        ]]);
-    ?>
-    var servers = <?= $server_json ?>;
-    var serverids = [0];
-    $(function() {
-        if ($('#SharingGroupJson').val()) sharingGroupPopulateFromJson();
-        sharingGroupPopulateOrganisations();
-        sharingGroupPopulateServers();
-    });
-    $('#SharingGroupRoaming').change(function() {
-        if ($(this).is(":checked")) {
-            $('#serverList').hide();
-        } else {
-            $('#serverList').show();
-        }
-    });
+$edit = $this->request->params['action'] === 'edit' ? true : false;
 
+if ($edit) {
+    $canModifyUuid = false;
+}
+
+echo $this->Form->create('SharingGroup', [
+    'class' => 'needs-validation',
+    'id' => 'sharingGroupForm',
+    'novalidate' => true
+]);
+?>
+
+<?= $this->element('genericElementsBS5/Forms/modal_header', [
+    'eyebrow' => __('Sharing Groups'),
+    'title' => $edit ? __('Edit Sharing Group') : __('Add Sharing Group'),
+    'description' => __('Complete each section below — use the accordions to navigate, or "Next" to proceed step by step.'),
+    'icon' => 'misp-icon misp-icon-sharing-group misp-simple',
+    'isEdit' => $edit,
+]) ?>
+
+<div class="container-fluid px-4 py-4" id="sg-wizard">
+
+                <div class="accordion" id="sgAccordion">
+                    <!-- ===================== STEP 1 : GENERAL ===================== -->
+                    <div class="accordion-item border mb-2 rounded shadow-sm">
+                        <h2 class="accordion-header" id="sgHeading1">
+                            <button class="accordion-button rounded"
+                                    type="button"
+                                    data-bs-toggle="collapse"
+                                    data-bs-target="#sgCollapse1"
+                                    aria-expanded="true"
+                                    aria-controls="sgCollapse1">
+                                <span class="badge bg-primary me-2">1</span>
+                                <?= __('General') ?>
+                            </button>
+                        </h2>
+                        <div id="sgCollapse1"
+                            class="accordion-collapse collapse show"
+                            aria-labelledby="sgHeading1"
+                            data-bs-parent="#sgAccordion">
+                            <div class="accordion-body">
+
+                                <!-- UUID -->
+                                <?php if ($canModifyUuid): ?>
+                                <div class="mb-3">
+                                    <?= $this->Form->label('SharingGroupUuid', __('UUID'), ['class' => 'form-label fw-semibold']) ?>
+                                    <input type="text"
+                                        class="form-control bg-light"
+                                        id="SharingGroupUuid"
+                                        placeholder="<?= __('If not provided, a random UUID will be generated') ?>">
+                                </div>
+                                <?php endif; ?>
+
+                                <!-- NAME -->
+                                <div class="mb-3">
+                                    <?= $this->Form->label('SharingGroupName', __('Name'), ['class' => 'form-label fw-semibold']) ?>
+                                    <input type="text"
+                                        class="form-control bg-light"
+                                        id="SharingGroupName"
+                                        required
+                                        placeholder="<?= __('e.g. Multinational sharing group') ?>">
+                                    <div class="invalid-feedback"><?= __('Please provide a name for this sharing group.') ?></div>
+                                </div>
+
+                                <!-- TYPE -->
+                                <div class="mb-3">
+                                    <?= $this->Form->label('SharingGroupReleasability', __('Releasable to'), ['class' => 'form-label fw-semibold']) ?>
+                                    <input type="text"
+                                        class="form-control bg-light"
+                                        id="SharingGroupReleasability"
+                                        placeholder="<?= __('e.g. Community1, Organisation1, Organisation2') ?>">
+                                </div>
+
+                                <!-- DESCRIPTION -->
+                                <div class="mb-3">
+                                    <?= $this->Form->label('SharingGroupDescription', __('Description'), ['class' => 'form-label fw-semibold']) ?>
+                                    <textarea class="form-control bg-light"
+                                            id="SharingGroupDescription"
+                                            rows="4"
+                                            placeholder="<?= __('A description of the sharing group.') ?>"></textarea>
+                                </div>
+
+                                <!-- SELECTABLE/ACTIVE -->
+                                <div class="mb-3 form-check">
+                                    <input type="checkbox"
+                                        class="form-check-input"
+                                        id="SharingGroupActive"
+                                        value="1"
+                                        checked>
+                                    <label class="form-check-label" for="SharingGroupActive">
+                                        <?= __('Make the sharing group selectable (active)') ?>
+                                    </label>
+                                    <div class="form-text">
+                                        <?= __('Active sharing groups can be selected when creating events. Groups received via synchronisation are inactive by default.') ?>
+                                    </div>
+                                </div>
+
+                                <div class="d-flex justify-content-end mt-3">
+                                    <button type="button" class="btn btn-primary sg-next" data-next="sgCollapse2">
+                                        <?= __('Next') ?> <i class="fas fa-chevron-down ms-1"></i>
+                                    </button>
+                                </div>
+
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- ===================== STEP 2 : ORGANISATIONS ===================== -->
+                    <div class="accordion-item border mb-2 rounded shadow-sm">
+                        <h2 class="accordion-header" id="sgHeading2">
+                            <button class="accordion-button collapsed rounded"
+                                    type="button"
+                                    data-bs-toggle="collapse"
+                                    data-bs-target="#sgCollapse2"
+                                    aria-expanded="false"
+                                    aria-controls="sgCollapse2">
+                                <span class="badge bg-primary me-2">2</span>
+                                <?= __('Organisations') ?>
+                            </button>
+                        </h2>
+                        <div id="sgCollapse2"
+                            class="accordion-collapse collapse"
+                            aria-labelledby="sgHeading2"
+                            data-bs-parent="#sgAccordion">
+                            <div class="accordion-body">
+
+                                <!-- LOCAL ORGS -->
+                                <div class="mb-3">
+                                    <label class="form-label fw-semibold"><?= __('Add local organisation') ?></label>
+                                    <?= $this->Form->select('sg_local_org', array_combine(
+                                        array_column(array_column($localOrgs ?? [], 'Organisation'), 'id'),
+                                        array_column(array_column($localOrgs ?? [], 'Organisation'), 'name')
+                                    ), [
+                                        'empty'            => true,
+                                        'class'            => 'form-select tom-select bg-light',
+                                        'id'               => 'sg-local-org-select',
+                                        'data-placeholder' => __('Search local organisations…'),
+                                    ]) ?>
+                                </div>
+
+                                <!-- EXTERNAL ORGS -->
+                                <div class="mb-3">
+                                    <label class="form-label fw-semibold"><?= __('Add external organisation') ?></label>
+                                    <?= $this->Form->select('sg_ext_org', array_combine(
+                                        array_column(array_column($externalOrgs ?? [], 'Organisation'), 'id'),
+                                        array_column(array_column($externalOrgs ?? [], 'Organisation'), 'name')
+                                    ), [
+                                        'empty'            => true,
+                                        'class'            => 'form-select tom-select bg-light',
+                                        'id'               => 'sg-ext-org-select',
+                                        'data-placeholder' => __('Search external organisations…'),
+                                    ]) ?>
+                                </div>
+
+                                <!-- Organisations table -->
+                                <div class="table-responsive">
+                                    <table class="table table-sm table-hover align-middle">
+                                        <thead class="table-light">
+                                            <tr>
+                                                <th><?= __('Type') ?></th>
+                                                <th><?= __('Name') ?></th>
+                                                <th><?= __('UUID') ?></th>
+                                                <th><?= __('Can extend') ?></th>
+                                                <th><?= __('Actions') ?></th>
+                                            </tr>
+                                        </thead>
+                                        <tbody id="organisations_table_body"></tbody>
+                                    </table>
+                                </div>
+
+                                <div class="d-flex justify-content-between mt-3">
+                                    <button type="button" class="btn btn-outline-secondary sg-prev" data-prev="sgCollapse1">
+                                        <i class="fas fa-chevron-up me-1"></i><?= __('Previous') ?>
+                                    </button>
+                                    <button type="button" class="btn btn-primary sg-next" data-next="sgCollapse3">
+                                        <?= __('Next') ?> <i class="fas fa-chevron-down ms-1"></i>
+                                    </button>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- ===================== STEP 3 : MISP INSTANCES ===================== -->
+                    <div class="accordion-item border mb-2 rounded shadow-sm">
+                        <h2 class="accordion-header" id="sgHeading3">
+                            <button class="accordion-button collapsed rounded"
+                                    type="button"
+                                    data-bs-toggle="collapse"
+                                    data-bs-target="#sgCollapse3"
+                                    aria-expanded="false"
+                                    aria-controls="sgCollapse3">
+                                <span class="badge bg-primary me-2">3</span>
+                                <?= __('MISP Instances') ?>
+                            </button>
+                        </h2>
+                        <div id="sgCollapse3"
+                            class="accordion-collapse collapse"
+                            aria-labelledby="sgHeading3"
+                            data-bs-parent="#sgAccordion">
+                            <div class="accordion-body">
+
+                                <!-- Roaming -->
+                                <div class="mb-3 form-check form-switch">
+                                    <input type="checkbox" class="form-check-input" id="SharingGroupRoaming" value="1">
+                                    <label class="form-check-label fw-semibold" for="SharingGroupRoaming">
+                                        <?= __('Enable roaming mode') ?>
+                                    </label>
+                                    <div class="form-text">
+                                        <?= __('Roaming mode passes the event to any connected instance where the sync connection is tied to an organisation in the SG. Prefer listing instances explicitly.') ?>
+                                    </div>
+                                </div>
+
+                                <!-- Server selector -->
+                                <div id="serverList">
+                                    <div class="mb-3">
+                                        <label class="form-label fw-semibold"><?= __('Add instance') ?></label>
+                                        <?= $this->Form->select('sg_server', array_combine(
+                                            array_column(array_column($availableServers ?? [], 'Server'), 'id'),
+                                            array_column(array_column($availableServers ?? [], 'Server'), 'name')
+                                        ), [
+                                            'empty'            => true,
+                                            'class'            => 'form-select tom-select bg-light',
+                                            'id'               => 'sg-server-select',
+                                            'data-placeholder' => __('Search instances…'),
+                                        ]) ?>
+                                    </div>
+
+                                    <!-- Instances table -->
+                                    <div class="table-responsive">
+                                        <table class="table table-sm table-hover align-middle">
+                                            <thead class="table-light">
+                                                <tr>
+                                                    <th><?= __('Name') ?></th>
+                                                    <th><?= __('URL') ?></th>
+                                                    <th><?= __('All orgs') ?></th>
+                                                    <th><?= __('Actions') ?></th>
+                                                </tr>
+                                            </thead>
+                                            <tbody id="servers_table_body"></tbody>
+                                        </table>
+                                    </div>
+                                </div>
+
+                                <div class="d-flex justify-content-between mt-3">
+                                    <button type="button" class="btn btn-outline-secondary sg-prev" data-prev="sgCollapse2">
+                                        <i class="fas fa-chevron-up me-1"></i><?= __('Previous') ?>
+                                    </button>
+                                    <button type="button" class="btn btn-primary sg-next" data-next="sgCollapse4">
+                                        <?= __('Next') ?> <i class="fas fa-chevron-down ms-1"></i>
+                                    </button>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- ===================== STEP 4 : SUMMARY & SAVE ===================== -->
+                    <div class="accordion-item border mb-2 rounded shadow-sm">
+                        <h2 class="accordion-header" id="sgHeading4">
+                            <button class="accordion-button collapsed rounded"
+                                    type="button"
+                                    data-bs-toggle="collapse"
+                                    data-bs-target="#sgCollapse4"
+                                    aria-expanded="false"
+                                    aria-controls="sgCollapse4">
+                                <span class="badge bg-success me-2">4</span>
+                                <?= __('Summary & Save') ?>
+                            </button>
+                        </h2>
+                        <div id="sgCollapse4"
+                            class="accordion-collapse collapse"
+                            aria-labelledby="sgHeading4"
+                            data-bs-parent="#sgAccordion">
+                            <div class="accordion-body">
+
+                                <div class="alert alert-light border">
+                                    <p class="mb-2">
+                                        <strong><?= __('General:') ?></strong>
+                                        <?= __('You are about to create the') ?>
+                                        <strong class="text-danger" id="summarytitle">—</strong>
+                                        <?= __('sharing group, releasable to') ?>
+                                        <strong class="text-danger" id="summaryreleasable">—</strong>.
+                                    </p>
+                                    <p class="mb-2" id="localText">
+                                        <strong><?= __('Local organisations:') ?></strong>
+                                        <?= __('Visible to') ?>
+                                        <strong class="text-danger" id="summarylocal">—</strong>,
+                                        <?= __('of which') ?>
+                                        <strong class="text-danger" id="summarylocalextend">—</strong>
+                                        <?= __('can extend the sharing group.') ?>
+                                    </p>
+                                    <p class="mb-2" id="externalText">
+                                        <strong><?= __('External organisations:') ?></strong>
+                                        <?= __('Also visible to') ?>
+                                        <strong class="text-danger" id="summaryexternal">—</strong>,
+                                        <?= __('of which') ?>
+                                        <strong class="text-danger" id="summaryexternalextend">—</strong>
+                                        <?= __('can extend the sharing group.') ?>
+                                    </p>
+                                    <p class="mb-0" id="synchronisationText">
+                                        <strong><?= __('Synchronisation:') ?></strong>
+                                        <?= __('Events are automatically pushed to:') ?>
+                                        <strong class="text-danger" id="summaryservers">—</strong>
+                                    </p>
+                                </div>
+
+                                <p class="text-muted small">
+                                    <?= __('Review the information above. Go back to any previous section to make changes, or click Submit to create the sharing group.') ?>
+                                </p>
+
+                                <div class="d-flex justify-content-between mt-3">
+                                    <button type="button" class="btn btn-outline-secondary sg-prev" data-prev="sgCollapse3">
+                                        <i class="fas fa-chevron-up me-1"></i><?= __('Previous') ?>
+                                    </button>
+                                    <button type="button"
+                                            class="btn btn-success"
+                                            id="sg-submit-btn">
+                                        <i class="fas fa-check me-1"></i><?= __('Submit') ?>
+                                    </button>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+    <?php
+    $footerMeta = [];
+    if ($edit && !empty($sharingGroup['SharingGroup']['id'])) {
+        $footerMeta[] = ['label' => __('Sharing group'), 'id' => $sharingGroup['SharingGroup']['id']];
+        if (!empty($sharingGroup['SharingGroup']['name'])) {
+            $footerMeta[] = ['value' => $sharingGroup['SharingGroup']['name']];
+        }
+    }
+    echo $this->element('genericElementsBS5/Forms/modal_footer', [
+        'isEdit' => $edit,
+        'meta' => $footerMeta,
+        'hint' => __('Your own organisation and this instance are included by default.'),
+        /* Delegates to the wizard's own Submit (step 4), which is what
+         * initSharingGroupForm() binds the payload build and submit to. */
+        'submit' => [
+            'label' => $edit ? __('Save Changes') : __('Add Sharing Group'),
+            'type' => 'button',
+            'attrs' => ['onclick' => "var b = document.getElementById('sg-submit-btn'); if (b) { b.click(); }"],
+        ],
+    ]);
+    ?>
+
+    <?= $this->Form->input('json', [
+        'style'  => 'display:none;',
+        'label'  => false,
+        'div'    => false,
+        'id'     => 'SharingGroupJson',
+        'value'  => '',
+    ]) ?>
+
+</div>
+
+<?php echo $this->Form->end(); ?>
+
+
+<?php
+
+$sgConfig = [
+    'initData'      => null,
+    'defaultOrg'    => null,
+    'defaultServer' => null,
+];
+
+if ($edit && !empty($sharingGroup)) {
+    $sgConfig['initData'] = [
+        'sharingGroup' => [
+            'name'          => $sharingGroup['SharingGroup']['name'],
+            'releasability' => $sharingGroup['SharingGroup']['releasability'] ?? '',
+            'description'   => $sharingGroup['SharingGroup']['description'] ?? '',
+            'active'        => !empty($sharingGroup['SharingGroup']['active']),
+            'roaming'       => !empty($sharingGroup['SharingGroup']['roaming']),
+        ],
+        'organisations' => array_map(function ($sgo) use ($user) {
+            $isCurrentOrg = ($sgo['Organisation']['id'] == $user['org_id']);
+            return [
+                'id'        => $sgo['Organisation']['id'],
+                'name'      => $sgo['Organisation']['name'],
+                'type'      => !empty($sgo['Organisation']['local']) ? 'local' : 'external',
+                'uuid'      => $sgo['Organisation']['uuid'] ?? '',
+                'extend'    => !empty($sgo['extend']),
+                'removable' => !$isCurrentOrg,
+            ];
+        }, $sharingGroup['SharingGroupOrg'] ?? []),
+        'servers' => array_map(function ($sgs) use ($localInstance) {
+            $serverId = $sgs['server_id'];
+            $isLocal  = ($serverId == 0);
+            return [
+                'id'        => $isLocal ? 0 : ($sgs['Server']['id'] ?? $serverId),
+                'name'      => $isLocal ? __('Local instance') : ($sgs['Server']['name'] ?? ''),
+                'url'       => $isLocal ? $localInstance       : ($sgs['Server']['url'] ?? ''),
+                'all_orgs'  => !empty($sgs['all_orgs']),
+                'removable' => !$isLocal,
+            ];
+        }, $sharingGroup['SharingGroupServer'] ?? []),
+    ];
+} else {
+    $sgConfig['defaultOrg'] = [
+        'id'        => $user['Organisation']['id'],
+        'name'      => $user['Organisation']['name'],
+        'type'      => 'local',
+        'uuid'      => $user['Organisation']['uuid'] ?? '',
+        'extend'    => true,
+        'removable' => false,
+    ];
+    $sgConfig['defaultServer'] = [
+        'id'        => 0,
+        'name'      => __('Local instance'),
+        'url'       => $localInstance,
+        'all_orgs'  => false,
+        'removable' => false,
+    ];
+}
+
+/* Both metadata maps are keyed by id, so they must stay objects even when a
+ * single sequential key would otherwise make json_encode emit an array. */
+$sgOrgMeta = [];
+foreach ($localOrgs ?? [] as $o) {
+    $sgOrgMeta[$o['Organisation']['id']] = ['uuid' => $o['Organisation']['uuid'], 'type' => 'local'];
+}
+foreach ($externalOrgs ?? [] as $o) {
+    $sgOrgMeta[$o['Organisation']['id']] = ['uuid' => $o['Organisation']['uuid'], 'type' => 'external'];
+}
+$sgServerMeta = [];
+foreach ($availableServers ?? [] as $s) {
+    $sgServerMeta[$s['Server']['id']] = ['url' => $s['Server']['url']];
+}
+$sgConfig['orgMeta']    = (object)$sgOrgMeta;
+$sgConfig['serverMeta'] = (object)$sgServerMeta;
+?>
+<script type="application/json" id="sharingGroupFormConfig">
+<?= json_encode($sgConfig, JSON_HEX_TAG | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_HEX_AMP) ?>
 </script>

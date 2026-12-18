@@ -152,7 +152,7 @@
      * with `envelope: true` spans its `children` (rows, or `null` until
      * `loadChildren` fetches them) and may carry `own`, its own dates as
      * `{start, end, shape}`; `childCount` says whether it can unfold.
-     * `cue` is a CSS colour for its left edge.
+     * `cue` is a CSS colour for its left edge, `cls` a class for its row.
      *
      * The callbacks that return HTML are trusted: they must escape what
      * they print.
@@ -466,6 +466,9 @@
         var plot = '';
         var dates = '';
         var ctx = this.context(entry);
+        if (r && r.cls) {
+            cls.push(r.cls);
+        }
         if (entry.depth > 0) {
             var p = entry.parent;
             cls.push(entry.loading ? 'tl-row-loading' : 'tl-row-child');
@@ -572,7 +575,8 @@
     /**
      * A histogram strip with a MispBrush over it, in bucket indices.
      *
-     * @param {Object} o `bars` ({count}), `max`, `scale` (`sqrt`, the
+     * @param {Object} o `bars` ({count, mark}: `mark` of the `count` drawn
+     *     apart, at its top), `max`, `scale` (`sqrt`, the
      *     default, or `linear`), `head` (trusted HTML), `tickLabel(i)`
      *     returning `{text, major}` or null, `maxLabels`, `selected`
      *     ({from, to} or null); `onRange(from, to)` while dragging,
@@ -591,8 +595,12 @@
             if (!b.count) {
                 return '<div class="tl-ov-bar tl-ov-bar-zero"></div>';
             }
+            var mark = b.mark
+                ? '<div class="tl-ov-mark" style="height:'
+                    + (100 * Math.min(b.mark, b.count) / b.count) + '%"></div>'
+                : '';
             return '<div class="tl-ov-bar" style="height:max(3px,'
-                + height(b.count) + '%)"></div>';
+                + height(b.count) + '%)">' + mark + '</div>';
         }).join('');
         var gap = Math.max(1, Math.ceil(n / (o.maxLabels || 10)));
         var labels = [];

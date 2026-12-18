@@ -1,0 +1,183 @@
+/* Event template view (Overmind), Event defaults card
+   (Elements/eventTemplates/View/eventTemplate_defaults): the event the
+   template creates, as a small event view. The cards inside are the event
+   view's own (event-overview.css); this file only frames and scales them. */
+
+.etv-mini {
+    overflow: hidden;
+    border: 1px solid var(--bs-border-color);
+    border-radius: .75rem;
+    background: var(--bs-tertiary-bg);
+    box-shadow: inset 0 1px 0 var(--bs-body-bg);
+}
+.etv-mini-inner { zoom: .82; }
+
+/* the page header and the tab strip of an event view */
+.etv-head { padding: 14px 18px 10px; background: var(--bs-body-bg); }
+.etv-crumb { font-size: .7rem; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; color: var(--bs-secondary-color); }
+.etv-title { margin: 4px 0 8px; font-size: 1.7rem; font-weight: 700; line-height: 1.3; color: var(--bs-emphasis-color); }
+.etv-ph {
+    display: inline-flex; align-items: baseline; gap: .3em; margin: 0 .05em; padding: 0 .4em .02em;
+    border: 2px dashed; border-radius: .4rem;
+    font-weight: 500;
+}
+.etv-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 14px; font-size: .85rem; color: var(--bs-body-color); }
+.etv-meta i { margin-right: 6px; color: var(--bs-secondary-color); font-size: .85em; }
+.etv-pill { padding: 1px 8px; border: 1px solid var(--bs-border-color); border-radius: .4rem; background: var(--bs-tertiary-bg); color: var(--bs-secondary-color); }
+.etv-unpub { display: inline-flex; align-items: center; gap: 6px; font-weight: 600; color: var(--bs-warning-text-emphasis); }
+.etv-unpub::before { content: ""; width: 8px; height: 8px; border-radius: 50%; border: 2px solid rgb(var(--bs-warning-rgb)); }
+
+.etv-tabs {
+    display: flex; gap: .15rem; margin: 0; padding: 0 10px; list-style: none; overflow: hidden;
+    background: var(--bs-body-bg);
+    border-top: 1px solid var(--bs-border-color-translucent);
+    border-bottom: 1px solid var(--bs-border-color-translucent);
+}
+.etv-tabs li {
+    position: relative; display: inline-flex; align-items: center; gap: .45rem; padding: .62rem .55rem;
+    font-size: .875rem; font-weight: 500; white-space: nowrap; color: var(--bs-secondary-color);
+}
+.etv-tabs li .misp-icon { width: 1em; height: 1em; }
+.etv-tabs li.is-active { font-weight: 600; color: var(--bs-emphasis-color); }
+.etv-tabs li.is-active::after {
+    content: ""; position: absolute; left: .55rem; right: .55rem; bottom: 0; height: 3px;
+    border-radius: 3px 3px 0 0; background: var(--bs-primary);
+}
+
+.etv-body { padding: 16px 18px 2px; }
+.etv-body > .card:first-child { margin-bottom: 1rem; }
+
+/* Dependencies tab (eventTemplate_dependencies): objects/add's layout,
+   read-only. The relations the form offers are laid out as cards. The
+   object colour is near black, so dark mode lifts it as the launch bar does. */
+.etd-object { --etd-ink: var(--bs-object); }
+[data-bs-theme=dark] .etd-object { --etd-ink: color-mix(in srgb, var(--bs-object) 45%, var(--bs-emphasis-color)); }
+.etd-cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 26rem), 1fr)); gap: 0 .75rem; }
+.etd-row.is-out { border-color: var(--bs-warning-border-subtle); }
+.etd-row-form { font-size: .82rem; }
+.etd-row-form .et-help p:last-child { margin-bottom: 0; }
+.etd-in-form {
+    display: inline-flex; align-items: center; gap: .3rem; padding: 0 .4rem; border-radius: var(--bs-border-radius-sm);
+    font-size: .68rem; font-weight: 600; color: var(--etd-ink); background: color-mix(in srgb, var(--etd-ink) 12%, transparent);
+}
+.etd-in-form i { font-size: .6rem; }
+.etd-pick { cursor: default; }
+.etd-pick:hover:not(:disabled) { border-color: var(--bs-border-color); background: var(--bs-body-bg); }
+.etd-pick:not(.is-in) { opacity: .5; }
+.etd-pick.is-in, .etd-pick.is-in:hover:not(:disabled) {
+    border-color: color-mix(in srgb, var(--etd-ink) 55%, transparent);
+    background: color-mix(in srgb, var(--etd-ink) 8%, var(--bs-body-bg));
+}
+.etd-pick.is-in > i:first-child { color: var(--etd-ink); }
+.etd-field .et-help p:last-child { margin-bottom: 0; }
+
+/* Structure tab (eventTemplate_structure): the form step by step. A rail
+   numbers the sections; each step lists its fields and what they create. */
+.ets { display: flex; flex-wrap: wrap; gap: 1.25rem; align-items: flex-start; margin-bottom: 1rem; }
+.ets-rail {
+    flex: 1 1 250px; max-width: 280px; padding: .9rem 0 .6rem;
+    background: var(--bs-body-bg); border: 1px solid var(--bs-border-color); border-radius: .65rem;
+}
+.ets-rail-title, .ets-above-title {
+    font-size: .7rem; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; color: var(--bs-secondary-color);
+}
+.ets-rail-title { padding: 0 1rem .6rem; }
+.ets-rail-step { display: flex; gap: .65rem; align-items: flex-start; padding: .5rem 1rem; color: var(--bs-body-color); text-decoration: none; }
+.ets-rail-step:hover { background: var(--bs-tertiary-bg); color: var(--bs-body-color); }
+.ets-rail-name { display: block; font-weight: 600; line-height: 1.25; }
+.ets-rail-count { display: block; font-size: .75rem; color: var(--bs-secondary-color); }
+.ets-rail-sum {
+    display: flex; flex-direction: column; gap: .35rem; margin: .5rem 1rem 0; padding-top: .65rem;
+    border-top: 1px dashed var(--bs-border-color); font-size: .75rem; color: var(--bs-secondary-color);
+}
+.ets-rail-sum b { color: var(--bs-body-color); }
+.ets-no {
+    flex: none; width: 24px; height: 24px; border-radius: 50%; display: inline-flex; align-items: center; justify-content: center;
+    background: var(--bs-primary); color: #fff; font-size: .75rem; font-weight: 700;
+}
+.ets-no.is-lg { width: 30px; height: 30px; font-size: .9rem; }
+.ets-no.is-loose { background: var(--bs-secondary-bg); color: var(--bs-secondary-color); }
+
+.ets-main { flex: 999 1 560px; min-width: 0; display: flex; flex-direction: column; gap: 1rem; }
+.ets-md p:last-child { margin-bottom: 0; }
+.ets-md p { margin-bottom: .35rem; }
+.ets-above {
+    display: flex; gap: .75rem; align-items: flex-start; padding: .75rem 1rem; border-radius: .65rem;
+    background: color-mix(in srgb, var(--bs-primary) 8%, var(--bs-body-bg));
+    border: 1px solid color-mix(in srgb, var(--bs-primary) 25%, transparent);
+}
+.ets-above > i { margin-top: .2rem; color: var(--bs-primary); }
+.ets-above-title { color: var(--bs-primary-text-emphasis); margin-bottom: .15rem; }
+
+.ets-step {
+    background: var(--bs-body-bg); border: 1px solid var(--bs-border-color); border-radius: .65rem; overflow: hidden;
+    scroll-margin-top: 120px;
+}
+.ets-step-head { display: flex; gap: .75rem; align-items: flex-start; padding: .9rem 1.1rem; border-bottom: 1px solid var(--bs-border-color-translucent); }
+.ets-step-title { margin: 0; font-size: 1.06rem; font-weight: 700; }
+.ets-count { font-size: .75rem; color: var(--bs-secondary-color); }
+.ets-desc { margin-top: .1rem; font-size: .82rem; color: var(--bs-secondary-color); }
+
+.ets-field {
+    --ets-c: var(--bs-secondary-color);
+    display: flex; gap: .75rem; align-items: flex-start; padding: .75rem 1.1rem;
+    border-bottom: 1px solid var(--bs-border-color-translucent);
+}
+.ets-field:last-child { border-bottom: 0; }
+.ets-k-attribute { --ets-c: color-mix(in srgb, var(--bs-attribute) 62%, var(--bs-emphasis-color)); }
+.ets-k-object { --ets-c: var(--bs-object); }
+.ets-k-tag { --ets-c: var(--bs-tag); }
+.ets-k-galaxy { --ets-c: var(--bs-galaxy); }
+.ets-k-report { --ets-c: var(--bs-report); }
+[data-bs-theme=dark] .ets-k-object { --ets-c: color-mix(in srgb, var(--bs-object) 45%, var(--bs-emphasis-color)); }
+[data-bs-theme=dark] .ets-k-attribute { --ets-c: var(--bs-attribute); }
+.ets-kind {
+    flex: none; width: 30px; height: 30px; border-radius: .5rem; display: inline-flex; align-items: center; justify-content: center;
+    color: var(--ets-c); background: color-mix(in srgb, var(--ets-c) 14%, transparent);
+}
+.ets-kind .misp-icon { width: 15px; height: 15px; }
+.ets-field-main { flex: 1 1 auto; min-width: 0; }
+.ets-line { display: flex; align-items: center; gap: .5rem; flex-wrap: wrap; }
+.ets-label { font-weight: 650; font-size: .95rem; }
+.ets-req { color: var(--bs-danger); font-weight: 700; }
+.ets-chip {
+    padding: 0 .5rem; border-radius: 999px; font-size: .7rem; line-height: 1.6;
+    color: var(--bs-secondary-color); border: 1px solid var(--bs-border-color);
+}
+.ets-chip.is-title {
+    font-weight: 600; border-color: transparent;
+    color: var(--bs-primary-text-emphasis); background: var(--bs-primary-bg-subtle);
+}
+.ets-help { margin-top: .1rem; font-size: .82rem; color: var(--bs-secondary-color); }
+.ets-makes { flex: none; max-width: 18rem; display: flex; flex-direction: column; align-items: flex-end; gap: .25rem; text-align: right; }
+.ets-kind-name { font-size: .68rem; font-weight: 700; letter-spacing: .05em; text-transform: uppercase; color: var(--bs-tertiary-color); }
+.ets-what { display: inline-flex; align-items: center; justify-content: flex-end; flex-wrap: wrap; gap: .4rem; font-size: .82rem; color: var(--bs-body-color); }
+.ets-what code {
+    padding: .05rem .45rem; border-radius: .3rem; font-size: .75rem;
+    color: var(--ets-c); background: color-mix(in srgb, var(--ets-c) 14%, transparent);
+}
+.ets-extra { font-size: .75rem; color: var(--bs-secondary-color); }
+
+.ets-note {
+    display: flex; gap: .6rem; align-items: flex-start; padding: .65rem 1.1rem; font-size: .82rem;
+    color: var(--bs-secondary-color); background: var(--bs-tertiary-bg); border-bottom: 1px solid var(--bs-border-color-translucent);
+}
+.ets-note > i { margin-top: .2rem; }
+.ets-link {
+    display: flex; gap: .6rem; align-items: center; flex-wrap: wrap; padding: .6rem 1.1rem; font-size: .82rem;
+    background: color-mix(in srgb, var(--bs-correlation) 8%, var(--bs-body-bg));
+    color: color-mix(in srgb, var(--bs-correlation) 55%, var(--bs-emphasis-color));
+}
+.ets-link > i { color: var(--bs-correlation); }
+.ets-link code {
+    padding: .05rem .45rem; border-radius: .3rem; font-size: .75rem;
+    color: var(--bs-correlation); background: color-mix(in srgb, var(--bs-correlation) 15%, transparent);
+}
+.ets-link-note { color: color-mix(in srgb, var(--bs-correlation) 40%, var(--bs-secondary-color)); }
+
+@media (max-width: 575.98px) {
+    .ets-rail { max-width: none; }
+    .ets-field { flex-wrap: wrap; }
+    .ets-makes { align-items: flex-start; text-align: left; max-width: none; padding-left: 42px; }
+}
+.ets-md code { padding: 0 .25rem; border-radius: .25rem; font-size: .92em; color: inherit; background: var(--bs-tertiary-bg); }

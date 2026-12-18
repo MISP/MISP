@@ -347,6 +347,32 @@ class AdminShell extends AppShell
         $this->Correlation->generateCorrelation($jobId, $eventId);
     }
 
+    /**
+     * Copy the log tables' old rows back after the upgrade swapped them.
+     */
+    public function jobLogTablesUpgrade()
+    {
+        App::uses('LogTableUpgrade', 'Migration');
+        App::uses('SchemaInspector', 'Migration');
+        $jobId = $this->args[0] ?? null;
+        $upgrade = new LogTableUpgrade(new SchemaInspector());
+        if (!$upgrade->lock()) {
+            $this->Job->saveStatus($jobId, true, __('A Console/cake LogTables run is working on the log tables; it copies what this job would have.'));
+            return;
+        }
+        try {
+            $lines = $upgrade->backfill(function ($message, $percent) use ($jobId) {
+                $this->Job->saveProgress($jobId, $message, $percent);
+            });
+        } catch (Exception $e) {
+            $this->Job->saveStatus($jobId, false, __('Stopped: %s Console/cake LogTables upgrade carries on from here.', $e->getMessage()));
+            throw $e;
+        } finally {
+            $upgrade->unlock();
+        }
+        $this->Job->saveStatus($jobId, true, implode(' ', $lines));
+    }
+
     public function jobGenerateOccurrences()
     {
         if (empty($this->args[0])) {
@@ -370,8 +396,11 @@ class AdminShell extends AppShell
 
     public function updateMISP()
     {
-        $status = array('branch' => '2.4');
-        echo $this->Server->update($status) . PHP_EOL;
+        $branch = $this->Server->getCurrentBranch();
+        if (empty($branch)) {
+            $this->error('Update failed, you are not on a branch.');
+        }
+        echo $this->Server->update(['branch' => $branch]) . PHP_EOL;
     }
 
     public function updateAfterPull()
@@ -1406,6 +1435,8 @@ class AdminShell extends AppShell
 
         // Whatever runs next must not describe a table from before this ran.
         $manager->inspector()->flushSchemaCacheFiles();
+        // A failed migration may have landed part of its DDL too.
+        $this->Server->queueCleanDB();
         if (in_array(true, $results, true)) {
             $this->__adviseWebRestart();
         }
@@ -1632,17 +1663,14 @@ class AdminShell extends AppShell
             $script = $this->args[0];
         }
 
-        $aliasList = [
-            'indexLogs' => [
-                'scripts' => [
-                    'highPerformanceLogSearchIndexing',
-                ],
-                'help' => __('High performance indexing of logs. Drastically improves log search performance as well  as functionalities such as checking the past 10 logins. This is a slow reindexing process and is meant for servers with abundant RAM and innodb_buffer_pool_size set to a high value.'),
-            ]
-        ];
+        $aliasList = [];
 
         if (strtolower($script) === 'highperformance') {
             $this->out(__('The highPerformance indexes are now part of the schema: %s applies them.', 'Console/cake Admin runUpgrade'));
+            return;
+        }
+        if (strtolower($script) === 'indexlogs') {
+            $this->out(__('The log indexes are now part of the log tables\' 3.0 layout: %s applies it.', 'Console/cake LogTables upgrade'));
             return;
         }
 
@@ -1677,27 +1705,6 @@ class AdminShell extends AppShell
             $this->error(__('Invalid script'));
         }
         $this->Server->updateDatabase($script);
-    }
-
-    public function getAuthkey()
-    {
-        if (Configure::read("Security.advanced_authkeys")) {
-            $this->error('Advanced authkeys enabled, it is not possible to get user authkey.');
-        }
-        if (empty($this->args[0])) {
-            $this->error('Usage: ' . $this->Server->command_line_functions['console_admin_tasks']['data']['Get authkey']);
-        } else {
-            $user = $this->User->find('first', array(
-                'recursive' => -1,
-                'conditions' => array('User.email' => strtolower($this->args[0])),
-                'fields' => array('User.authkey')
-            ));
-            if (empty($user)) {
-                echo 'Invalid user.' . PHP_EOL;
-            } else {
-                echo $user['User']['authkey'] . PHP_EOL;
-            }
-        }
     }
 
     public function redisReady()
@@ -1755,7 +1762,8 @@ class AdminShell extends AppShell
     {
         $conditions = array('Bruteforce.username !=' => '');
         if (!empty($this->args[0])) {
-            $conditions = array('Bruteforce.username' => $this->args[0]);
+            $username = $this->Bruteforce->usernameKey($this->args[0]);
+            $conditions = array('Bruteforce.username' => $username);
         }
         $result = $this->Bruteforce->deleteAll($conditions, false, false);
         $target = empty($this->args[0]) ? 'all users' : $this->args[0];
@@ -1795,41 +1803,6 @@ class AdminShell extends AppShell
     private function separator()
     {
         return PHP_EOL . '---------------------------------------------------------------' . PHP_EOL;
-    }
-
-    /**
-     * @deprecated Use UserShell instead
-     */
-    public function change_authkey()
-    {
-        $this->deprecated('cake user change_authkey [user_id]');
-
-        if (empty($this->args[0])) {
-            $this->error(
-                'MISP apikey command line tool',
-                'To assign a new random API key for a user: ' . APP . 'Console/cake Admin change_authkey [user_email]' . PHP_EOL . 'To assign a fixed API key: ' . APP . 'Console/cake Admin change_authkey [user_email] [authkey]'
-            );
-        }
-
-        if (!empty($this->args[1])) {
-            $authKey = $this->args[1];
-        } else {
-            $authKey = $this->User->generateAuthKey();
-        }
-        $user = $this->User->find('first', array(
-            'conditions' => array('email' => $this->args[0]),
-            'recursive' => -1,
-            'fields' => array('User.id', 'User.email', 'User.authkey')
-        ));
-        if (empty($user)) {
-            $this->error('Invalid e-mail, user not found.');
-        }
-        $user['User']['authkey'] = $authKey;
-        $fields = array('id', 'email', 'authkey');
-        if (!$this->User->save($user, true, $fields)) {
-            $this->error('Could not update authkey, reason:', json_encode($this->User->validationErrors));
-        }
-        echo 'Updated, new key:' . PHP_EOL . $authKey . PHP_EOL;
     }
 
     public function recoverSinceLastSuccessfulUpdate()
@@ -2329,14 +2302,6 @@ class AdminShell extends AppShell
         $this->GalaxyCluster->wipe_default();
     }
 
-    public function updateToAdvancedAuthKeys()
-    {
-        $this->loadModel('User');
-        $updated = $this->User->updateToAdvancedAuthKeys();
-        $message = __('The upgrade process is complete, %s authkey(s) generated.', $updated);
-        $this->out($message);
-    }
-
     public function schemaDiagnostics()
     {
         $dbSchemaDiagnostics = $this->Server->dbSchemaDiagnostic();
@@ -2457,6 +2422,11 @@ class AdminShell extends AppShell
             /** @var Cerebrate $cerebrate */
             $cerebrate = ClassRegistry::init('Cerebrate');
             $cerebrate->reencryptAuthKeys($old, $new);
+
+            /** @var UserSetting $userSetting */
+            $userSetting = ClassRegistry::init('UserSetting');
+            $userSetting->reencryptOidcRefreshTokens($old, $new);
+            $userSetting->reencryptModuleApiKeys($old, $new);
 
             $result = $this->Server->serverSettingsSaveValue('Security.encryption_key', $new, true);
 

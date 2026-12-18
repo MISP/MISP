@@ -23,17 +23,20 @@
 App::uses('Model', 'Model');
 App::uses('LogableBehavior', 'Assets.models/behaviors');
 App::uses('RandomTool', 'Tools');
+App::uses('ClientIpTool', 'Tools');
 App::uses('FileAccessTool', 'Tools');
 App::uses('JsonTool', 'Tools');
 App::uses('ColumnLimits', 'Tools');
 App::uses('RedisTool', 'Tools');
 App::uses('BetterCakeEventManager', 'Tools');
+App::uses('AfterCommitTool', 'Tools');
 App::uses('Folder', 'Utility');
 App::uses('MigrationRunner', 'Migration');
 App::uses('MigrationManager', 'Migration');
 App::uses('SchemaInspector', 'Migration');
 App::uses('SqlDialect', 'Migration');
 App::uses('LegacyMigrationsTrait', 'Migration');
+App::uses('CakeCacheTool', 'Tools');
 
 class AppModel extends Model
 {
@@ -250,18 +253,7 @@ class AppModel extends Model
 
     public function cleanCacheFiles()
     {
-        Cache::clear();
-        Cache::clear(false, '_cake_core_');
-        Cache::clear(false, '_cake_model_');
-        clearCache();
-
-        $files = glob(CACHE . 'models' . DS . 'myapp*');
-        $files = array_merge($files, glob(CACHE . 'persistent' . DS . 'myapp*'));
-        foreach ($files as $file) {
-            if (is_file($file)) {
-                unlink($file);
-            }
-        }
+        CakeCacheTool::clear();
         return true;
     }
 
@@ -709,7 +701,7 @@ class AppModel extends Model
                     }
                 }
                 $this->changeLockState(false);
-                $this->__queueCleanDB();
+                $this->queueCleanDB();
             } else {
                 if (!empty($job)) {
                     $job['Job']['message'] = __('Update done in another worker. Gracefully stopping.');
@@ -937,7 +929,12 @@ class AppModel extends Model
         return $this->getMigrationRunner()->UpdateFailNumberReached();
     }
 
-    private function __queueCleanDB()
+    /**
+     * Have the next web request that checks for updates clear its own caches.
+     *
+     * @return void
+     */
+    public function queueCleanDB()
     {
         $this->AdminSetting = ClassRegistry::init('AdminSetting');
         $cleanDB = $this->AdminSetting->find('first', array('conditions' => array('setting' => 'clean_db')));
@@ -1189,7 +1186,7 @@ class AppModel extends Model
         return $conditions;
     }
 
-    protected function subQueryGenerator(AppModel $model, array $options, $lookupKey, $negation = false)
+    public function subQueryGenerator(AppModel $model, array $options, $lookupKey, $negation = false)
     {
         $defaults = array(
             'fields' => array('*'),
@@ -1801,6 +1798,13 @@ class AppModel extends Model
     protected function executeTrigger($trigger_id, array $data=[], array &$blockingErrors=[], array $logging=[]): bool
     {
         if ($this->isTriggerCallable($trigger_id)) {
+           if (AfterCommitTool::isDeferring() && $this->Workflow->isNonBlockingTrigger($trigger_id)) {
+               AfterCommitTool::defer(function () use ($trigger_id, $data, $logging) {
+                   $errors = [];
+                   $this->executeTrigger($trigger_id, $data, $errors, $logging);
+               });
+               return true;
+           }
            $success = $this->Workflow->executeWorkflowForTriggerRouter($trigger_id, $data, $blockingErrors, $logging);
            if (!empty($logging) && empty($success)) {
                 $logging['message'] = !empty($logging['message']) ? $logging['message'] : __('Error while executing workflow.');
@@ -1870,6 +1874,8 @@ class AppModel extends Model
             $orderRules = explode(',', $order);
         } elseif (is_array($order)) {
             $orderRules = $order; // to support multiple column order
+        } else {
+            return null;
         }
 
         $order = array();
@@ -1894,9 +1900,11 @@ class AppModel extends Model
             } else {
                 return null;
             }
+            // A list of fields has numeric keys: "0.id" must not pick one of them
+            $modelFields = $validOrderFields[$model] ?? null;
             if (
                     (in_array($field, $validOrderFields) && $model === $orderModel) ||
-                    (array_key_exists($model, $validOrderFields) && in_array($field, $validOrderFields[$model]))
+                    (is_array($modelFields) && in_array($field, $modelFields))
             ) {
                 $order[] = $model . '.' . $field . ' ' . $direction;
             } else {
@@ -1910,6 +1918,22 @@ class AppModel extends Model
     }
 
     /**
+     * The row a restSearch page starts at: page wins over the offset filter, as in
+     * RestSearchComponent::offset, which only checks requests that come through the controller.
+     *
+     * @param array $filters
+     * @param int $limit
+     * @return int
+     */
+    public function restSearchOffset(array $filters, $limit)
+    {
+        if (isset($filters['page'])) {
+            return $limit ? max(0, (int)$filters['page'] - 1) * $limit : 0;
+        }
+        return max(0, (int)($filters['offset'] ?? 0));
+    }
+
+    /**
      * @return string|null
      */
     public function _remoteIp()
@@ -1920,17 +1944,11 @@ class AppModel extends Model
             return $remoteIp;
         }
 
-        $clientIpHeader = Configure::read('MISP.log_client_ip_header');
-        if ($clientIpHeader && isset($_SERVER[$clientIpHeader])) {
-            $headerValue = $_SERVER[$clientIpHeader];
-            // X-Forwarded-For can contain multiple IPs, see https://developer.mozilla.org/en-US/docs/Web/HTTP/Headers/X-Forwarded-For
-            if (($commaPos = strpos($headerValue, ',')) !== false) {
-                $headerValue = substr($headerValue, 0, $commaPos);
-            }
-            $remoteIp = trim($headerValue);
-        } else {
-            $remoteIp = $_SERVER['REMOTE_ADDR'] ?? null;
-        }
+        $remoteIp = ClientIpTool::resolve(
+            $_SERVER,
+            Configure::read('MISP.log_client_ip_header'),
+            Configure::read('MISP.trusted_proxies')
+        );
 
         return $remoteIp;
     }

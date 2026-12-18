@@ -1,103 +1,122 @@
 <?php
-/*
- *  echo $this->element('/genericElements/IndexTable/index_table', array(
- *      'top_bar' => (
- *          // search/filter bar information compliant with ListTopBar
- *      ),
- *      'data' => array(
-            // the actual data to be used
- *      ),
- *      'fields' => array(
- *          // field list with information for the paginator
- *      ),
- *      'title' => optional title,
- *      'description' => optional description
- *  ));
- *
+// Title of the index displayed in the header section
+$headerTitle = __('Delegations');
+
+// Description displayed under the title in the header section
+$headerDescription = __('');
+
+$headerActions = [];
+
+$this->set('headerTitle', $headerTitle);
+$this->set('headerDescription', $headerDescription);
+$this->set('headerActions', $headerActions);
+
+/**
+ * ==============================================================
+ * Definition of fields displayed in the scaffold
+ * ==============================================================
  */
-    echo '<div class="index">';
-    echo $this->element('/genericElements/IndexTable/index_table', array(
-        'data' => array(
+$fields = [
+    [
+        'element' => 'checkbox',
+        'data_path' => 'EventDelegation.id',
+        'card_section' => 'selector',
+    ],
+    [
+        'name' => __('ID'),
+        'sort' => 'id',
+        'data_path' => 'EventDelegation.id',
+        'url' => '#',
+        'element' => 'id',
+        'card_section' => 'top',
+        'display_in' => ['table', 'card'],
+    ],
+    [
+        'name' => __('Requester'),
+        'data_path' => 'EventDelegation.RequesterOrg',
+        'element' => 'organisation',
+        'card_section' => 'meta',
+        'display_in' => ['table', 'card'],
+    ],
+    [
+        'name' => __('Recipient'),
+        'data_path' => 'EventDelegation.Org',
+        'element' => 'organisation',
+        'card_section' => 'meta',
+        'display_in' => ['table', 'card'],
+    ],
+    [
+        'name' => __('Message'),
+        'sort' => 'value',
+        'data_path' => 'EventDelegation.message',
+        'card_section' => 'meta',
+        'display_in' => ['table', 'card'],
+    ],
+    // The delegated event, a peek on hover.
+    [
+        'name' => __('Event'),
+        'data_path' => 'EventDelegation.Event.id, EventDelegation.Event.info',
+        'element' => 'event_peek',
+        'header_class' => 'idx-col-event_peek',
+        'card_section' => 'links',
+        'display_in' => ['table', 'card']
+    ],
+    [
+        'name' => __('Actions'),
+        'element' => 'row_actions',
+        'data_path' => 'EventDelegation.id',
+        'card_section' => 'extra',
+        'display_in' => ['table', 'card'],
+        'actions' => [
+            [
+                'type' => 'modal',
+                'url' => $baseurl . '/event_delegations/view/%id%',
+                'icon' => 'gavel',
+                'label' => __('Review request'),
+                'size' => 'md',
+            ],
+        ],
+    ],
+];
+
+/**
+ * ==============================================================
+ * Call the generic scaffold
+ * ==============================================================
+ *
+ * The index defaults to the "pending" context (requests where our org is
+ * the recipient). The "Issued requests" filter-bar button links to
+ * `context:issued` (requests our org has sent out); "Clear all" on the
+ * resulting filter badge resets back to the default pending view.
+ */
+
+echo $this->element('genericElementsBS5/IndexTable/scaffold', [
+    'scaffold_data' => [
+        'data' => [
             'data' => $delegation_requests,
-            'top_bar' => array(
-                'children' => array(
-                    array(
-                        'type' => 'simple',
-                        'children' => array(
-                            array(
-                                'active' => $context === 'pending',
-                                'url' => $baseurl . '/event_delegations/index/context:pending',
-                                'text' => __('Pending'),
-                            ),
-                            array(
-                                'active' => $context === 'issued',
-                                'url' => $baseurl . '/event_delegations/index/context:issued',
-                                'text' => __('Issued'),
-                            )
-                        ),
-                    ),
-                    array(
+            'cards_per_row' => ['' => 1, 'lg' => 2, 'xxxxl' => 3],
+            'filter_bar' => [
+                'pull' => 'right',
+                'children' => [
+                    [
                         'type' => 'search',
-                        'button' => __('Filter'),
+                        'button' => __('Search'),
                         'placeholder' => __('Enter value to search'),
-                        'data' => '',
-                        'searchKey' => 'value'
-                    )
-                )
-            ),
-            'fields' => array(
-                array(
-                    'name' => __('Id'),
-                    'sort' => 'EventDelegation.id',
-                    'class' => 'short',
-                    'data_path' => 'EventDelegation.id',
-                ),
-                array(
-                    'name' => __('Requester'),
-                    'class' => 'short',
-                    'element' => 'org',
-                    'sort' => 'EventDelegation.requester_org_id',
-                    'data_path' => 'EventDelegation.RequesterOrg'
-                ),
-                array(
-                    'name' => __('Recipient'),
-                    'class' => 'short',
-                    'element' => 'org',
-                    'sort' => 'EventDelegation.org_id',
-                    'data_path' => 'EventDelegation.Org'
-                ),
-                array(
-                    'name' => __('Event id'),
-                    'sort' => 'EventDelegation.event_id',
-                    'element' => 'links',
-                    'class' => 'short',
-                    'data_path' => 'EventDelegation.event_id',
-                    'url' => $baseurl . '/events/view/%s'
-                ),
-                array(
-                    'name' => __('Event info'),
-                    'data_path' => 'EventDelegation.Event.info'
-                ),
-                array(
-                    'name' => __('Message'),
-                    'data_path' => 'EventDelegation.message'
-                )
-            ),
-            'title' => __('Delegation index'),
-            'description' => __('')
-        )
-    ));
-    echo '</div>';
-    echo $this->element('/genericElements/SideMenu/side_menu', array('menuList' => 'event-collection', 'menuItem' => 'viewDelegations'));
-?>
-<script type="text/javascript">
-    var passedArgsArray = <?php echo $passedArgs; ?>;
-    if (passedArgsArray['context'] === undefined) {
-        passedArgsArray['context'] = 'pending';
-    }
-    $(document).ready(function() {
-        $('#quickFilterButton').click(function() {
-            runIndexQuickFilter('/context:' + passedArgsArray['context']);
-        });
-    });
-</script>
+                        'name' => 'value',
+                        'mode' => 'legacy',
+                    ],
+                    [
+                        'type' => 'button',
+                        'url' => $baseurl . '/event_delegations/index/context:issued',
+                        'class' => 'btn btn-outline-primary',
+                        'icon' => 'fas fa-paper-plane me-1',
+                        'label' => __('Issued requests'),
+                    ],
+                ],
+            ],
+            'fields' => $fields,
+            'primary_id_path' => 'EventDelegation.event_id',
+        ]
+    ],
+    'item_url' => '/event_delegations'
+]);

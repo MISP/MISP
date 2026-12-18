@@ -43,7 +43,7 @@ class SightingdbController extends AppController
             'order' => ['LOWER(Organisation.name)'],
             'fields' => ['Organisation.id', 'Organisation.name']
         ]);
-        if ($this->theme === 'Overmind' && $this->request->is('ajax')) {
+        if ($this->request->is('ajax')) {
             $this->layout = false;
         }
         $this->set('orgs', $orgs);
@@ -76,7 +76,7 @@ class SightingdbController extends AppController
             'order' => ['LOWER(Organisation.name)'],
             'fields' => ['Organisation.id', 'Organisation.name']
         ]);
-        if ($this->theme === 'Overmind' && $this->request->is('ajax')) {
+        if ($this->request->is('ajax')) {
             $this->layout = false;
         }
         $this->set('id', $id);
@@ -117,7 +117,7 @@ class SightingdbController extends AppController
             'quickFilters' => ['name', 'owner', 'host'],
             'contain' => ['SightingdbOrg' => 'Organisation'],
             'afterFind' => function ($data) {
-                if ($this->theme === 'Overmind' && !$this->IndexFilter->isRest()) {
+                if (!$this->IndexFilter->isRest()) {
                     foreach ($data as &$element) {
                         $element['Sightingdb']['Organisation'] = Hash::extract(
                             $element['SightingdbOrg'] ?? [],
@@ -134,6 +134,7 @@ class SightingdbController extends AppController
             return $this->restResponsePayload;
         }
         $this->set('data', $this->viewVars['data']);
+        $this->set('sightingdbOwners', $this->Sightingdb->ownerOrgs($this->viewVars['data']));
     }
 
     public function requestStatus($id)

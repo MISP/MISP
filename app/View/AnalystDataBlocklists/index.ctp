@@ -1,96 +1,126 @@
 <?php
-    echo '<div class="index">';
-    echo $this->element('/genericElements/IndexTable/index_table', array(
-        'data' => array(
+// Header section
+$headerTitle = __('Analyst Data Blocklists');
+$headerDescription = __('Analyst data matching a blocklisted UUID is prevented from being created (also via synchronisation) on this instance.');
+
+$headerActions = [];
+if ($this->Acl->canAccess('analystDataBlocklists', 'add')) {
+    $headerActions[] = [
+        'type' => 'modal',
+        'label' => __('Add analyst data blocklist'),
+        'icon' => 'plus',
+        'url' => $baseurl . '/analyst_data_blocklists/add'
+    ];
+}
+
+$this->set('headerTitle', $headerTitle);
+$this->set('headerDescription', $headerDescription);
+$this->set('headerActions', $headerActions);
+
+$canEdit = $this->Acl->canAccess('analystDataBlocklists', 'edit');
+$canDelete = $this->Acl->canAccess('analystDataBlocklists', 'delete');
+
+$fields = [
+    [
+        'element' => 'checkbox',
+        'data_path' => 'AnalystDataBlocklist.id',
+        'card_section' => 'selector',
+    ],
+    [
+        'name' => __('ID'),
+        'sort' => 'AnalystDataBlocklist.id',
+        'data_path' => 'AnalystDataBlocklist.id',
+        'element' => 'id',
+        'url' => '#',
+        'card_section' => 'top',
+        'display_in' => ['table', 'card']
+    ],
+    [
+        'name' => __('Analyst Data UUID'),
+        'sort' => 'AnalystDataBlocklist.analyst_data_uuid',
+        'data_path' => 'AnalystDataBlocklist.analyst_data_uuid',
+        'element' => 'uuid',
+        'url' => '#',
+        'card_section' => 'title',
+        'display_in' => ['table', 'card']
+    ],
+    [
+        'name' => __('Creating organisation'),
+        'sort' => 'AnalystDataBlocklist.analyst_data_orgc',
+        'data_path' => 'AnalystDataBlocklist.analyst_data_orgc',
+        'card_section' => 'top',
+        'display_in' => ['table', 'card']
+    ],
+    [
+        'name' => __('Analyst Data value'),
+        'sort' => 'AnalystDataBlocklist.analyst_data_info',
+        'data_path' => 'AnalystDataBlocklist.analyst_data_info',
+        'card_section' => 'links',
+        'display_in' => ['table', 'card']
+    ],
+    [
+        'name' => __('Comment'),
+        'sort' => 'AnalystDataBlocklist.comment',
+        'data_path' => 'AnalystDataBlocklist.comment',
+        'element' => 'comment',
+        'card_section' => 'links',
+        'display_in' => ['table', 'card']
+    ],
+    [
+        'name' => __('Created'),
+        'sort' => 'AnalystDataBlocklist.created',
+        'data_path' => 'AnalystDataBlocklist.created',
+        'element' => 'datetime',
+        'card_section' => 'extra',
+        'display_in' => ['table', 'card']
+    ],
+    [
+        'name' => __('Actions'),
+        'element' => 'row_actions',
+        'data_path' => 'AnalystDataBlocklist.id',
+        'card_section' => 'extra',
+        'actions' => array_values(array_filter([
+            $canEdit ? [
+                'type' => 'modal',
+                'label' => __('Edit'),
+                'icon' => 'pen-to-square',
+                'url' => $baseurl . '/analyst_data_blocklists/edit/%id%',
+            ] : null,
+            $canDelete ? [
+                'type' => 'modal',
+                'label' => __('Delete'),
+                'icon' => 'trash',
+                'url' => $baseurl . '/analyst_data_blocklists/deleteSelection/%id%',
+                'class' => 'text-danger',
+            ] : null,
+        ]))
+    ]
+];
+
+$filterBar = [
+    'pull' => 'right',
+    'children' => [
+        [
+            'type' => 'search',
+            'button' => __('Search'),
+            'placeholder' => __('Search by UUID, org, value or comment'),
+            'name'        => 'searchall',
+            'mode'        => 'legacy',
+        ],
+    ],
+];
+if ($canDelete) {
+    $filterBar['delete'] = '/deleteSelection';
+}
+
+echo $this->element('genericElementsBS5/IndexTable/scaffold', [
+    'scaffold_data' => [
+        'data' => [
             'data' => $response,
-            'top_bar' => array(
-                'children' => array(
-                    array(
-                        'type' => 'simple',
-                        'children' => array(
-                            array(
-                                'url' => sprintf('%s/analyst_data_blocklists/add/', $baseurl),
-                                'text' => __('+ Add entry to blocklist'),
-                            ),
-                        )
-                    ),
-                    array(
-                        'type' => 'search',
-                        'button' => __('Filter'),
-                        'placeholder' => __('Enter value to search'),
-                        'data' => '',
-                        'searchKey' => 'searchall'
-                    )
-                )
-            ),
-            'fields' => array(
-                array(
-                    'name' => __('Id'),
-                    'sort' => 'id',
-                    'class' => 'short',
-                    'data_path' => 'AnalystDataBlocklist.id',
-                ),
-                array(
-                    'name' => __('Org'),
-                    'class' => 'short',
-                    'data_path' => 'AnalystDataBlocklist.analyst_data_orgc',
-                ),
-                array(
-                    'name' => __('Analyst Data UUID'),
-                    'class' => 'short',
-                    'data_path' => 'AnalystDataBlocklist.analyst_data_uuid',
-                ),
-                array(
-                    'name' => __('Created'),
-                    'sort' => 'created',
-                    'class' => 'short',
-                    'data_path' => 'AnalystDataBlocklist.created',
-                ),
-                array(
-                    'name' => __('Analyst Data value'),
-                    'sort' => 'value',
-                    'class' => 'short',
-                    'data_path' => 'AnalystDataBlocklist.analyst_data_info',
-                ),
-                array(
-                    'name' => __('Comment'),
-                    'sort' => 'comment',
-                    'class' => 'short',
-                    'data_path' => 'AnalystDataBlocklist.comment',
-                ),
-            ),
-            'title' => __('Analyst Data Blocklist Index'),
-            'description' => __('List all analyst data that will be prevented to be created (also via synchronization) on this instance'),
-            'actions' => array(
-                array(
-                    'title' => 'Delete',
-                    'url' => $baseurl . '/analyst_data_blocklists/delete',
-                    'url_params_data_paths' => array(
-                        'AnalystDataBlocklist.id'
-                    ),
-                    'postLink' => true,
-                    'postLinkConfirm' => __('Are you sure you want to delete the entry?'),
-                    'icon' => 'trash'
-                ),
-            )
-        )
-    ));
-    echo '</div>';
-    echo $this->element('/genericElements/SideMenu/side_menu', array('menuList' => 'analyst_data', 'menuItem' => 'index_blocklist'));
+            'filter_bar' => $filterBar,
+            'fields' => $fields,
+        ]
+    ],
+    'item_url' => '/analyst_data_blocklists'
+]);
 ?>
-<script type="text/javascript">
-    var passedArgsArray = <?php echo $passedArgs; ?>;
-    if (passedArgsArray['context'] === undefined) {
-        passedArgsArray['context'] = 'pending';
-    }
-    $(document).ready(function() {
-        $('#quickFilterButton').click(function() {
-            runIndexQuickFilter('/context:' + passedArgsArray['context']);
-        });
-        $('#quickFilterField').on('keypress', function (e) {
-            if(e.which === 13) {
-                runIndexQuickFilter('/context:' + passedArgsArray['context']);
-            }
-        });
-    });
-</script>

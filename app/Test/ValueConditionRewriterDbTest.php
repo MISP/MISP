@@ -2,8 +2,9 @@
 /**
  * Rewritten conditions select the same attributes on the value ids as the
  * originals select on the text, read back from the ids in the collation of
- * the 2.x text columns, through Cake against the real database: generic_add_filter's forms, the value field, the empty value2,
- * negation, overflow and bounded finds, and a fixed sample of real values.
+ * the 2.x text columns, through Cake against the real database:
+ * generic_add_filter's forms, the value field, the empty value2,
+ * negation, overflow and bounded finds, and a sample of the value shapes real attributes hold.
  *
  * Every test runs in a transaction that is rolled back. Skipped unless
  * ATTRIBUTE_VALUE_DB_TESTS is set, and it boots the real application, so it
@@ -32,6 +33,9 @@ class ValueConditionRewriterDbTest extends TestCase
     /** @var string */
     private $token;
 
+    /** @var DbFixture */
+    private $fixture;
+
     /** @var array */
     private $event;
 
@@ -49,6 +53,7 @@ class ValueConditionRewriterDbTest extends TestCase
             }
             require_once __DIR__ . '/OracleBootstrap.php';
             require_once __DIR__ . '/AttributeValueTextSupport.php';
+            require_once __DIR__ . '/DbFixtureSupport.php';
             App::uses('ClassRegistry', 'Utility');
             App::uses('ValueConditionRewriter', 'Tools');
             App::uses('AttributeValue', 'Model');
@@ -64,11 +69,8 @@ class ValueConditionRewriterDbTest extends TestCase
         }
         $this->db->begin();
         $this->token = 'avcond' . bin2hex(random_bytes(4));
-        $this->event = $this->attribute->Event->find('first', [
-            'recursive' => -1,
-            'order' => ['Event.id' => 'ASC'],
-            'fields' => ['Event.id'],
-        ])['Event'];
+        $this->fixture = new DbFixture();
+        $this->event = $this->fixture->event($this->fixture->admin());
         $this->createFixture();
         $text = [];
         foreach (['value1', 'value2'] as $column) {
@@ -116,12 +118,27 @@ class ValueConditionRewriterDbTest extends TestCase
         $this->exec(sprintf('UPDATE attributes SET value1_id = %d WHERE id = %d', $values["{$t}x|y"], $this->ids['legacy']));
     }
 
+    private function categoryOf($type)
+    {
+        foreach (['Other', 'Network activity'] as $category) {
+            if (in_array($type, $this->attribute->categoryDefinitions[$category]['types'], true)) {
+                return $category;
+            }
+        }
+        foreach ($this->attribute->categoryDefinitions as $category => $definition) {
+            if (in_array($type, $definition['types'], true)) {
+                return $category;
+            }
+        }
+        $this->fail("No category for $type");
+    }
+
     private function create($type, $value)
     {
         $this->attribute->create();
         $saved = $this->attribute->save(['Attribute' => [
             'event_id' => $this->event['id'],
-            'category' => $type === 'text' ? 'Other' : 'Network activity',
+            'category' => $this->categoryOf($type),
             'type' => $type,
             'value' => $value,
             'distribution' => 5,
@@ -245,10 +262,44 @@ class ValueConditionRewriterDbTest extends TestCase
             AttributeValueTextSupport::text('attributes', 'value1'),
             AttributeValueTextSupport::text('attributes', 'value2')
         );
+        $t = $this->token;
+        $shapes = [
+            ['ip-dst', "192.0.2." . random_int(1, 254)],
+            ['ip-src', "2001:db8:" . dechex(random_int(1, 65535)) . "::" . dechex(random_int(1, 65535))],
+            ['domain', "$t-a.example.com"],
+            ['hostname', "host.$t-b.example.net"],
+            ['url', "https://$t-c.example.org/path?q=a%20b&r=1"],
+            ['url', "http://$t-d.example.org/100%_sure/Ünï.html"],
+            ['email-src', "User.$t@Example.COM"],
+            ['md5', md5($t)],
+            ['sha256', hash('sha256', $t)],
+            ['filename', "$t report (final).doc"],
+            ['text', "Ünïcödé $t ✓"],
+            ['text', "  $t leading and trailing  "],
+            ['text', "$t|looks|composite"],
+            ['text', "$t 100% _literal_ \\ backslash"],
+            ['text', str_repeat("$t ", 60)],
+            ['comment', "tab\there $t"],
+            ['link', "https://example.org/$t"],
+            ['vulnerability', 'CVE-2026-' . random_int(1000, 9999)],
+            ['text', "Mise à jour $t"],
+        ];
+        $composites = [
+            ['domain|ip', "$t-e.example.com|192.0.2." . random_int(1, 254)],
+            ['filename|md5', "$t invoice.exe|" . md5("$t-2")],
+            ['filename|sha1', "$t.dll|" . sha1($t)],
+            ['ip-dst|port', "192.0.2." . random_int(1, 254) . "|443"],
+            ['domain|ip', "$t-f.example.com|2001:db8::" . dechex(random_int(1, 65535))],
+        ];
+        $ids = [];
+        foreach (array_merge($shapes, $composites) as list($type, $value)) {
+            $ids[] = $this->create($type, $value);
+        }
+        $list = implode(', ', $ids);
         $sample = $this->exec(
-            "(SELECT $columns FROM attributes WHERE deleted = 0 AND id % 50021 = 7 ORDER BY id LIMIT 40)"
+            "(SELECT $columns FROM attributes WHERE deleted = 0 AND id IN ($list) ORDER BY id)"
             . " UNION ALL (SELECT $columns FROM attributes WHERE deleted = 0 AND value2_id IS NOT NULL"
-            . ' AND id % 5003 = 11 ORDER BY id LIMIT 20)'
+            . " AND id IN ($list) ORDER BY id)"
         );
         $this->assertNotEmpty($sample);
         $candidates = $this->candidates(array_column($sample, 'value1'));

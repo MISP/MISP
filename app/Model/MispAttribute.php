@@ -113,6 +113,11 @@ class MispAttribute extends AppModel
     // e.g. if the attribute should be correlated with others or not
 
     // if these then a category may have upload to be zipped
+    const REST_SEARCH_ORDER_FIELDS = [
+        'Attribute' => ['id', 'event_id', 'object_id', 'type', 'category', 'value', 'distribution', 'timestamp', 'object_relation'],
+        'Event' => ['publish_timestamp'],
+    ];
+
     const ZIPPED_DEFINITION = ['malware-sample'];
 
     // if these then a category may have upload
@@ -304,6 +309,9 @@ class MispAttribute extends AppModel
     // skip Correlation for the following types
     // An attachment whose file name carries one of these is shown as a picture
     const IMAGE_EXTENSIONS = ['jpg', 'jpeg', 'png', 'gif', 'webp'];
+
+    // Most attributes a tag-only filter inlines as id lists
+    const TAG_FILTER_ID_LIST_LIMIT = 10000;
 
     const NON_CORRELATING_TYPES = [
         'comment',
@@ -532,12 +540,6 @@ class MispAttribute extends AppModel
 
     public $fast_update = false;
 
-    /**
-     * @var int|null The `created` the next insert keeps instead of now, for a
-     *     row that replaces another; a property so no request can set it.
-     */
-    public $carryCreated = null;
-
     // The paginator sorts only by fields and virtual fields; beforeFind sorts by the value
     public function hasField($name, $checkVirtual = false)
     {
@@ -723,7 +725,7 @@ class MispAttribute extends AppModel
             $this->old = $this->find('first', array(
                 'recursive' => -1,
                 'conditions' => array('Attribute.id' => $attribute['id']),
-                'fields' => ['value', 'disable_correlation', 'type', 'distribution', 'sharing_group_id'],
+                'fields' => ['value', 'disable_correlation', 'type', 'distribution', 'sharing_group_id', 'deleted'],
             ));
             // An id with no row behind it is an insert, as a log recovery does.
             $insert = empty($this->old);
@@ -732,7 +734,7 @@ class MispAttribute extends AppModel
         }
         // Cake fills `created` on insert but keeps a sent value, on edits too.
         if ($insert) {
-            $attribute['created'] = $this->carryCreated ?? time();
+            $attribute['created'] = time();
         } else {
             unset($attribute['created']);
         }
@@ -816,12 +818,6 @@ class MispAttribute extends AppModel
 
         $attribute = $this->data['Attribute'];
 
-        // add attributeTags via the shorthand ID list
-        if (!empty($attribute['tag_ids'])) {
-            foreach ($attribute['tag_ids'] as $tagId) {
-                $this->AttributeTag->attachTagToAttribute($this->id, $attribute['event_id'], $tagId);
-            }
-        }
         // Let's store all the uuid -> ID lookups so we can extract the IDs after a SaveMany() easily
         $this->updateLookupTable[$attribute['uuid']] = $attribute['id'];
         if (!$this->fast_update) {
@@ -830,7 +826,10 @@ class MispAttribute extends AppModel
                 if ($this->Correlation->getCorrelationModelName() !== 'OnDemand') {
                     $this->Correlation->beforeSaveCorrelation($attribute);
                 }
-                if (isset($attribute['event_id'])) {
+                // Only when it turns deleted: re-saving a deleted attribute
+                // (deleteObject() does, after its own cascade) must not count again.
+                $wasLive = $created || empty($this->old) || empty($this->old['Attribute']['deleted']);
+                if (isset($attribute['event_id']) && $wasLive) {
                     $this->__alterAttributeCount($attribute['event_id'], false);
                 }
             } else if (empty($attribute['skip_correlation']) && $this->Correlation->getCorrelationModelName() !== 'OnDemand') {
@@ -1016,6 +1015,11 @@ class MispAttribute extends AppModel
 
         if (!empty($attribute['object_id']) && empty($attribute['object_relation'])) {
             $this->validationErrors['object_relation'] = ['Object attribute sent, but no object_relation set.'];
+            return false;
+        }
+
+        if (!empty($attribute['_encryptionFailed'])) {
+            $this->validationErrors['data'] = ['Could not create the encrypted malware sample.'];
             return false;
         }
 
@@ -1483,6 +1487,72 @@ class MispAttribute extends AppModel
         return $data;
     }
 
+    /**
+     * Tag-only positive filter. OR-ed IN subqueries can't be semi-joined, so
+     * a rare tag made the database probe every attribute. When the tags match
+     * few attributes, their ids go in as literal lists instead (an index
+     * merge); the lists are complete or not used, so both forms match the
+     * same rows.
+     *
+     * @param int[] $tagIds
+     * @return array|string
+     */
+    private function __tagOnlyCondition(array $tagIds)
+    {
+        $inList = implode(',', $tagIds);
+        $subqueries = "(Attribute.id IN (
+                SELECT at.attribute_id FROM attribute_tags at WHERE at.tag_id IN ({$inList})
+            )
+            OR Attribute.event_id IN (
+                SELECT et.event_id FROM event_tags et WHERE et.tag_id IN ({$inList})
+            ))";
+
+        $budget = self::TAG_FILTER_ID_LIST_LIMIT;
+        $events = $this->Event->EventTag->find('all', [
+            'recursive' => -1,
+            'conditions' => ['EventTag.tag_id' => $tagIds],
+            'fields' => ['EventTag.event_id', 'Event.attribute_count'],
+            'joins' => [[
+                'table' => 'events',
+                'alias' => 'Event',
+                'type' => 'INNER',
+                'conditions' => ['Event.id = EventTag.event_id'],
+            ]],
+            'limit' => $budget + 1,
+        ]);
+        $eventIds = [];
+        foreach ($events as $event) {
+            $eventIds[(int)$event['EventTag']['event_id']] = true;
+            // attribute_count only picks the form; at least 1 per row, so a
+            // list cut off by the limit always falls back
+            $budget -= max(1, (int)$event['Event']['attribute_count']);
+            if ($budget < 0) {
+                return $subqueries;
+            }
+        }
+        $capped = $this->AttributeTag->query(sprintf(
+            'SELECT COUNT(*) AS c FROM (SELECT 1 FROM attribute_tags WHERE tag_id IN (%s) LIMIT %d) AS capped',
+            $inList,
+            $budget + 1
+        ));
+        if ((int)$capped[0][0]['c'] > $budget) {
+            return $subqueries;
+        }
+        $attributeIds = $this->AttributeTag->find('column', [
+            'conditions' => ['AttributeTag.tag_id' => $tagIds],
+            'fields' => ['AttributeTag.attribute_id'],
+        ]);
+
+        $or = [];
+        if (!empty($attributeIds)) {
+            $or[] = ['Attribute.id' => array_values(array_unique(array_map('intval', $attributeIds)))];
+        }
+        if (!empty($eventIds)) {
+            $or[] = ['Attribute.event_id' => array_keys($eventIds)];
+        }
+        return empty($or) ? ['Attribute.id' => -1] : ['OR' => $or];
+    }
+
     public function set_filter_tags(
         &$params, $conditions, $options
     ) {
@@ -1519,8 +1589,8 @@ class MispAttribute extends AppModel
     // Detect whether the query has selective attribute-
     // level filters. When it does, MySQL narrows the
     // outer scan first and correlated EXISTS probes are
-    // cheap. When tags are the sole driver, uncorrelated
-    // IN lets MySQL materialise + semi-join once.
+    // cheap. When tags are the sole driver, see
+    // __tagOnlyCondition().
     //
     $attributeSelective = false;
     $selectiveFields = [
@@ -1552,17 +1622,16 @@ class MispAttribute extends AppModel
             $inPosList = implode(',', $posIds);
 
             if ($options['scope'] === 'Event') {
+                $attributeTagged = $this->Event->visibleAttributeTagSubquery(
+                    $options['user'], $posIds
+                )[0];
                 $conditions['AND'][] =
                     "(Event.id IN (
                         SELECT et.event_id
                         FROM event_tags et
                         WHERE et.tag_id IN ({$inPosList})
                     )
-                    OR Event.id IN (
-                        SELECT at.event_id
-                        FROM attribute_tags at
-                        WHERE at.tag_id IN ({$inPosList})
-                    ))";
+                    OR {$attributeTagged})";
             } elseif ($attributeSelective) {
                 // Selective mode: correlated EXISTS
                 // probes are cheap when the outer scan
@@ -1588,23 +1657,7 @@ class MispAttribute extends AppModel
                             IN ({$inPosList})
                     ))";
             } else {
-                // Tag-only mode: uncorrelated IN lets
-                // MySQL materialise each set once and
-                // semi-join, avoiding per-row probes
-                // across the full table.
-                $conditions['AND'][] =
-                    "(Attribute.id IN (
-                        SELECT at.attribute_id
-                        FROM attribute_tags at
-                        WHERE at.tag_id
-                            IN ({$inPosList})
-                    )
-                    OR Attribute.event_id IN (
-                        SELECT et.event_id
-                        FROM event_tags et
-                        WHERE et.tag_id
-                            IN ({$inPosList})
-                    ))";
+                $conditions['AND'][] = $this->__tagOnlyCondition($posIds);
             }
         }
     }
@@ -2146,9 +2199,11 @@ class MispAttribute extends AppModel
      * @param array $user
      * @param array $valueIds
      * @param int $limit Stop once this many are found.
+     * @param array|null $reach Only attributes shared at one of these levels,
+     *      by their event, their object and themselves (inherit passes)
      * @return int[] in ascending order
      */
-    public function visibleValueIds(array $user, array $valueIds, $limit)
+    public function visibleValueIds(array $user, array $valueIds, $limit, array $reach = null)
     {
         $valueIds = array_values(array_unique(array_map('intval', $valueIds)));
         sort($valueIds);
@@ -2161,9 +2216,20 @@ class MispAttribute extends AppModel
             'type' => 'INNER',
             'conditions' => ['Event.id = Attribute.event_id'],
         ]];
+        if ($reach !== null) {
+            $reach = array_values(array_map('intval', $reach));
+            $inherit = array_merge($reach, [5]);
+            $conditions['AND'][] = [
+                'Event.distribution' => $reach,
+                'Attribute.distribution' => $inherit,
+                'OR' => ['Attribute.object_id' => 0, 'Object.distribution' => $inherit],
+            ];
+        }
         $acl = $this->buildConditions($user);
-        if (!empty($acl)) {
-            $conditions['AND'][] = $acl;
+        if (!empty($acl) || $reach !== null) {
+            if (!empty($acl)) {
+                $conditions['AND'][] = $acl;
+            }
             $joins[] = [
                 'table' => 'objects',
                 'alias' => 'Object',
@@ -2206,6 +2272,37 @@ class MispAttribute extends AppModel
             }
         }
         return array_slice($visible, 0, $limit);
+    }
+
+    /**
+     * buildConditions() for the attributes of one event the user can already
+     * see: the event's owner org and site admins see all of them.
+     */
+    public function buildConditionsInEvent(array $user, $eventOrgId)
+    {
+        $objectConditions = $this->Object->buildConditionsInEvent($user, $eventOrgId);
+        if (empty($objectConditions)) {
+            return [];
+        }
+        $visibleObject = $this->subQueryGenerator($this->Object, [
+            'fields' => ['Object.id'],
+            'conditions' => ['Object.id = Attribute.object_id', $objectConditions],
+        ], 'Attribute.object_id');
+        return [
+            'AND' => [
+                ['OR' => [
+                    'Attribute.distribution' => [1, 2, 3, 5],
+                    'AND' => [
+                        'Attribute.distribution' => 4,
+                        'Attribute.sharing_group_id' => $this->SharingGroup->authorizedIds($user),
+                    ],
+                ]],
+                ['OR' => [
+                    'Attribute.object_id' => 0,
+                    $visibleObject[0],
+                ]],
+            ],
+        ];
     }
 
     /**
@@ -2374,15 +2471,19 @@ class MispAttribute extends AppModel
      *  - conditions
      *  - order
      *  - group
+     *  - count: return the number of matching attributes instead, counted before any
+     *    filter that drops rows after the fetch (warninglists, decay, proposals)
      *
      * @param array $user
      * @param array $options
      * @param int|false $result_count If false, count is not fetched
      * @param bool $real_count
-     * @return array
+     * @param int|false $skipped_item_count Rows read but not returned (warninglists, decay, proposals)
+     * @param int $last_read_id Id of the last row read, returned or not
+     * @return array|int
      * @throws Exception
      */
-        public function fetchAttributes(array $user, array $options = [], &$result_count = false, $real_count = false, &$skipped_item_count = false)
+        public function fetchAttributes(array $user, array $options = [], &$result_count = false, $real_count = false, &$skipped_item_count = false, &$last_read_id = 0)
         {
             if (!empty($options['list'])) {
                 $conditions = $this->buildConditions($user);
@@ -2587,6 +2688,10 @@ class MispAttribute extends AppModel
             // Resolved once for the count and every page
             $params['conditions'] = $this->loadAttributeValue()->rewriteConditions($params['conditions'], $this->alias);
 
+            if (!empty($options['count'])) {
+                unset($params['limit'], $params['page'], $params['offset']);
+                return $this->find('count', $params);
+            }
             if ($result_count !== false && $real_count) {
                 $cnt = $params;
                 unset($cnt['limit'], $cnt['page']);
@@ -2622,6 +2727,7 @@ class MispAttribute extends AppModel
                 if (empty($batch)) {
                     break;
                 }
+                $last_read_id = $batch[count($batch) - 1]['Attribute']['id'];
                 if ($real_count !== true) {
                     $result_count += count($batch);
                 }
@@ -3235,8 +3341,12 @@ class MispAttribute extends AppModel
         }
 
         $result = $this->handleMaliciousRaw($attribute['value'], $content, array('md5'));
-        $attribute['data_raw'] = $result['data_raw'];
         unset($attribute['data']);
+        if (!$result['success']) {
+            $attribute['_encryptionFailed'] = true;
+            return $attribute;
+        }
+        $attribute['data_raw'] = $result['data_raw'];
         $attribute['value'] = $attribute['value'] . '|' . $result['md5'];
         return $attribute;
     }
@@ -3377,6 +3487,9 @@ class MispAttribute extends AppModel
             'comment' => !empty($attribute_settings['comment']) ? $attribute_settings['comment'] : ''
         );
         $result = $this->handleMaliciousRaw($filename, $tmpfile->read(), $hashes);
+        if (!$result['success']) {
+            return false;
+        }
         foreach ($attributes as $k => $v) {
             $attribute = array(
                 'distribution' => 5,
@@ -3480,8 +3593,11 @@ class MispAttribute extends AppModel
         if (!empty($attribute['SharingGroup'])) {
             $attribute['sharing_group_id'] = $this->SharingGroup->captureSG($attribute['SharingGroup'], $user);
         } elseif (!empty($attribute['sharing_group_id'])) {
-            if (!$this->SharingGroup->checkIfAuthorised($user, $attribute['sharing_group_id'])) {
+            $sharingGroupId = $this->SharingGroup->authorisedIdFromInput($user, $attribute['sharing_group_id']);
+            if ($sharingGroupId === false) {
                 unset($attribute['sharing_group_id']);
+            } else {
+                $attribute['sharing_group_id'] = $sharingGroupId;
             }
         }
         // if breakOnDuplicate=false, try to find the existing attribute by value and set the id and uuid
@@ -3500,18 +3616,29 @@ class MispAttribute extends AppModel
         if (!$savedAttribute) {
             $this->logDropped($user, $attribute);
         } else {
-            if (!empty($attribute['AttributeTag'])) {
+            if (!empty($attribute['AttributeTag']) && is_array($attribute['AttributeTag'])) {
                 $toSave = [];
                 foreach ($attribute['AttributeTag'] as $at) {
+                    $tagId = isset($at['tag_id']) ? $this->AttributeTag->tagIdFromInput($at['tag_id']) : false;
+                    if ($tagId === false) {
+                        continue;
+                    }
                     unset($at['id'], $at[$this->AttributeTag->alias]);
+                    $at['tag_id'] = $tagId;
                     $at['attribute_id'] = $this->id;
                     $at['event_id'] = $eventId;
                     $toSave[] = $at;
                 }
-                if (!$this->AttributeTag->saveMany($toSave, ['validate' => true])) {
-                    $this->log("Could not save tags when capturing attribute with ID {$this->id}.", LOG_WARNING);
-                } else if (!empty($this->AttributeTag->validationErrors)) {
-                    $this->log("Could not save some tags when capturing attribute with ID {$this->id}: " . json_encode($this->AttributeTag->validationErrors), LOG_WARNING);
+                $attachable = $this->AttributeTag->Tag->attachableTagIdsForUser($user, array_column($toSave, 'tag_id'));
+                $toSave = array_values(array_filter($toSave, function ($at) use ($attachable) {
+                    return isset($attachable[$at['tag_id']]);
+                }));
+                if (!empty($toSave)) {
+                    if (!$this->AttributeTag->saveMany($toSave, ['validate' => true])) {
+                        $this->log("Could not save tags when capturing attribute with ID {$this->id}.", LOG_WARNING);
+                    } else if (!empty($this->AttributeTag->validationErrors)) {
+                        $this->log("Could not save some tags when capturing attribute with ID {$this->id}: " . json_encode($this->AttributeTag->validationErrors), LOG_WARNING);
+                    }
                 }
             }
             if (isset($attribute['Tag'])) {
@@ -3617,8 +3744,11 @@ class MispAttribute extends AppModel
             if (!empty($attribute['SharingGroup'])) {
                 $attribute['sharing_group_id'] = $this->SharingGroup->captureSG($attribute['SharingGroup'], $user);
             } elseif (!empty($attribute['sharing_group_id'])) {
-                if (!$this->SharingGroup->checkIfAuthorised($user, $attribute['sharing_group_id'])) {
+                $sharingGroupId = $this->SharingGroup->authorisedIdFromInput($user, $attribute['sharing_group_id']);
+                if ($sharingGroupId === false) {
                     unset($attribute['sharing_group_id']);
+                } else {
+                    $attribute['sharing_group_id'] = $sharingGroupId;
                 }
             }
             if (empty($attribute['sharing_group_id'])) {
@@ -3835,6 +3965,7 @@ class MispAttribute extends AppModel
                 }
             }
         }
+        $this->Event->assertNotProtectedFromSyncUser($user, $attribute);
         if ($hard) {
             $save = $this->delete($id);
         } else {
@@ -3959,7 +4090,8 @@ class MispAttribute extends AppModel
                             'filter' => $param,
                             'scope' => $scope,
                             'pop' => !empty($simple_param_scoped[$param]['pop']),
-                            'context' => 'Attribute'
+                            'context' => 'Attribute',
+                            'user' => $user
                         );
                         $conditions = $this->Event->{$simple_param_scoped[$param]['function']}($params, $conditions, $options);
                     }
@@ -3982,11 +4114,16 @@ class MispAttribute extends AppModel
      * @param int $jobId Not used
      * @param int $elementCounter
      * @param bool $renderView
+     * @param array|null $complexQuery the `query` tree, checked and passed only by AppController::restSearch()
      * @return array|TmpFileTool Array when $paramsOnly is true
      * @throws Exception
      */
-    public function restSearch(array $user, $returnFormat, $filters, $paramsOnly = false, $jobId = false, &$elementCounter = 0, &$renderView = false, &$skippedElementsCounter = 0)
+    public function restSearch(array $user, $returnFormat, $filters, $paramsOnly = false, $jobId = false, &$elementCounter = 0, &$renderView = false, &$skippedElementsCounter = 0, $complexQuery = null)
     {
+        // other callers (sightings/add, ...) pass filters straight from the request
+        if (isset($filters['query'])) {
+            throw new BadRequestException(__('The query parameter is only accepted by the restSearch endpoints.'));
+        }
         if (!isset($this->validFormats[$returnFormat][1])) {
             throw new NotFoundException('Invalid output format.');
         }
@@ -4026,6 +4163,14 @@ class MispAttribute extends AppModel
         $filters = $this->Event->addFiltersFromSubqueryElements($filters, $subqueryElements, $user);
         $filters = $this->Event->addFiltersFromUserSettings($user, $filters);
         $conditions = $this->buildFilterConditions($user, $filters, !$paramsOnly);
+        if ($complexQuery !== null) {
+            App::uses('ComplexQueryTool', 'Tools');
+            $complexQueryTool = new ComplexQueryTool($this, ComplexQueryTool::limitsFromConfig());
+            if (!empty($filters['order'])) {
+                $complexQueryTool->validateOrder($filters['order'], self::REST_SEARCH_ORDER_FIELDS);
+            }
+            $conditions['AND'][] = $complexQueryTool->conditions($complexQuery);
+        }
         $params = array(
             'conditions' => $conditions,
             'fields' => array('Attribute.*', 'Event.org_id', 'Event.distribution', 'Event.publish_timestamp'),
@@ -4055,7 +4200,12 @@ class MispAttribute extends AppModel
         if (isset($filters['limit'])) {
             $params['limit'] = $filters['limit'];
             if (!isset($filters['page'])) {
-                $filters['page'] = 1;
+                // only with a limit: without one, fetchAttributes (paramsOnly callers) loops by page
+                if ((int)$filters['limit'] > 0 && isset($filters['offset'])) {
+                    $params['offset'] = $this->restSearchOffset($filters, (int)$filters['limit']);
+                } else {
+                    $filters['page'] = 1;
+                }
             }
         }
         if (isset($filters['page'])) {
@@ -4081,14 +4231,29 @@ class MispAttribute extends AppModel
             $params['order'] = $this->findOrder(
                 $filters['order'],
                 'Attribute',
-                array(
-                    'Attribute' => array('id', 'event_id', 'object_id', 'type', 'category', 'value', 'distribution', 'timestamp', 'object_relation'),
-                    'Event' => array('publish_timestamp'),
-                )
+                self::REST_SEARCH_ORDER_FIELDS
             );
+            // id breaks ties, in the last key's direction so an index ending in id
+            // still serves the order. No default order: sorting every page is too slow
+            if (!empty($params['order']) && !preg_grep('/^Attribute\.id /', $params['order'])) {
+                $params['order'][] = 'Attribute.id ' . explode(' ', end($params['order']))[1];
+            }
         }
         if ($paramsOnly) {
             return $params;
+        }
+        if ($complexQuery !== null && $returnFormat === 'count') {
+            // A complex count covers all matches, independent of page and role limit.
+            unset($params['limit'], $params['page']);
+            // Rows dropped after the fetch can only be counted by walking them
+            $dropsRows = !empty($params['enforceWarninglist']) || !empty($params['excludeDecayed'])
+                || (!empty($params['allow_proposal_blocking']) && Configure::read('MISP.proposals_block_attributes'));
+            if (!$dropsRows) {
+                $elementCounter = $this->fetchAttributes($user, ['count' => true] + $params);
+                $tmpfile = new TmpFileTool();
+                $tmpfile->write((string)$elementCounter);
+                return $tmpfile;
+            }
         }
         if (method_exists($exportTool, 'modify_params')) {
             $params = $exportTool->modify_params($user, $params);
@@ -4147,12 +4312,13 @@ class MispAttribute extends AppModel
     private function __iteratedFetch(array $user, array $params, $loop, TmpFileTool $tmpfile, $exportTool, array $exportToolParams, $maxLimit = null, &$skippedElementsCounter = 0)
     {
         $separator = $exportTool->separator($exportToolParams);
-        $elementCounter = 0;
+        $skippedElementsCounter = 0;
         $offset = ($params['limit'] * ($params['page'] - 1));
+        // on page 1, $params['offset'] is the offset filter restSearch took, if any
         if ($params['page'] > 1) {
             $params['offset'] = $offset;
         }
-        $requestedLimit = $params['limit'];
+        $requestedLimit = $loop ? null : $params['limit'];
         if ($maxLimit < $params['limit']) {
             $params['limit'] = $maxLimit;
             $loop = true;
@@ -4171,42 +4337,47 @@ class MispAttribute extends AppModel
         $useCursor = $loop && empty($params['order']);
         if ($useCursor) {
             $params['order'] = 'Attribute.id ASC';
-            unset($params['offset']);
         }
         $lastId = 0;
         $totalCount = 0;
         do {
-            if (($totalCount + $params['limit']) > $requestedLimit) {
+            if ($requestedLimit !== null && ($totalCount + $params['limit']) > $requestedLimit) {
                 $params['limit'] = $requestedLimit - $totalCount;
                 $loop = false;
             }
             if ($useCursor && $lastId > 0) {
                 $params['conditions']['Attribute.id >'] = $lastId;
+                unset($params['offset']);
             }
             $incrementTotalBy = $loop ? 0 : 1;
-            $results = $this->fetchAttributes($user, $params, $elementCounter, false, $skippedElementsCounter);
-            $resultCount = count($results);
-            $totalCount = $totalCount + $elementCounter;
-            $elementCounter = false; // do not call `count` again
-            if (empty($results)) {
+            // Paging decides on the rows read, filtered or not: a batch the
+            // filters thinned is not the end, and the cursor skips what they dropped
+            $readCount = 0;
+            $skippedCount = 0;
+            $results = $this->fetchAttributes($user, $params, $readCount, false, $skippedCount, $lastId);
+            $totalCount += $readCount;
+            $skippedElementsCounter += $skippedCount;
+            if ($readCount === 0) {
                 break; // nothing found, skip rest
             }
-            if ($params['includeSightingdb']) {
+            if ($params['includeSightingdb'] && !empty($results)) {
                 $this->Sightingdb = ClassRegistry::init('Sightingdb');
                 $results = $this->Sightingdb->attachToAttributes($results, $user);
             }
             foreach ($results as $attribute) {
-                $lastId = $attribute['Attribute']['id'];
                 $handlerResult = $exportTool->handler($attribute, $exportToolParams);
                 if ($handlerResult !== '') {
                     $tmpfile->writeWithSeparator($handlerResult, $separator);
                 }
             }
-            if ($resultCount < $params['limit']) {
+            if ($readCount < $params['limit']) {
                 $incrementTotalBy = 0;
                 if ($loop) {
                     break; // do not continue if we received fewer results than limit
                 }
+            }
+            if ($requestedLimit !== null && $totalCount >= $requestedLimit) {
+                break;
             }
             if (!$useCursor) {
                 $params['offset'] = (empty($params['offset']) ? 0 : $params['offset']) + $params['limit'];
@@ -4294,7 +4465,7 @@ class MispAttribute extends AppModel
                 'conditions' => $conditions, // array of conditions
                 'recursive' => -1, // int
                 'fields' => array('Attribute.id', 'Attribute.event_id', 'Attribute.type', 'Attribute.category', 'Attribute.comment', 'Attribute.to_ids'),
-                'contain' => array('Event' => array('fields' => array('Event.id', 'Event.threat_level_id', 'Event.orgc_id', 'Event.uuid'))),
+                'contain' => array('Event' => array('fields' => array('Event.id', 'Event.threat_level_id', 'Event.orgc_id', 'Event.uuid', 'Event.info'))),
                 'enforceWarninglist' => $enforceWarninglist,
                 'allow_proposal_blocking' => true,
                 'flatten' => 1
@@ -4543,7 +4714,7 @@ class MispAttribute extends AppModel
             'Payload delivery' => array(
                 'desc' => __('Information about how the malware is delivered'),
                 'formdesc' => __('Information about how the malware payload is initially delivered, for example information about the email or web-site, vulnerability used, originating IP etc. Malware sample itself should be attached here.'),
-                'types' => array('md5', 'sha1', 'sha224', 'sha256', 'sha384', 'sha512', 'sha512/224', 'sha512/256', 'sha3-224', 'sha3-256', 'sha3-384', 'sha3-512', 'ssdeep', 'imphash', 'telfhash', 'impfuzzy', 'authentihash', 'vhash', 'pehash', 'tlsh', 'cdhash', 'filename', 'filename|md5', 'filename|sha1', 'filename|sha224', 'filename|sha256', 'filename|sha384', 'filename|sha512', 'filename|sha512/224', 'filename|sha512/256', 'filename|sha3-224', 'filename|sha3-256', 'filename|sha3-384', 'filename|sha3-512', 'filename|authentihash', 'filename|vhash', 'filename|ssdeep', 'filename|tlsh', 'filename|imphash','filename|impfuzzy', 'filename|pehash', 'mac-address', 'mac-eui-64', 'ip-src', 'ip-dst', 'ip-dst|port', 'ip-src|port', 'hostname', 'domain', 'email', 'email-src', 'email-dst', 'email-subject', 'email-attachment', 'email-body', 'url', 'user-agent', 'AS', 'pattern-in-file', 'pattern-in-traffic', 'filename-pattern', 'stix2-pattern', 'yara', 'sigma', 'mime-type', 'attachment', 'malware-sample', 'link', 'malware-type', 'comment', 'text', 'hex', 'vulnerability', 'cpe', 'weakness', 'x509-fingerprint-sha1', 'x509-fingerprint-md5', 'x509-fingerprint-sha256', 'ja3-fingerprint-md5', 'jarm-fingerprint', 'hassh-md5', 'hasshserver-md5', 'other', 'hostname|port', 'email-dst-display-name', 'email-src-display-name', 'email-header', 'email-reply-to', 'email-x-mailer', 'email-mime-boundary', 'email-thread-index', 'email-message-id', 'azure-application-id', 'mobile-application-id', 'chrome-extension-id', 'edge-extension-id', 'whois-registrant-email', 'anonymised', 'onion-address')
+                'types' => array('md5', 'sha1', 'sha224', 'sha256', 'sha384', 'sha512', 'sha512/224', 'sha512/256', 'sha3-224', 'sha3-256', 'sha3-384', 'sha3-512', 'ssdeep', 'imphash', 'telfhash', 'impfuzzy', 'authentihash', 'vhash', 'pehash', 'tlsh', 'cdhash', 'filename', 'filename|md5', 'filename|sha1', 'filename|sha224', 'filename|sha256', 'filename|sha384', 'filename|sha512', 'filename|sha512/224', 'filename|sha512/256', 'filename|sha3-224', 'filename|sha3-256', 'filename|sha3-384', 'filename|sha3-512', 'filename|authentihash', 'filename|vhash', 'filename|ssdeep', 'filename|tlsh', 'filename|imphash','filename|impfuzzy', 'filename|pehash', 'mac-address', 'mac-eui-64', 'ip-src', 'ip-dst', 'ip-dst|port', 'ip-src|port', 'hostname', 'domain', 'email', 'email-src', 'email-dst', 'email-subject', 'email-attachment', 'email-body', 'url', 'user-agent', 'AS', 'pattern-in-file', 'pattern-in-traffic', 'filename-pattern', 'stix2-pattern', 'yara', 'sigma', 'mime-type', 'attachment', 'malware-sample', 'link', 'malware-type', 'comment', 'text', 'hex', 'vulnerability', 'cpe', 'purl', 'weakness', 'x509-fingerprint-sha1', 'x509-fingerprint-md5', 'x509-fingerprint-sha256', 'ja3-fingerprint-md5', 'jarm-fingerprint', 'hassh-md5', 'hasshserver-md5', 'other', 'hostname|port', 'email-dst-display-name', 'email-src-display-name', 'email-header', 'email-reply-to', 'email-x-mailer', 'email-mime-boundary', 'email-thread-index', 'email-message-id', 'azure-application-id', 'mobile-application-id', 'chrome-extension-id', 'edge-extension-id', 'whois-registrant-email', 'anonymised', 'onion-address')
             ),
             'Artifacts dropped' => array(
                 'desc' => __('Any artifact (files, registry keys etc.) dropped by the malware or other modifications to the system'),
@@ -4552,7 +4723,7 @@ class MispAttribute extends AppModel
             'Payload installation' => array(
                 'desc' => __('Info on where the malware gets installed in the system'),
                 'formdesc' => __('Location where the payload was placed in the system and the way it was installed. For example, a filename|md5 type attribute can be added here like this: c:\\windows\\system32\\malicious.exe|41d8cd98f00b204e9800998ecf8427e.'),
-                'types' => array('md5', 'sha1', 'sha224', 'sha256', 'sha384', 'sha512', 'sha512/224', 'sha512/256', 'sha3-224', 'sha3-256', 'sha3-384', 'sha3-512', 'ssdeep', 'imphash', 'telfhash', 'impfuzzy', 'authentihash', 'vhash', 'pehash', 'tlsh', 'cdhash', 'filename', 'filename|md5', 'filename|sha1', 'filename|sha224', 'filename|sha256', 'filename|sha384', 'filename|sha512', 'filename|sha512/224', 'filename|sha512/256', 'filename|sha3-224', 'filename|sha3-256', 'filename|sha3-384', 'filename|sha3-512', 'filename|authentihash', 'filename|vhash', 'filename|ssdeep', 'filename|tlsh', 'filename|imphash', 'filename|impfuzzy', 'filename|pehash', 'pattern-in-file', 'pattern-in-traffic', 'pattern-in-memory', 'filename-pattern', 'stix2-pattern', 'yara', 'sigma', 'vulnerability', 'cpe','weakness', 'attachment', 'malware-sample', 'malware-type', 'comment', 'text', 'hex', 'x509-fingerprint-sha1', 'x509-fingerprint-md5', 'x509-fingerprint-sha256', 'azure-application-id', 'mobile-application-id', 'chrome-extension-id', 'edge-extension-id', 'other', 'mime-type', 'anonymised')
+                'types' => array('md5', 'sha1', 'sha224', 'sha256', 'sha384', 'sha512', 'sha512/224', 'sha512/256', 'sha3-224', 'sha3-256', 'sha3-384', 'sha3-512', 'ssdeep', 'imphash', 'telfhash', 'impfuzzy', 'authentihash', 'vhash', 'pehash', 'tlsh', 'cdhash', 'filename', 'filename|md5', 'filename|sha1', 'filename|sha224', 'filename|sha256', 'filename|sha384', 'filename|sha512', 'filename|sha512/224', 'filename|sha512/256', 'filename|sha3-224', 'filename|sha3-256', 'filename|sha3-384', 'filename|sha3-512', 'filename|authentihash', 'filename|vhash', 'filename|ssdeep', 'filename|tlsh', 'filename|imphash', 'filename|impfuzzy', 'filename|pehash', 'pattern-in-file', 'pattern-in-traffic', 'pattern-in-memory', 'filename-pattern', 'stix2-pattern', 'yara', 'sigma', 'vulnerability', 'cpe', 'purl','weakness', 'attachment', 'malware-sample', 'malware-type', 'comment', 'text', 'hex', 'x509-fingerprint-sha1', 'x509-fingerprint-md5', 'x509-fingerprint-sha256', 'azure-application-id', 'mobile-application-id', 'chrome-extension-id', 'edge-extension-id', 'other', 'mime-type', 'anonymised')
             ),
             'Persistence mechanism' => array(
                 'desc' => __('Mechanisms used by the malware to start at boot'),
@@ -4575,7 +4746,7 @@ class MispAttribute extends AppModel
             'External analysis' => array(
                 'desc' => __('Any other result from additional analysis of the malware like tools output'),
                 'formdesc' => __('Any other result from additional analysis of the malware like tools output Examples: pdf-parser output, automated sandbox analysis, reverse engineering report.'),
-                'types' => array('md5', 'sha1', 'sha256', 'sha3-224', 'sha3-256', 'sha3-384', 'sha3-512', 'filename', 'filename|md5', 'filename|sha1', 'filename|sha256', 'filename|sha3-224', 'filename|sha3-256', 'filename|sha3-384', 'filename|sha3-512', 'ip-src', 'ip-dst', 'ip-dst|port', 'ip-src|port', 'mac-address', 'mac-eui-64', 'hostname', 'domain', 'domain|ip', 'url', 'user-agent', 'regkey', 'regkey|value', 'AS', 'snort', 'suricata', 'bro', 'zeek', 'pattern-in-file', 'pattern-in-traffic', 'pattern-in-memory', 'filename-pattern','vulnerability', 'cpe', 'weakness', 'attachment', 'malware-sample', 'link', 'comment', 'text', 'x509-fingerprint-sha1', 'x509-fingerprint-md5', 'x509-fingerprint-sha256', 'ja3-fingerprint-md5', 'jarm-fingerprint', 'hassh-md5', 'hasshserver-md5', 'github-repository', 'other', 'cortex', 'anonymised', 'community-id', 'dom-hash', 'onion-address')
+                'types' => array('md5', 'sha1', 'sha256', 'sha3-224', 'sha3-256', 'sha3-384', 'sha3-512', 'filename', 'filename|md5', 'filename|sha1', 'filename|sha256', 'filename|sha3-224', 'filename|sha3-256', 'filename|sha3-384', 'filename|sha3-512', 'ip-src', 'ip-dst', 'ip-dst|port', 'ip-src|port', 'mac-address', 'mac-eui-64', 'hostname', 'domain', 'domain|ip', 'url', 'user-agent', 'regkey', 'regkey|value', 'AS', 'snort', 'suricata', 'bro', 'zeek', 'pattern-in-file', 'pattern-in-traffic', 'pattern-in-memory', 'filename-pattern','vulnerability', 'cpe', 'purl', 'weakness', 'attachment', 'malware-sample', 'link', 'comment', 'text', 'x509-fingerprint-sha1', 'x509-fingerprint-md5', 'x509-fingerprint-sha256', 'ja3-fingerprint-md5', 'jarm-fingerprint', 'hassh-md5', 'hasshserver-md5', 'github-repository', 'other', 'cortex', 'anonymised', 'community-id', 'dom-hash', 'onion-address')
             ),
             'Financial fraud' => array(
                 'desc' => __('Financial Fraud indicators'),
@@ -4597,7 +4768,7 @@ class MispAttribute extends AppModel
             ),
             'Other' => array(
                 'desc' => __('Attributes that are not part of any other category or are meant to be used as a component in MISP objects'),
-                'types' => array('comment', 'text', 'other', 'size-in-bytes', 'counter', 'integer', 'datetime', 'cpe', 'port', 'float', 'hex', 'phone-number', 'boolean', 'anonymised', 'pgp-public-key', 'pgp-private-key', 'uuid')
+                'types' => array('comment', 'text', 'other', 'size-in-bytes', 'counter', 'integer', 'datetime', 'cpe', 'purl', 'port', 'float', 'hex', 'phone-number', 'boolean', 'anonymised', 'pgp-public-key', 'pgp-private-key', 'uuid')
             )
         );
     }
@@ -4610,9 +4781,9 @@ class MispAttribute extends AppModel
     public function generateTypeDefinitions()
     {
         return array(
-            'md5' => array('desc' => __('A checksum in MD5 format'), 'formdesc' => __("You are encouraged to use filename|md5 instead. A checksum in md5 format, only use this if you don't know the correct filename"), 'default_category' => 'Payload delivery', 'to_ids' => 1),
-            'sha1' => array('desc' => __('A checksum in SHA1 format'), 'formdesc' => __("You are encouraged to use filename|sha1 instead. A checksum in sha1 format, only use this if you don't know the correct filename"), 'default_category' => 'Payload delivery', 'to_ids' => 1),
-            'sha256' => array('desc' => __('A checksum in SHA256 format'), 'formdesc' => __("You are encouraged to use filename|sha256 instead. A checksum in sha256 format, only use this if you don't know the correct filename"), 'default_category' => 'Payload delivery', 'to_ids' => 1),
+            'md5' => array('desc' => __('A checksum in MD5 format'), 'formdesc' => __("A checksum in MD5 format. Use the file object template to group this hash with a filename and other file metadata when available."), 'default_category' => 'Payload delivery', 'to_ids' => 1),
+            'sha1' => array('desc' => __('A checksum in SHA1 format'), 'formdesc' => __("A checksum in SHA1 format. Use the file object template to group this hash with a filename and other file metadata when available."), 'default_category' => 'Payload delivery', 'to_ids' => 1),
+            'sha256' => array('desc' => __('A checksum in SHA256 format'), 'formdesc' => __("A checksum in SHA256 format. Use the file object template to group this hash with a filename and other file metadata when available."), 'default_category' => 'Payload delivery', 'to_ids' => 1),
             'filename' => array('desc' => __('Filename'), 'default_category' => 'Payload delivery', 'to_ids' => 1),
             'pdb' => array('desc' => __('Microsoft Program database (PDB) path information'), 'default_category' => 'Artifacts dropped', 'to_ids' => 0),
             'filename|md5' => array('desc' => __('A filename and an MD5 hash separated by a |'), 'formdesc' => __("A filename and an md5 hash separated by a | (no spaces)"), 'default_category' => 'Payload delivery', 'to_ids' => 1),
@@ -4666,6 +4837,7 @@ class MispAttribute extends AppModel
             'cookie' => array('desc' => __('HTTP cookie as often stored on the user web client. This can include authentication cookie or session cookie.'), 'default_category' => 'Network activity', 'to_ids' => 0),
             'vulnerability' => array('desc' => __('A reference to the vulnerability (examples: GCVE id, CVE id, GHSA id, etc)'), 'default_category' => 'External analysis', 'to_ids' => 0),
             'cpe' => array('desc' => __('Common Platform Enumeration - structured naming scheme for information technology systems, software, and packages.'), 'default_category' => 'External analysis', 'to_ids' => 0),
+            'purl' => array('desc' => __('Package URL identifying a software package, optionally at a specific version.'), 'default_category' => 'External analysis', 'to_ids' => 0),
             'weakness' => array('desc'=> __('A reference to the weakness (CWE) used in the exploit'), 'default_category' => 'External analysis', 'to_ids' => 0),
             'attachment' => array('desc' => __('Attachment with external information'), 'formdesc' => __("Please upload files using the <em>Upload Attachment</em> button."), 'default_category' => 'External analysis', 'to_ids' => 0),
             'malware-sample' => array('desc' => __('Attachment containing encrypted malware sample'), 'formdesc' => __("Please upload files using the <em>Upload Attachment</em> button."), 'default_category' => 'Payload delivery', 'to_ids' => 1),
@@ -4699,23 +4871,23 @@ class MispAttribute extends AppModel
             'campaign-id' => array('desc' => __('Associated campaign ID'), 'default_category' => 'Attribution', 'to_ids' => 0),
             'malware-type' => array('desc' => '', 'default_category' => 'Payload delivery', 'to_ids' => 0),
             'uri' => array('desc' => __('Uniform Resource Identifier'), 'default_category' => 'Network activity', 'to_ids' => 1),
-            'authentihash' => array('desc' => __('Authenticode executable signature hash'), 'formdesc' => __("You are encouraged to use filename|authentihash instead. Authenticode executable signature hash, only use this if you don't know the correct filename"), 'default_category' => 'Payload delivery', 'to_ids' => 1),
-            'vhash' => array('desc' => __('A VirusTotal checksum'), 'formdesc' => __("You are encouraged to use filename|vhash instead. A checksum from VirusTotal, only use this if you don't know the correct filename"), 'default_category' => 'Payload delivery', 'to_ids' => 1),
-            'ssdeep' => array('desc' => __('A checksum in ssdeep format'), 'formdesc' => __("You are encouraged to use filename|ssdeep instead. A checksum in the SSDeep format, only use this if you don't know the correct filename"), 'default_category' => 'Payload delivery', 'to_ids' => 1),
-            'imphash' => array('desc' => __('Import hash - a hash created based on the imports in the sample.'), 'formdesc' => __("You are encouraged to use filename|imphash instead. A hash created based on the imports in the sample, only use this if you don't know the correct filename"), 'default_category' => 'Payload delivery', 'to_ids' => 1),
+            'authentihash' => array('desc' => __('Authenticode executable signature hash'), 'formdesc' => __("Authenticode executable signature hash. Use the file object template to group this hash with a filename and other file metadata when available."), 'default_category' => 'Payload delivery', 'to_ids' => 1),
+            'vhash' => array('desc' => __('A VirusTotal checksum'), 'formdesc' => __("A checksum from VirusTotal. Use the file object template to group this hash with a filename and other file metadata when available."), 'default_category' => 'Payload delivery', 'to_ids' => 1),
+            'ssdeep' => array('desc' => __('A checksum in ssdeep format'), 'formdesc' => __("A checksum in the SSDeep format. Use the file object template to group this hash with a filename and other file metadata when available."), 'default_category' => 'Payload delivery', 'to_ids' => 1),
+            'imphash' => array('desc' => __('Import hash - a hash created based on the imports in the sample.'), 'formdesc' => __("A hash created based on the imports in the sample. Use the file object template to group this hash with a filename and other file metadata when available."), 'default_category' => 'Payload delivery', 'to_ids' => 1),
             'telfhash' => array('desc' => __('telfhash is symbol hash for ELF files, just like imphash is imports hash for PE files.'), 'formdesc' => __("You are encouraged to use a file object with telfhash"), 'default_category' => 'Payload delivery', 'to_ids' => 1),
             'pehash' => array('desc' => __('peHash - a hash calculated based of certain pieces of a PE executable file'), 'default_category' => 'Payload delivery', 'to_ids' => 1),
-            'impfuzzy' => array('desc' => __('A fuzzy hash of import table of Portable Executable format'), 'formdesc' => __("You are encouraged to use filename|impfuzzy instead. A fuzzy hash created based on the imports in the sample, only use this if you don't know the correct filename"), 'default_category' => 'Payload delivery', 'to_ids' => 1),
-            'sha224' => array('desc' => __('A checksum in SHA-224 format'), 'formdesc' => __("You are encouraged to use filename|sha224 instead. A checksum in sha224 format, only use this if you don't know the correct filename"), 'default_category' => 'Payload delivery', 'to_ids' => 1),
-            'sha384' => array('desc' => __('A checksum in SHA-384 format'), 'formdesc' => __("You are encouraged to use filename|sha384 instead. A checksum in sha384 format, only use this if you don't know the correct filename"), 'default_category' => 'Payload delivery', 'to_ids' => 1),
-            'sha512' => array('desc' => __('A checksum in SHA-512 format'), 'formdesc' => __("You are encouraged to use filename|sha512 instead. A checksum in sha512 format, only use this if you don't know the correct filename"), 'default_category' => 'Payload delivery', 'to_ids' => 1),
-            'sha512/224' => array('desc' => __('A checksum in the SHA-512/224 format'), 'formdesc' => __("You are encouraged to use filename|sha512/224 instead. A checksum in sha512/224 format, only use this if you don't know the correct filename"), 'default_category' => 'Payload delivery', 'to_ids' => 1),
-            'sha512/256' => array('desc' => __('A checksum in the SHA-512/256 format'), 'formdesc' => __("You are encouraged to use filename|sha512/256 instead. A checksum in sha512/256 format, only use this if you don't know the correct filename"), 'default_category' => 'Payload delivery', 'to_ids' => 1),
-            'sha3-224' => array('desc' => __('A checksum in SHA3-224 format'), 'formdesc' => __("You are encouraged to use filename|sha3-224 instead. A checksum in sha3-224 format, only use this if you don't know the correct filename"), 'default_category' => 'Payload delivery', 'to_ids' => 1),
-            'sha3-256' => array('desc' => __('A checksum in SHA3-256 format'), 'formdesc' => __("You are encouraged to use filename|sha3-256 instead. A checksum in sha3-256 format, only use this if you don't know the correct filename"), 'default_category' => 'Payload delivery', 'to_ids' => 1),
-            'sha3-384' => array('desc' => __('A checksum in SHA3-384 format'), 'formdesc' => __("You are encouraged to use filename|sha3-384 instead. A checksum in sha3-384 format, only use this if you don't know the correct filename"), 'default_category' => 'Payload delivery', 'to_ids' => 1),
-            'sha3-512' => array('desc' => __('A checksum in SHA3-512 format'), 'formdesc' => __("You are encouraged to use filename|sha3-512 instead. A checksum in sha3-512 format, only use this if you don't know the correct filename"), 'default_category' => 'Payload delivery', 'to_ids' => 1),
-            'tlsh' => array('desc' => __('A checksum in the Trend Micro Locality Sensitive Hash format'), 'formdesc' => __("You are encouraged to use filename|tlsh instead. A checksum in the Trend Micro Locality Sensitive Hash format, only use this if you don't know the correct filename"), 'default_category' => 'Payload delivery', 'to_ids' => 1),
+            'impfuzzy' => array('desc' => __('A fuzzy hash of import table of Portable Executable format'), 'formdesc' => __("A fuzzy hash created based on the imports in the sample. Use the pe object template to group this hash with other Portable Executable metadata."), 'default_category' => 'Payload delivery', 'to_ids' => 1),
+            'sha224' => array('desc' => __('A checksum in SHA-224 format'), 'formdesc' => __("A checksum in sha224 format. Use the file object template to group this hash with a filename and other file metadata when available."), 'default_category' => 'Payload delivery', 'to_ids' => 1),
+            'sha384' => array('desc' => __('A checksum in SHA-384 format'), 'formdesc' => __("A checksum in sha384 format. Use the file object template to group this hash with a filename and other file metadata when available."), 'default_category' => 'Payload delivery', 'to_ids' => 1),
+            'sha512' => array('desc' => __('A checksum in SHA-512 format'), 'formdesc' => __("A checksum in sha512 format. Use the file object template to group this hash with a filename and other file metadata when available."), 'default_category' => 'Payload delivery', 'to_ids' => 1),
+            'sha512/224' => array('desc' => __('A checksum in the SHA-512/224 format'), 'formdesc' => __("A checksum in sha512/224 format. Use the file object template to group this hash with a filename and other file metadata when available."), 'default_category' => 'Payload delivery', 'to_ids' => 1),
+            'sha512/256' => array('desc' => __('A checksum in the SHA-512/256 format'), 'formdesc' => __("A checksum in sha512/256 format. Use the file object template to group this hash with a filename and other file metadata when available."), 'default_category' => 'Payload delivery', 'to_ids' => 1),
+            'sha3-224' => array('desc' => __('A checksum in SHA3-224 format'), 'formdesc' => __("A checksum in sha3-224 format. Use the file object template to group this hash with a filename and other file metadata when available."), 'default_category' => 'Payload delivery', 'to_ids' => 1),
+            'sha3-256' => array('desc' => __('A checksum in SHA3-256 format'), 'formdesc' => __("A checksum in sha3-256 format. Use the file object template to group this hash with a filename and other file metadata when available."), 'default_category' => 'Payload delivery', 'to_ids' => 1),
+            'sha3-384' => array('desc' => __('A checksum in SHA3-384 format'), 'formdesc' => __("A checksum in sha3-384 format. Use the file object template to group this hash with a filename and other file metadata when available."), 'default_category' => 'Payload delivery', 'to_ids' => 1),
+            'sha3-512' => array('desc' => __('A checksum in SHA3-512 format'), 'formdesc' => __("A checksum in sha3-512 format. Use the file object template to group this hash with a filename and other file metadata when available."), 'default_category' => 'Payload delivery', 'to_ids' => 1),
+            'tlsh' => array('desc' => __('A checksum in the Trend Micro Locality Sensitive Hash format'), 'formdesc' => __("A checksum in the Trend Micro Locality Sensitive Hash format. Use the file object template to group this hash with a filename and other file metadata when available."), 'default_category' => 'Payload delivery', 'to_ids' => 1),
             'cdhash' => array('desc' => __('An Apple Code Directory Hash, identifying a code-signed Mach-O executable file'), 'default_category' => 'Payload delivery', 'to_ids' => 1),
             'filename|authentihash' => array('desc' => __('A filename and Authenticode executable signature hash'), 'default_category' => 'Payload delivery', 'to_ids' => 1),
             'filename|vhash' => array('desc' => __('A filename and a VirusTotal hash separated by a |'), 'default_category' => 'Payload delivery', 'to_ids' => 1),
@@ -4923,9 +5095,7 @@ class MispAttribute extends AppModel
         }
         $options = array();
         foreach ($enabledModules['modules'] as $k => $temp) {
-            if (isset($temp['meta']['config'])) {
-                $enabledModules['modules'][$k]['config'] = Module::moduleConfig($temp);
-            }
+            $enabledModules['modules'][$k]['config'] = $this->Module->getModuleConfig($temp, 'Enrichment', $params['user']);
         }
         $attributes_added = 0;
         $tagsRemoved = 0;
@@ -4959,7 +5129,8 @@ class MispAttribute extends AppModel
                     $result = $this->Module->queryModuleServer($data, false, 'Enrichment', false, $triggerData);
                     if ($result === false) {
                         throw new MethodNotAllowedException(h($module['name']) . ' service not reachable.');
-                    } else if (!is_array($result)) {
+                    } else if (!is_array($result) || !isset($result['results'])) {
+                        // A module error only applies to this lookup.
                         continue;
                     }
                     if (!empty($module['mispattributes']['format']) && $module['mispattributes']['format'] == 'misp_standard') {

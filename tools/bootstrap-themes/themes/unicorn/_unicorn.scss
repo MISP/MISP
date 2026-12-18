@@ -1,0 +1,687 @@
+// Unicorn component layer: the jelly shine on buttons, rainbow stripes, the
+// sparkly page and the candy rail, which Bootstrap's variables can't express.
+
+// ---------------------------------------------------------------- page
+
+:root {
+  color-scheme: light;
+  accent-color: $uni-pink;
+}
+
+html {
+  scrollbar-color: $gray-400 $uni-blush;
+}
+
+html[data-misp-mode] body {
+  background-image:
+    radial-gradient(ellipse at 0 0, rgba($uni-rainbow-6, .14), transparent 55%),
+    radial-gradient(ellipse at 100% 100%, rgba($uni-rainbow-2, .1), transparent 50%),
+    url($uni-sparkles);
+  background-size: auto, auto, 120px 120px;
+  background-attachment: fixed, fixed, scroll;
+}
+
+::selection {
+  background: rgba($uni-pink-bright, .3);
+  color: $uni-ink;
+}
+
+// ---------------------------------------------------------------- buttons
+
+// Jelly candy: a shine along the top, a darker lip along the bottom.
+@mixin uni-jelly($lip: rgba($black, .14), $glow: rgba($uni-pink, .22)) {
+  box-shadow:
+    inset 0 2px 0 rgba($white, .45),
+    inset 0 -3px 0 $lip,
+    0 2px 6px $glow;
+}
+
+.btn {
+  letter-spacing: .01em;
+  transition: transform .12s ease, box-shadow .12s ease, background-color .12s ease;
+}
+
+@each $name, $value in $theme-colors {
+  .btn-#{$name} {
+    @include uni-jelly(rgba($black, .14), rgba($value, .25));
+
+    &:hover {
+      transform: translateY(-1px);
+      box-shadow:
+        inset 0 2px 0 rgba($white, .5),
+        inset 0 -3px 0 rgba($black, .14),
+        0 4px 12px rgba($value, .35);
+    }
+    &:active,
+    &.active,
+    .btn-check:checked + & {
+      transform: translateY(1px);
+      box-shadow: inset 0 3px 4px rgba($black, .18);
+    }
+    &:disabled,
+    &.disabled {
+      box-shadow: none;
+      transform: none;
+    }
+  }
+  .btn-outline-#{$name}:hover {
+    transform: translateY(-1px);
+  }
+}
+
+// A light button would vanish on the white clouds: give it a candy edge.
+html[data-misp-mode] .btn-light {
+  --#{$prefix}btn-color: #{$uni-ink};
+  --#{$prefix}btn-bg: #{$uni-petal};
+  --#{$prefix}btn-border-color: #{$uni-line};
+  --#{$prefix}btn-hover-color: #{$uni-ink};
+  --#{$prefix}btn-hover-bg: #{$uni-candy};
+  --#{$prefix}btn-hover-border-color: #{$gray-400};
+  --#{$prefix}btn-active-color: #{$uni-ink};
+  --#{$prefix}btn-active-bg: #{$uni-candy};
+  --#{$prefix}btn-active-border-color: #{$gray-400};
+}
+
+.btn-link,
+.btn.bg-transparent {
+  box-shadow: none;
+  &:hover,
+  &:active {
+    box-shadow: none;
+    transform: none;
+  }
+}
+
+// Buttons inside table rows stay still.
+.table .btn,
+.table .btn:hover,
+.table .btn:active {
+  transform: none;
+  box-shadow: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .btn,
+  .btn:hover,
+  .btn:active {
+    transition: none;
+    transform: none;
+  }
+}
+
+// ---------------------------------------------------------------- forms
+
+.form-label,
+.col-form-label {
+  color: $uni-grape;
+}
+
+.input-group-text {
+  font-weight: 700;
+}
+
+.form-check-input:checked {
+  box-shadow: 0 0 0 .2rem rgba($uni-pink-bright, .18);
+}
+
+// ---------------------------------------------------------------- clouds
+
+.card {
+  box-shadow: $box-shadow-sm;
+}
+.card > .card-header {
+  font-family: $uni-display;
+  font-weight: 500;
+}
+.card-title {
+  font-family: $uni-display;
+  color: $uni-grape;
+}
+.card > .card-footer {
+  background: $uni-petal;
+}
+
+// A cloud inside a cloud keeps the hairline and drops the shadow.
+.card .card,
+.modal .card {
+  box-shadow: none;
+}
+
+// ---------------------------------------------------------------- tables
+
+.table > thead > tr > th,
+.table > thead > tr > td {
+  background-color: $uni-petal;
+  color: $uni-grape;
+  border-bottom: 2px solid $uni-line;
+}
+html[data-misp-mode] .table-light {
+  --#{$prefix}table-bg: #{$uni-petal};
+  --#{$prefix}table-color: #{$uni-grape};
+  --#{$prefix}table-border-color: #{$uni-line};
+}
+
+// ---------------------------------------------------------------- navigation
+
+.nav-tabs .nav-link {
+  font-family: $uni-display;
+  font-weight: 500;
+}
+.nav-tabs .nav-link.active {
+  box-shadow: inset 0 3px 0 $uni-pink-bright;
+}
+
+.nav-pills .nav-link {
+  font-family: $uni-display;
+  font-weight: 500;
+}
+.nav-pills .nav-link:hover:not(.active) {
+  background: $uni-candy;
+}
+
+.dropdown-menu .dropdown-item {
+  border-radius: .6rem;
+}
+.dropdown-header {
+  font-family: $uni-display;
+  font-weight: 600;
+}
+
+.page-link {
+  font-family: $uni-display;
+  font-weight: 500;
+}
+
+// ---------------------------------------------------------------- feedback
+
+.badge {
+  letter-spacing: .02em;
+}
+
+.progress-bar {
+  background-image: $uni-rainbow;
+  background-size: 100% 100%;
+  color: $uni-ink;
+  font-weight: 800;
+  box-shadow: inset 0 2px 0 rgba($white, .45);
+}
+.progress-bar-striped {
+  background-image:
+    linear-gradient(45deg, rgba($white, .3) 25%, transparent 25%, transparent 50%,
+      rgba($white, .3) 50%, rgba($white, .3) 75%, transparent 75%, transparent),
+    $uni-rainbow;
+  background-size: var(--#{$prefix}progress-height) var(--#{$prefix}progress-height), 100% 100%;
+}
+// A progress bar coloured on purpose keeps its colour.
+.progress-bar[class*="bg-"],
+.progress-bar[class*="text-bg-"] {
+  background-image: none;
+  color: $white;
+}
+
+// A rainbow along the top of every modal. Its own corners are rounded:
+// overflow: hidden on the modal would clip dropdowns opened in it.
+.modal-content::before {
+  content: "";
+  display: block;
+  flex: none;
+  height: 5px;
+  background: $uni-rainbow;
+  border-radius: $modal-content-inner-border-radius $modal-content-inner-border-radius 0 0;
+}
+.modal-title {
+  font-family: $uni-display;
+  font-weight: 600;
+}
+
+.tooltip-inner {
+  font-weight: 600;
+}
+.popover-header {
+  font-family: $uni-display;
+  font-weight: 500;
+}
+
+.accordion-button {
+  font-family: $uni-display;
+  font-weight: 500;
+}
+
+hr {
+  border-top-width: 2px;
+}
+
+// ---------------------------------------------------------------- the rail
+
+// A candyfloss bar: pink into purple with white sparkles, a rainbow along
+// its foot, round pills for the groups and round clouds for the panels.
+$uni-pill: inset(0 round 999px);
+
+.rail-nav {
+  --misp-rail-bg: linear-gradient(100deg, #c41f78 0%, #a12a8e 55%, #7b3bb0 100%);
+  --misp-rail-shadow: 0 10px 22px -12px #{rgba($uni-grape, .7)};
+  --misp-rail-fg: #fff;
+  --misp-rail-fg-current: #fff;
+  --misp-rail-icon: #ffd6ec;
+  --misp-rail-hover: rgba(255, 255, 255, .16);
+  --misp-rail-open: rgba(255, 255, 255, .26);
+  --misp-rail-ring: #{$uni-sun};
+  --misp-rail-mark: #{$uni-sun};
+  --misp-rail-mark-fg: #{$uni-ink};
+  --misp-rail-texture: url("#{$uni-rail-sparkles}");
+  --misp-rail-texture-size: 64px 48px;
+  --misp-rail-texture-opacity: 1;
+  --misp-rail-texture-mask: linear-gradient(270deg, #000 0, rgba(0, 0, 0, .6) 30%,
+    rgba(0, 0, 0, .15) 70%);
+  --misp-rail-brand-bg: #fff;
+  --misp-rail-brand-shape: inset(7px 2px 7px 10px round 16px);
+  --misp-rail-brand-width: 64px;
+  --misp-rail-chip-fill: rgba(255, 255, 255, .12);
+  --misp-rail-chip-line: rgba(255, 255, 255, .6);
+
+  --misp-rail-shape-pill: #{$uni-pill};
+  --misp-rail-shape-ring: none;
+  --misp-rail-shape-hex: ellipse(50% 50%);
+  --misp-rail-shape-bar: inset(0 round 3px);
+  --misp-rail-shape-count: #{$uni-pill};
+
+  --misp-rail-font: #{$uni-display};
+  --misp-rail-font-size: 15px;
+  --misp-rail-weight: 500;
+  --misp-rail-weight-strong: 600;
+  --misp-rail-panel-font: #{$font-family-sans-serif};
+  --misp-rail-panel-font-size: 14px;
+
+  --misp-rail-surface: #fff;
+  --misp-rail-surface-2: #{$uni-petal};
+  --misp-rail-border: #{$uni-line};
+  --misp-rail-rule: #{$uni-line};
+  --misp-rail-guide: #{$gray-400};
+  --misp-rail-text: #{$uni-ink};
+  --misp-rail-muted: #{$uni-ink-soft};
+  --misp-rail-icon-panel: #{$uni-pink};
+  --misp-rail-head: #{$uni-grape};
+  --misp-rail-badge-bg: #{$uni-candy};
+  --misp-rail-badge-fg: #{$uni-pink-deep};
+  --misp-rail-hover-bg: #{$uni-candy};
+  --misp-rail-hover-fg: #{$uni-ink};
+  --misp-rail-sel-bg: #{$uni-petal};
+  --misp-rail-focus: #{$uni-pink};
+  --misp-rail-on: #{$uni-pink};
+  --misp-rail-off: #{$gray-500};
+  --misp-rail-knob: #fff;
+  --misp-rail-warn: #{$danger};
+  --misp-rail-warn-bg: #fff0f2;
+  --misp-rail-panel-shadow: 0 24px 48px -20px #{rgba($uni-grape, .45)},
+    0 4px 12px -4px #{rgba($uni-pink, .18)};
+  --misp-rail-panel-radius: 0 0 20px 20px;
+  --misp-rail-panel-edge: 3px;
+  --misp-rail-panel-edge-color: #{$uni-pink-bright};
+  --misp-rail-item-radius: 12px;
+  --misp-rail-current-bg: linear-gradient(100deg, #c41f78 0%, #7b3bb0 100%);
+  --misp-rail-current-fg: #fff;
+}
+
+.rail-nav .rail-bar::after {
+  content: "";
+  position: absolute;
+  inset: auto 0 0 0;
+  height: 4px;
+  background: $uni-rainbow;
+  pointer-events: none;
+}
+
+.rail-nav .rail-trigger[aria-current]::after {
+  background: $uni-rainbow;
+}
+
+// The graph launcher: a round outline, which a clip-path ring can't draw.
+.rail-nav .rail-graph::after {
+  clip-path: none;
+  background: none;
+  border: 1.5px solid var(--misp-rail-chip-line);
+  border-radius: 999px;
+}
+
+.rail-nav .rail-phead {
+  font-family: $uni-display;
+}
+.rail-nav .rail-subhead {
+  font-family: $uni-display;
+  font-weight: 500;
+}
+
+// ---------------------------------------------------------------- sign-in
+
+// A sparkly blush sky; the panel a round cloud with a rainbow along its top.
+html[data-misp-mode] .oml {
+  background-image:
+    url($uni-sparkles),
+    radial-gradient(120% 70% at 50% 110%, var(--oml-ground-glow), transparent 60%),
+    linear-gradient(170deg, var(--oml-ground-top) 0%, var(--oml-ground-mid) 55%, var(--oml-ground-bottom) 130%);
+  background-size: 120px 120px, auto, auto;
+}
+html[data-misp-mode] .oml-panel {
+  border-radius: 1.5rem;
+}
+html[data-misp-mode] .oml-rule {
+  background: $uni-rainbow;
+}
+html[data-misp-mode] .oml-title {
+  color: $uni-grape;
+}
+
+// Unicorns frolic behind the panel: one gallops and leaps along the bottom,
+// a smaller one runs the other way further off, and now and then one flies
+// over on a rainbow, or a tipsy one staggers by. Under reduced motion two of
+// them stand still.
+$uni-fly-height: clamp(44px, 5.2vw, 72px);
+
+html[data-misp-mode] .oml {
+  --uni-unicorn: url("#{uni-unicorn()}");
+}
+
+html[data-misp-mode] .oml-stage::before,
+html[data-misp-mode] .oml::before,
+html[data-misp-mode] .oml::after {
+  content: "";
+  position: fixed;
+  left: 0;
+  pointer-events: none;
+  background: var(--uni-unicorn) right center / contain no-repeat;
+}
+
+// Painted after the constellation: the near one.
+html[data-misp-mode] .oml-stage::before {
+  bottom: clamp(6px, 2.5vh, 24px);
+  width: clamp(88px, 10vw, 148px);
+  aspect-ratio: 136 / 120;
+  animation:
+    uni-gallop 22s linear -7s infinite,
+    uni-leap 3.8s linear infinite;
+}
+
+// Painted before the constellation: the far one.
+html[data-misp-mode] .oml::before {
+  bottom: clamp(72px, 20vh, 220px);
+  width: clamp(56px, 6vw, 92px);
+  aspect-ratio: 136 / 120;
+  opacity: .75;
+  scale: -1 1;
+  animation:
+    uni-gallop-back 36s linear -24s infinite,
+    uni-leap 5.2s linear -2s infinite;
+}
+
+// Under everything else: the flyer, its rainbow fading out behind it.
+html[data-misp-mode] .oml::after {
+  z-index: -1;
+  top: clamp(40px, 11vh, 120px);
+  width: clamp(220px, 28vw, 380px);
+  height: $uni-fly-height;
+  background:
+    var(--uni-unicorn) right center / contain no-repeat,
+    linear-gradient(180deg, $uni-rainbow-1 0 16.67%, $uni-rainbow-2 0 33.33%,
+      $uni-rainbow-3 0 50%, $uni-rainbow-4 0 66.67%, $uni-rainbow-5 0 83.33%,
+      $uni-rainbow-6 0)
+      left 0 top calc(#{$uni-fly-height} * .49) / calc(100% - #{$uni-fly-height} * .6) 26% no-repeat;
+  -webkit-mask-image: linear-gradient(90deg, transparent, #000 60%);
+  mask-image: linear-gradient(90deg, transparent, #000 60%);
+  animation:
+    uni-fly 48s linear 4s infinite backwards,
+    uni-soar 2.6s ease-in-out infinite alternate;
+}
+
+@keyframes uni-gallop {
+  from { translate: -100% 0; }
+  to { translate: 100vw 0; }
+}
+
+@keyframes uni-gallop-back {
+  from { translate: 100vw 0; }
+  to { translate: -100% 0; }
+}
+
+@keyframes uni-leap {
+  0%, 55% {
+    transform: none;
+    animation-timing-function: ease-out;
+  }
+  70% {
+    transform: translateY(-60%) rotate(-6deg);
+    animation-timing-function: ease-in;
+  }
+  85% {
+    transform: translateY(0) rotate(4deg);
+    animation-timing-function: ease-out;
+  }
+  92%, 100% { transform: none; }
+}
+
+// Across in the first half, then out of sight until the next pass.
+@keyframes uni-fly {
+  0% { translate: -100% 4vh; }
+  50%, 100% { translate: 100vw -3vh; }
+}
+
+@keyframes uni-soar {
+  from { transform: translateY(-12%) rotate(-2deg); }
+  to { transform: translateY(12%) rotate(2deg); }
+}
+
+// Once every 100s a tipsy one staggers along the floor, twice stopping to
+// bring up a rainbow, and leaves the puddles behind. One full-width strip
+// holds it all as background layers, so its timeline runs 0-100s and the
+// keyframe percentages below are seconds. The layers are moved and sized
+// through registered custom properties, which animate one by one.
+@property --uni-x {
+  syntax: "<length>";
+  inherits: false;
+  initial-value: 0px;
+}
+@each $name in (walk, queasy, hurl, pool-1, pool-2) {
+  @property --uni-#{$name} {
+    syntax: "<number>";
+    inherits: false;
+    initial-value: 0;
+  }
+}
+
+// Where it stops, as the left edge of its layer.
+$uni-stop-1: 20vw;
+$uni-stop-2: 56vw;
+// Each walk: from, to (each "vw, unicorn widths"), start and end in seconds.
+$uni-route: (
+  (0vw -1, $uni-stop-1 0, 0, 8),
+  ($uni-stop-1 0, $uni-stop-2 0, 12.9, 22.4),
+  ($uni-stop-2 0, 100vw 0, 27.3, 39),
+);
+// A walk lurches ahead and sways back twice: (share of time, share of way).
+$uni-lurch: (0 0, .28 .32, .4 .27, .68 .72, .78 .66, 1 1);
+// When each frame comes up, in seconds; none once it has gone.
+$uni-beats: (0 walk, 8 queasy, 9.3 hurl, 12.6 walk, 22.4 queasy, 23.7 hurl, 27 walk,
+  39.5 none, 100 none);
+
+// A pool $n's size and place: it spreads from the middle of where the stream
+// lands, 86% of the way across the layer, on the hooves' floor line.
+@function uni-pool-size($n) {
+  $k: var(--uni-pool-#{$n});
+  @return calc(#{$k} * var(--uni-dw) * .5) calc(#{$k} * var(--uni-dw) * .1375);
+}
+@function uni-pool-place($n, $stop) {
+  $k: var(--uni-pool-#{$n});
+  @return left calc(#{$stop} + var(--uni-dw) * (.86 - .25 * #{$k}))
+    bottom calc(var(--uni-lift) + var(--uni-dh) * .0458 - var(--uni-dw) * .0688 * #{$k});
+}
+
+html[data-misp-mode] .oml-stage::after {
+  --uni-dw: clamp(100px, 11.4vw, 168px);
+  --uni-dh: calc(var(--uni-dw) * .6977);
+  --uni-lift: 8px;
+  content: "";
+  position: fixed;
+  z-index: -1;
+  left: 0;
+  right: 0;
+  bottom: clamp(10px, 3.5vh, 36px);
+  height: calc(var(--uni-dh) + var(--uni-lift));
+  pointer-events: none;
+  background-image:
+    url("#{uni-drunk(walk)}"),
+    url("#{uni-drunk(queasy)}"),
+    url("#{uni-drunk(hurl)}"),
+    url("#{uni-puddle()}"),
+    url("#{uni-puddle()}");
+  background-repeat: no-repeat;
+  background-size:
+    calc(var(--uni-walk) * var(--uni-dw)) calc(var(--uni-walk) * var(--uni-dh)),
+    calc(var(--uni-queasy) * var(--uni-dw)) calc(var(--uni-queasy) * var(--uni-dh)),
+    calc(var(--uni-hurl) * var(--uni-dw)) calc(var(--uni-hurl) * var(--uni-dh)),
+    uni-pool-size(1),
+    uni-pool-size(2);
+  background-position:
+    left var(--uni-x) bottom var(--uni-lift),
+    left var(--uni-x) bottom var(--uni-lift),
+    left var(--uni-x) bottom var(--uni-lift),
+    uni-pool-place(1, $uni-stop-1),
+    uni-pool-place(2, $uni-stop-2);
+  animation:
+    uni-stagger 100s ease-in-out 5s infinite backwards,
+    uni-retch 100s step-end 5s infinite backwards,
+    uni-pools 100s ease-in-out 5s infinite backwards;
+}
+
+@keyframes uni-stagger {
+  @each $from, $to, $start, $end in $uni-route {
+    @each $time, $way in $uni-lurch {
+      $vw: nth($from, 1) + (nth($to, 1) - nth($from, 1)) * $way;
+      $widths: nth($from, 2) + (nth($to, 2) - nth($from, 2)) * $way;
+      #{($start + ($end - $start) * $time) * 1%} {
+        @if $widths == 0 {
+          --uni-x: #{$vw};
+        } @else {
+          --uni-x: calc(#{$vw} + #{$widths} * var(--uni-dw));
+        }
+      }
+    }
+  }
+  100% { --uni-x: 100vw; }
+}
+
+@keyframes uni-retch {
+  @each $time, $frame in $uni-beats {
+    #{$time * 1%} {
+      @each $name in (walk, queasy, hurl) {
+        @if $name == $frame {
+          --uni-#{$name}: 1;
+        } @else {
+          --uni-#{$name}: 0;
+        }
+      }
+    }
+  }
+}
+
+// Each pool spreads while the rainbow pours, and both soak away once the
+// unicorn is gone.
+@keyframes uni-pools {
+  0% { --uni-pool-1: 0; --uni-pool-2: 0; }
+  9.6% { --uni-pool-1: 0; }
+  12.4% { --uni-pool-1: 1; }
+  24% { --uni-pool-2: 0; }
+  26.8% { --uni-pool-2: 1; }
+  44% { --uni-pool-1: 1; --uni-pool-2: 1; }
+  52%, 100% { --uni-pool-1: 0; --uni-pool-2: 0; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html[data-misp-mode] .oml {
+    --uni-unicorn: url("#{uni-unicorn(false)}");
+  }
+  html[data-misp-mode] .oml-stage::before,
+  html[data-misp-mode] .oml::before {
+    animation: none;
+  }
+  html[data-misp-mode] .oml-stage::before {
+    left: clamp(12px, 5vw, 80px);
+  }
+  html[data-misp-mode] .oml::before {
+    left: auto;
+    right: clamp(12px, 7vw, 110px);
+  }
+  html[data-misp-mode] .oml::after,
+  html[data-misp-mode] .oml-stage::after {
+    display: none;
+  }
+}
+
+// ---------------------------------------------------------------- MISP chrome
+
+// The page title, with a rainbow under it.
+html[data-misp-mode] [data-tour="page-title"] h1 {
+  font-family: $uni-display;
+  font-weight: 600 !important;
+  color: $uni-grape;
+  padding-bottom: .35rem;
+  background: $uni-rainbow no-repeat left bottom / 100% 4px;
+}
+
+// The view tabs: candy pills, the open one underlined in rainbow.
+html[data-misp-mode] .ov-view-tabs {
+  .nav-view {
+    font-family: $uni-display;
+    font-weight: 500;
+  }
+  .nav-view::after {
+    height: 4px;
+    border-radius: 4px;
+  }
+  .nav-view.active::after {
+    background: $uni-rainbow;
+  }
+  .ov-tab-count {
+    background: $uni-candy;
+    color: $uni-pink-deep;
+  }
+  .nav-view.active .ov-tab-count {
+    background: $uni-pink;
+    color: $white;
+  }
+}
+
+// The index tables' row checkboxes: round-cornered, pink when ticked.
+html[data-misp-mode] .checkbox-index input[type="checkbox"] {
+  border-color: $uni-line-strong;
+  border-radius: .35rem;
+
+  &:checked,
+  &.select_all:checked {
+    background: $uni-pink;
+    border-color: $uni-pink;
+  }
+}
+
+// Dashboard v2 reads its own tokens; point them at the theme.
+html[data-misp-mode="light"]:not([data-theme="midnight"]) {
+  --misp-dash-surface:        #{$uni-blush};
+  --misp-dash-surface-raised: #{$uni-cloud};
+  --misp-dash-surface-sunken: #{$uni-petal};
+  --misp-dash-border:         #{$uni-line};
+  --misp-dash-border-strong:  #{$gray-400};
+  --misp-dash-text:           #{$uni-ink};
+  --misp-dash-text-muted:     #{$uni-ink-soft};
+  --misp-dash-text-on-accent: #{$white};
+  --misp-dash-accent:         #{$uni-pink};
+  --misp-dash-accent-hover:   #{$uni-pink-deep};
+  --misp-dash-accent-muted:   #{rgba($uni-pink, .12)};
+  --misp-dash-success:        #{$success};
+  --misp-dash-danger:         #{$danger};
+  --misp-dash-warning:        #{$warning};
+  --misp-dash-info:           #{$info};
+  --misp-dash-radius-sm: .5rem;
+  --misp-dash-radius-md: .875rem;
+  --misp-dash-radius-lg: 1.25rem;
+  --misp-dash-shadow-sm: #{$box-shadow-sm};
+  --misp-dash-shadow-md: #{$box-shadow};
+  --misp-dash-shadow-lg: #{$box-shadow-lg};
+}

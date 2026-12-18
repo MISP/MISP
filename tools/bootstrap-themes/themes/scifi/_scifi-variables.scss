@@ -364,3 +364,13 @@ $misp-surface-overrides: (
   "graph-current-on":       $sc-void,
   "graph-font-display":     inspect($sc-display)
 );
+
+// The sign-in pages: the console's void under the hex grid, the panel a
+// hull plate in a blue frame.
+$misp-login-overrides: (
+  "ground-mid":   $sc-void,
+  "panel-bg":     rgba($sc-hull, .88),
+  "panel-solid":  $sc-hull,
+  "panel-border": $sc-blue-line,
+  "panel-edge":   rgba($sc-ice, .12)
+);

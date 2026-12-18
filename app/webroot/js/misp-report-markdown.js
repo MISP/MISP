@@ -1,12 +1,11 @@
 /**
- * misp-report-markdown.js — event report markdown for the Overmind theme.
+ * misp-report-markdown.js — event report markdown.
  *
  * An event report is not plain markdown: it also carries MISP's own element
- * syntax, which the stock theme resolves with jQuery + doT + CodeMirror
- * (js/markdownEditor/event-report.js). Overmind's BS5 pages load none of
- * those, so this is the vanilla equivalent, and the ONE place that knows how
- * to turn a report's content into HTML — the report's General tab preview, the
- * event view teaser and the Edit Content live preview all go through it.
+ * syntax, resolved here in vanilla JS (no jQuery, doT or CodeMirror), and the
+ * ONE place that knows how to turn a report's content into HTML — the report's
+ * General tab preview, the event view teaser and the Edit Content live preview
+ * all go through it.
  *
  *   @[attribute](uuid)       an attribute, as a type / value pill
  *   @![attribute](uuid)      the attachment behind an attribute, as a picture
@@ -25,7 +24,7 @@
  *   r.ready.then(function () { r.render(raw, document.getElementById('x')); });
  *
  * The styling lives in mainOvermind.css (.markdown-preview-body, .ov-md-*), so
- * CSS stays authoritative the way it does everywhere else in the theme.
+ * CSS stays authoritative the way it does everywhere else.
  */
 (function (window, document) {
     'use strict';
@@ -39,7 +38,7 @@
     var SCOPES = ['attribute', 'object', 'tag', 'galaxymatrix'];
 
     /* A rendering rule turned off keeps the element parsed but prints its bare
-       value — the stock theme's "Markdown rendering rules" menu. */
+       value — the "Markdown rendering rules" menu. */
     var RENDERING_RULES = [
         'attribute', 'attribute-picture', 'object',
         'object-attribute', 'tag', 'galaxymatrix'
@@ -171,6 +170,8 @@
 
         if (scope === 'tag') {
             if (!/^[^\n)]+$/.test(elementId)) { return false; }
+        } else if (scope === 'suggestion') {
+            if (isPicture || !/^\d+$/.test(elementId)) { return false; }
         } else if (!UUID_RE.test(elementId)) {
             return false;
         }
@@ -225,10 +226,19 @@
             this.renderingRules[RENDERING_RULES[i]] = true;
         }
         this.parsingRules = {image: true, link: true, misp: true};
+        this.suggestionSource = null;
 
         this.md = window.markdownit({html: false, linkify: true, typographer: true});
         this._installRules();
+        this.resetParsingRules();
         this.ready = this._loadProxy();
+    }
+
+    /* Links start off and images follow MISP.enableEventReportImageParsingRule,
+       as in the classic editor: a report can come from another instance. */
+    function defaultParsingRules() {
+        var meta = document.querySelector('meta[name="misp-report-images"]');
+        return {image: !!meta && meta.content === '1', link: false, misp: true};
     }
 
     Renderer.prototype._installRules = function () {
@@ -265,6 +275,22 @@
         return this.proxy !== null;
     };
 
+    /* After a save that added attributes or tags the report now points to. */
+    Renderer.prototype.reload = function () {
+        this.hintCache = null;
+        this.ready = this._loadProxy();
+        return this.ready;
+    };
+
+    /**
+     * Manual extraction marks each occurrence it offers as `@[suggestion](n)`;
+     * the source answers {key, value, checked, current} for occurrence n, or
+     * null to print nothing.
+     */
+    Renderer.prototype.setSuggestionSource = function (source) {
+        this.suggestionSource = typeof source === 'function' ? source : null;
+    };
+
     Renderer.prototype.setRenderingRule = function (name, enabled) {
         if (this.renderingRules[name] === undefined) { return false; }
         this.renderingRules[name] = !!enabled;
@@ -293,12 +319,19 @@
             } else {
                 this.md.inline.ruler.disable(['misp_element'], true);
             }
-        } else if (enabled) {
-            this.md.enable([name], true);
         } else {
-            this.md.disable([name], true);
+            // A bare URL is linked by linkify, not by the link rule.
+            var names = name === 'link' ? ['link', 'linkify'] : [name];
+            this.md[enabled ? 'enable' : 'disable'](names, true);
         }
         return true;
+    };
+
+    Renderer.prototype.resetParsingRules = function () {
+        var defaults = defaultParsingRules();
+        Object.keys(defaults).forEach(function (name) {
+            this.setParsingRule(name, defaults[name]);
+        }, this);
     };
 
     Renderer.prototype.getParsingRule = function (name) {
@@ -370,6 +403,9 @@
         var scope = meta.scope;
         var elementId = meta.elementId;
 
+        if (scope === 'suggestion') {
+            return this._renderSuggestion(elementId);
+        }
         if (SCOPES.indexOf(scope) === -1) {
             return this._invalid(scope, elementId);
         }
@@ -436,6 +472,18 @@
             + '<span class="ov-md-matrix-name">' + esc(galaxy.name) + '</span>'
             + '<a class="ov-md-matrix-link" href="' + esc(base() + '/galaxies/view/' + galaxy.id) + '">'
             + 'galaxy</a></span>';
+    };
+
+    Renderer.prototype._renderSuggestion = function (index) {
+        var entry = this.suggestionSource ? this.suggestionSource(Number(index)) : null;
+        if (!entry) { return ''; }
+        return '<span class="ov-md-el ov-md-suggest' + (entry.checked ? '' : ' is-off')
+            + (entry.current ? ' is-current' : '') + '"'
+            + ' data-suggestion="' + esc(index) + '" role="checkbox" tabindex="0"'
+            + ' aria-checked="' + (entry.checked ? 'true' : 'false') + '">'
+            + '<span class="ov-md-el-k"><i class="ov-md-suggest-box fas fa-check"></i>'
+            + esc(entry.key) + '</span>'
+            + '<span class="ov-md-el-v">' + esc(entry.value) + '</span></span>';
     };
 
     /**
@@ -825,7 +873,7 @@
     /* ── GFM substitution ─────────────────────────────────────────────── */
 
     /**
-     * The "Download GFM simplified format" of the stock theme: every MISP
+     * The "Download GFM simplified format": every MISP
      * element becomes plain text, so the document parses anywhere.
      */
     Renderer.prototype.toGfm = function (raw) {

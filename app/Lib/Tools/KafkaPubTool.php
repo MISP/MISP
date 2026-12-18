@@ -1,5 +1,7 @@
 <?php
 
+App::uses('AfterCommitTool', 'Tools');
+
 class KafkaPubTool
 {
     private $rdkafka = false;
@@ -35,6 +37,11 @@ class KafkaPubTool
 
     public function publishJson($topicName, $data, $action = false)
     {
+        if (AfterCommitTool::defer(function () use ($topicName, $data, $action) {
+            $this->publishJson($topicName, $data, $action);
+        })) {
+            return;
+        }
         try {
             if (!empty($action)) {
                 $data['action'] = $action;

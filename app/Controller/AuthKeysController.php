@@ -32,7 +32,10 @@ class AuthKeysController extends AppController
         $this->CRUD->index([
             'filters' => ['User.email', 'authkey_start', 'authkey_end', 'comment', 'User.id'],
             'quickFilters' => ['comment', 'authkey_start', 'authkey_end', 'User.email'],
-            'contain' => ['User.id', 'User.email'],
+            // The page greys out a disabled user's keys; the API keeps its shape.
+            'contain' => $this->IndexFilter->isRest()
+                ? ['User.id', 'User.email']
+                : ['User.id', 'User.email', 'User.disabled'],
             'conditions' => $conditions,
             'afterFind' => function (array $authKeys) use ($keyUsageEnabled) {
                 if ($keyUsageEnabled) {
@@ -53,7 +56,6 @@ class AuthKeysController extends AppController
             return $this->restResponsePayload;
         }
         $this->set('title_for_layout', __('Auth Keys'));
-        $this->set('advancedEnabled', !empty(Configure::read('Security.advanced_authkeys')));
         $this->set('keyUsageEnabled', $keyUsageEnabled);
         $this->set('menuData', [
             'menuList' => $this->_isSiteAdmin() ? 'admin' : 'globalActions',
@@ -166,7 +168,14 @@ class AuthKeysController extends AppController
         if(!$this->AuthKey->canEditAuthKey($this->Auth->user(), $id)) {
             throw new MethodNotAllowedException(__('Invalid user or insufficient privileges to interact with an authkey for the given user.'));
         }
+        // Back to the page the edit modal was opened from; a full-page edit
+        // posts from itself, so that one still lands on the index.
+        $returnUrl = $this->referer(['action' => 'index'], true);
+        if (preg_match('#^/auth_?keys/(edit|add)(/|$)#i', $returnUrl)) {
+            $returnUrl = ['action' => 'index'];
+        }
         $this->CRUD->edit($id, [
+            'redirect' => $returnUrl,
             'conditions' => $this->__prepareConditions(),
             'afterFind' => function (array $authKey) {
                 unset($authKey['AuthKey']['authkey']);
@@ -204,7 +213,7 @@ class AuthKeysController extends AppController
         $this->set('edit', true);
         $this->set('validity', Configure::read('Security.advanced_authkeys_validity'));
         $this->set('title_for_layout', __('Edit auth key'));
-        if ($this->theme === 'Overmind' && $this->request->is('ajax')) {
+        if ($this->request->is('ajax')) {
             $this->layout = false;
         }
         $this->render('add');
@@ -231,10 +240,17 @@ class AuthKeysController extends AppController
         if ($user_id === 'me' || $user_id === false) {
             $user_id = $this->Auth->user('id');
         }
-        // For modal display in Overmind (the add form on GET, the
+        // A JSON float passes an (int) check, yet Cake saves it rounded up.
+        if (!is_int($user_id) &&
+            !(is_string($user_id) && ctype_digit($user_id))
+        ) {
+            throw new MethodNotAllowedException(__('Invalid user or insufficient privileges to interact with an authkey for the given user.'));
+        }
+        $user_id = (int)$user_id;
+        // For modal display (the add form on GET, the
         // generated-key display on POST success, or the form+errors on failure).
         // Must be set BEFORE CRUD->add, which renders displayOnSuccess internally.
-        if ($this->theme === 'Overmind' && $this->request->is('ajax')) {
+        if (!$this->_isRest() && $this->request->is('ajax')) {
             $this->layout = false;
         }
         $selectConditions = [];
@@ -292,24 +308,22 @@ class AuthKeysController extends AppController
             $this->set('uniqueIps', $uniqueIps);
         }
 
-        if ($this->theme === 'Overmind') {
-            $authKey = $this->viewVars['data'];
-            $user = $this->Auth->user();
-            $owner = $this->AuthKey->User->find('first', [
-                'recursive' => -1,
-                'conditions' => ['User.id' => $authKey['AuthKey']['user_id']],
-                'fields' => ['User.id', 'User.disabled'],
-                'contain' => ['Role' => ['fields' => ['Role.perm_auth']]],
-            ]);
-            $mayPin = $this->ACL->canUserAccess($user, 'authKeys', 'pin')
-                && $this->AuthKey->canEditAuthKey($user, $authKey['AuthKey']['id']);
-            $railCards = new AuthKeyRailCards($usageByIp, $lastUsed);
-            $this->set('railCards', RailCard::byId([
-                $railCards->lifecycle($authKey, $owner),
-                $railCards->activity($authKey),
-                $railCards->addresses($authKey, $mayPin),
-            ]));
-        }
+        $authKey = $this->viewVars['data'];
+        $user = $this->Auth->user();
+        $owner = $this->AuthKey->User->find('first', [
+            'recursive' => -1,
+            'conditions' => ['User.id' => $authKey['AuthKey']['user_id']],
+            'fields' => ['User.id', 'User.disabled'],
+            'contain' => ['Role' => ['fields' => ['Role.perm_auth']]],
+        ]);
+        $mayPin = $this->ACL->canUserAccess($user, 'authKeys', 'pin')
+            && $this->AuthKey->canEditAuthKey($user, $authKey['AuthKey']['id']);
+        $railCards = new AuthKeyRailCards($usageByIp, $lastUsed);
+        $this->set('railCards', RailCard::byId([
+            $railCards->lifecycle($authKey, $owner),
+            $railCards->activity($authKey),
+            $railCards->addresses($authKey, $mayPin),
+        ]));
 
         $this->set('title_for_layout', __('Auth key'));
         $this->set('menuData', [

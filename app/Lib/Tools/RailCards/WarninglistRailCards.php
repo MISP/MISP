@@ -1,5 +1,6 @@
 <?php
 App::uses('LazyRailCards', 'Tools/RailCards');
+App::uses('WarninglistValueKind', 'Tools');
 
 /**
  * Rail cards for a warninglist. $warninglist is ['Warninglist' => [...]]
@@ -8,7 +9,7 @@ App::uses('LazyRailCards', 'Tools/RailCards');
 class WarninglistRailCards extends LazyRailCards
 {
     const READ_CAP = 100000;
-    const TLD_LIMIT = 5;
+    const FIRST_ENTRIES = 6;
 
     protected function railCardUrl()
     {
@@ -18,21 +19,22 @@ class WarninglistRailCards extends LazyRailCards
     protected function lazyCards()
     {
         return [
-            'warninglist-inventory' => ['inventory', __('Contents'), 'fas fa-list-check', 'inventory'],
+            'warninglist-contents' => ['inventory', __('Contents'), 'fas fa-list-check', 'contents'],
         ];
     }
 
     /**
-     * What kind of values the list holds and, for domains, under which
-     * top-level domains. Entries are read up to READ_CAP.
+     * What the list holds (Warninglists/Rail/contents): its entries by kind
+     * of value, the top-level domains of its domains or the sizes of its
+     * ranges, and its first entries. Entries are read up to READ_CAP.
      *
      * @param array $warninglist
      * @return array
      */
-    public function inventory(array $warninglist)
+    public function contents(array $warninglist)
     {
         $id = (int)$warninglist['Warninglist']['id'];
-        $isRegex = $warninglist['Warninglist']['type'] === 'regex';
+        $type = (string)$warninglist['Warninglist']['type'];
         $Entry = ClassRegistry::init('WarninglistEntry');
         $total = $Entry->find('count', [
             'recursive' => -1,
@@ -41,119 +43,61 @@ class WarninglistRailCards extends LazyRailCards
         $values = $Entry->find('column', [
             'conditions' => ['WarninglistEntry.warninglist_id' => $id],
             'fields' => ['WarninglistEntry.value'],
+            'order' => ['WarninglistEntry.id' => 'ASC'],
             'limit' => self::READ_CAP,
         ]);
         $read = count($values);
 
-        $kinds = [];
-        $tlds = [];
+        $kinds = $tlds = $prefixes = [];
         foreach ($values as $value) {
-            $kind = $isRegex ? 'pattern' : $this->kind($value);
+            $kind = WarninglistValueKind::of($value, $type);
             $kinds[$kind] = ($kinds[$kind] ?? 0) + 1;
             if ($kind === 'domain') {
-                $tld = strtolower(substr(strrchr(rtrim($value, '.'), '.'), 1));
+                $tld = WarninglistValueKind::tld($value);
                 $tlds[$tld] = ($tlds[$tld] ?? 0) + 1;
+            } else if ($kind === 'ipv4' || $kind === 'ipv6') {
+                $prefix = WarninglistValueKind::prefix($value, $kind);
+                if ($prefix !== null) {
+                    $key = $kind . '/' . $prefix;
+                    $prefixes[$key] = ($prefixes[$key] ?? 0) + 1;
+                }
             }
         }
         unset($values);
+        arsort($kinds);
+        arsort($tlds);
+        arsort($prefixes);
 
-        $groups = [];
-        if ($read) {
-            arsort($kinds);
-            $labels = $this->kindLabels();
-            $facets = [];
-            foreach ($kinds as $kind => $count) {
-                $facets[] = ['label' => $labels[$kind], 'count' => $count, 'tone' => $kind === 'other' ? 'muted' : null];
-            }
-            $groups[] = [
-                'key' => 'kinds',
-                'label' => __('Kinds of value'),
-                'icon' => 'fas fa-shapes',
-                'count' => $read,
-                'partition' => true,
-                'facets' => $facets,
-            ];
-        }
-        if (count($tlds) > 1) {
-            arsort($tlds);
-            $facets = [];
-            foreach (array_slice($tlds, 0, self::TLD_LIMIT, true) as $tld => $count) {
-                $facets[] = ['label' => '.' . $tld, 'count' => $count];
-            }
-            $groups[] = [
-                'key' => 'tlds',
-                'label' => __n('%s top-level domain', '%s top-level domains', count($tlds), count($tlds)),
-                'icon' => 'fas fa-globe',
-                'count' => $kinds['domain'],
-                'partition' => true,
-                'facets' => $facets,
-                'more' => max(0, count($tlds) - self::TLD_LIMIT),
-            ];
-        }
-        list(, $title, $icon) = $this->head('warninglist-inventory');
-        return RailCard::inventory(
-            'warninglist-inventory',
+        $first = array_column($Entry->find('all', [
+            'recursive' => -1,
+            'conditions' => ['WarninglistEntry.warninglist_id' => $id],
+            'fields' => ['WarninglistEntry.value', 'WarninglistEntry.comment'],
+            'order' => ['WarninglistEntry.id' => 'ASC'],
+            'limit' => self::FIRST_ENTRIES,
+        ]), 'WarninglistEntry');
+
+        list(, $title, $icon) = $this->head('warninglist-contents');
+        return RailCard::element(
+            'warninglist-contents',
             $title,
             $icon,
-            ['count' => $total, 'label' => __n('entry', 'entries', $total)],
-            $groups,
-            false,
+            'Warninglists/Rail/contents',
+            [
+                'type' => $type,
+                'total' => $total,
+                'read' => $read,
+                'kinds' => $kinds,
+                'tlds' => $tlds,
+                'prefixes' => $prefixes,
+                'first' => $first,
+            ],
+            $total === 0,
             [
                 'link' => ['label' => __('Entries'), 'href' => '#tab-entries'],
                 'empty' => __('This list has no entry.'),
-                'note' => $read < $total ? __('Kinds counted over the first %s entries.', number_format($read)) : null,
                 'lazy' => true,
             ]
         );
-    }
-
-    private function kindLabels()
-    {
-        return [
-            'ipv4' => __('IPv4'),
-            'ipv6' => __('IPv6'),
-            'domain' => __('Domains'),
-            'url' => __('URLs'),
-            'email' => __('Email addresses'),
-            'md5' => __('MD5'),
-            'sha1' => __('SHA1'),
-            'sha256' => __('SHA256'),
-            'sha512' => __('SHA512'),
-            'pattern' => __('Patterns'),
-            'other' => __('Other'),
-        ];
-    }
-
-    /**
-     * @param string $value
-     * @return string a key of kindLabels()
-     */
-    private function kind($value)
-    {
-        $value = trim($value);
-        $address = explode('/', $value, 2)[0];
-        if (filter_var($address, FILTER_VALIDATE_IP, FILTER_FLAG_IPV4)) {
-            return 'ipv4';
-        }
-        if (filter_var($address, FILTER_VALIDATE_IP, FILTER_FLAG_IPV6)) {
-            return 'ipv6';
-        }
-        if (strpos($value, '://') !== false) {
-            return 'url';
-        }
-        if (strpos($value, '@') !== false) {
-            return 'email';
-        }
-        if (ctype_xdigit($value)) {
-            $hashes = [32 => 'md5', 40 => 'sha1', 64 => 'sha256', 128 => 'sha512'];
-            if (isset($hashes[strlen($value)])) {
-                return $hashes[strlen($value)];
-            }
-        }
-        if (preg_match('/^\.?(?:[a-z0-9_](?:[a-z0-9_-]*[a-z0-9])?\.)+[a-z][a-z0-9-]*\.?$/i', $value)) {
-            return 'domain';
-        }
-        return 'other';
     }
 
     /**

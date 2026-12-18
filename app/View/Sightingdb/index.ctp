@@ -1,133 +1,173 @@
 <?php
-    echo '<div class="index">';
-    echo $this->element('/genericElements/IndexTable/index_table', array(
-        'data' => array(
+// Title of the index displayed in the header section, leaving it empty will fallback to controller name
+$headerTitle = __('SightingDB Configuration');
+
+// Description displayed under the title in the header section, leave empty if not needed
+$headerDescription = __('SightingDB is an alternate database that MISP interconnects with to track indicator sightings. Manage your remote connections and synchronization settings below.');
+
+// Actions displayed as buttons in the header section, leave empty if not needed
+$headerActions = [];
+if ($this->Acl->canAccess('sightingdb', 'add')) {
+    $headerActions[] = [
+        'type' => 'modal',
+        'label' => __('Add SightingDB'),
+        'icon' => 'plus',
+        'url' => $baseurl . '/sightingdb/add'
+    ];
+}
+
+$this->set('headerTitle', $headerTitle);
+$this->set('headerDescription', $headerDescription);
+$this->set('headerActions', $headerActions);
+
+
+$sp = $this->SightingdbProfile;
+$owners = $sightingdbOwners ?? [];
+
+$fields = [
+    [
+        'element' => 'checkbox',
+        'data_path' => 'Sightingdb.id',
+        'card_section' => 'selector',
+    ],
+    [
+        'name' => __('ID'),
+        'sort' => 'Sightingdb.id',
+        'data_path' => 'Sightingdb.id',
+        'element' => 'id',
+        'display_in' => ['table']
+    ],
+    [
+        'name' => __('Name'),
+        'sort' => 'Sightingdb.name',
+        'data_path' => 'Sightingdb.name, Sightingdb.description',
+        'element' => 'name_description',
+        'class' => 'sdk-c-name',
+        'display_in' => ['table']
+    ],
+    [
+        'name' => __('Endpoint'),
+        'header_title' => __('Its host and port, and the namespace values are looked up in'),
+        'sort' => 'Sightingdb.host',
+        'element' => 'custom',
+        'function' => function (array $row) use ($sp) {
+            return '<span class="dk-stack">' . $sp->endpoint($row['Sightingdb']) . $sp->namespaceName($row['Sightingdb']) . '</span>';
+        },
+        'class' => 'sdk-c-dest',
+        'display_in' => ['table']
+    ],
+    [
+        'name' => __('Owner'),
+        'sort' => 'Sightingdb.owner',
+        'element' => 'custom',
+        'function' => function (array $row) use ($sp, $owners) {
+            return $sp->owner($row['Sightingdb'], $owners);
+        },
+        'display_in' => ['table']
+    ],
+    [
+        'name' => __('Open to'),
+        'header_title' => __('The organisations whose users see its sightings'),
+        'element' => 'custom',
+        'function' => function (array $row) use ($sp) {
+            return $sp->audience($row['Sightingdb']);
+        },
+        'display_in' => ['table']
+    ],
+    [
+        'name' => __('Enabled'),
+        'sort' => 'Sightingdb.enabled',
+        'data_path' => 'Sightingdb.enabled',
+        'element' => 'enabled',
+        'class' => 'dk-c-flag',
+        'header_class' => 'dk-c-flag',
+        'display_in' => ['table']
+    ],
+    [
+        'name' => __('Skip proxy'),
+        'header_title' => __('Reached directly, ignoring the configured proxy'),
+        'sort' => 'Sightingdb.skip_proxy',
+        'data_path' => 'Sightingdb.skip_proxy',
+        'element' => 'proxy',
+        'class' => 'dk-c-flag',
+        'header_class' => 'dk-c-flag',
+        'display_in' => ['table']
+    ],
+    [
+        'name' => __('TLS'),
+        'header_title' => __('Whether its certificate is verified'),
+        'sort' => 'Sightingdb.ssl_skip_verification',
+        'element' => 'custom',
+        'function' => function (array $row) use ($sp) {
+            return $sp->tlsGlyph($row['Sightingdb']);
+        },
+        'class' => 'dk-c-flag',
+        'header_class' => 'dk-c-flag',
+        'display_in' => ['table']
+    ],
+    [
+        'name' => __('Test & look up'),
+        'element' => 'custom',
+        'function' => function (array $row) use ($sp, $baseurl) {
+            return $sp->probe($row, $baseurl, true);
+        },
+        'class' => 'sdk-c-probe',
+        'display_in' => ['table']
+    ],
+    [
+        'name' => __('Actions'),
+        'element' => 'row_actions',
+        'data_path' => 'Sightingdb.id',
+        'card_section' => 'extra',
+        'actions' => [
+            [
+                'type' => 'modal',
+                'label' => __('Edit'),
+                'icon' => 'pen-to-square',
+                'url' => $baseurl . '/sightingdb/edit/%id%',
+                'requirement' => $isSiteAdmin
+            ],
+            [
+                'type' => 'modal',
+                'label' => __('Delete'),
+                'icon' => 'trash',
+                'url' => $baseurl . '/sightingdb/deleteSelection/%id%',
+                'class' => 'text-danger',
+                'requirement' => $isSiteAdmin
+            ],
+        ]
+    ],
+];
+
+echo $this->element('genericElements/assetLoader', [
+    'css' => ['index-cards', 'sightingdb-index'],
+]);
+// The events index's cards and grid (index-cards.css) hang off .dk-index
+echo '<div class="dk-index sdk-index">';
+echo $this->element('genericElementsBS5/IndexTable/scaffold', [
+    'scaffold_data' => [
+        'data' => [
             'data' => $data,
-            'top_bar' => array(
-                'children' => array(
-                    array(
+            'card_element' => 'Sightingdb/index_card',
+            'card_params' => ['sightingdbOwners' => $owners],
+            'cards_per_row' => 3,
+            'filter_bar' => [
+                'pull' => 'right',
+                'children' => [
+                    [
                         'type' => 'search',
-                        'button' => __('Filter'),
-                        'placeholder' => __('Enter value to search'),
-                        'data' => '',
-                        'searchKey' => 'value'
-                    )
-                )
-            ),
-            'fields' => array(
-                array(
-                    'name' => __('Enabled'),
-                    'sort' => 'Sightingdb.enabled',
-                    'element' => 'boolean',
-                    'class' => 'short',
-                    'data_path' => 'Sightingdb.enabled'
-                ),
-                array(
-                    'name' => __('Id'),
-                    'sort' => 'id',
-                    'class' => 'short',
-                    'data_path' => 'Sightingdb.id'
-                ),
-                array(
-                    'name' => __('Test'),
-                    'class' => 'short',
-                    'element' => 'tester',
-                    'button' => __('Run'),
-                    'button_class' => 'btn-mini btn-inverse',
-                    'url' => $baseurl . '/sightingdb/requestStatus/',
-                    'data_path' => 'Sightingdb.id'
-                ),
-                array(
-                    'name' => __('Quick Search'),
-                    'class' => 'short',
-                    'element' => 'tester',
-                    'textInput' => 1,
-                    'button_icon' => 'search',
-                    'button_class' => 'btn-mini btn-inverse',
-                    'url' => $baseurl . '/sightingdb/search/',
-                    'data_path' => 'Sightingdb.id'
-                ),
-                array(
-                    'name' => __('Name'),
-                    'data_path' => 'Sightingdb.name'
-                ),
-                array(
-                    'name' => __('Owner'),
-                    'sort' => 'owner',
-                    'class' => 'short',
-                    'data_path' => 'Sightingdb.owner'
-                ),
-                array(
-                    'name' => __('Host'),
-                    'sort' => 'host',
-                    'data_path' => 'Sightingdb.host'
-                ),
-                array(
-                    'name' => __('Port'),
-                    'class' => 'short',
-                    'data_path' => 'Sightingdb.port'
-                ),
-                array(
-                    'name' => __('Namespace'),
-                    'sort' => 'namespace',
-                    'data_path' => 'Sightingdb.namespace'
-                ),
-                array(
-                    'name' => __('Skip Proxy'),
-                    'class' => 'short',
-                    'element' => 'boolean',
-                    'data_path' => 'Sightingdb.skip_proxy'
-                ),
-                array(
-                    'name' => __('Skip SSL'),
-                    'class' => 'short',
-                    'element' => 'boolean',
-                    'data_path' => 'Sightingdb.ssl_skip_verification'
-                ),
-                array(
-                    'name' => __('Description'),
-                    'data_path' => 'Sightingdb.description'
-                ),
-                array(
-                    'name' => __('Restricted to'),
-                    'class' => 'short',
-                    'element' => 'org',
-                    'data_path' => 'SightingdbOrg.{n}.Organisation'
-                )
-            ),
-            'title' => __('SightingDB index'),
-            'description' => __('SightingDB is an alternate sighting database that MISP interconnects with. Configure connections to sighting databases below.'),
-            'actions' => array(
-                array(
-                    'url' => $baseurl . '/sightingdb/edit',
-                    'url_params_data_paths' => array(
-                        'Sightingdb.id'
-                    ),
-                    'icon' => 'edit'
-                ),
-                array(
-                    'url' => $baseurl . '/sightingdb/delete',
-                    'url_params_data_paths' => array(
-                        'Sightingdb.id'
-                    ),
-                    'postLink' => 1,
-                    'postLinkConfirm' => __('Are you sure you want to remove the connection to this SightingDB?'),
-                    'icon' => 'trash'
-                )
-            )
-        )
-    ));
-    echo '</div>';
-    echo $this->element('/genericElements/SideMenu/side_menu', array('menuList' => 'sightingdb', 'menuItem' => 'index'));
-?>
-<script type="text/javascript">
-    var passedArgsArray = <?php echo $passedArgs; ?>;
-    if (passedArgsArray['context'] === undefined) {
-        passedArgsArray['context'] = 'pending';
-    }
-    $(document).ready(function() {
-        $('#quickFilterButton').click(function() {
-            runIndexQuickFilter('/context:' + passedArgsArray['context']);
-        });
-    });
-</script>
+                        'button' => 'Search',
+                        'placeholder' => __('Search by name, owner or host'),
+                        'name'        => '',
+                        'mode'        => 'quickFilter',
+                    ],
+                ],
+                'delete' => '/deleteSelection',
+                'active' => 1,
+            ],
+            'fields' => $fields,
+        ]
+    ],
+    'item_url' => '/sightingdb'
+]);
+echo '</div>';

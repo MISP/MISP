@@ -8,7 +8,6 @@ $config = array(
         'require_password_confirmation'     => true,
         'auth_enforced'                     => false,
         'rest_client_baseurl'               => 'https://localhost',
-        'advanced_authkeys'                 => true,
         'password_policy_length'            => 12,
         'password_policy_complexity'        => '/^((?=.*\\d)|(?=.*\\W+))(?![\\n])(?=.*[A-Z])(?=.*[a-z]).*$|.{16,}/',
         'self_registration_message'         => 'If you would like to send us a registration request, please fill out the form below. Make sure you fill out as much information as possible in order to ease the task of the administrators.',
@@ -44,7 +43,6 @@ $config = array(
         'default_event_distribution'     => '1',
         'default_attribute_distribution' => 'event',
         'tagging'                        => true,
-        'full_tags_on_event_index'       => true,
         'footer_logo'                    => '',
         'take_ownership_xml_import'      => false,
         'unpublishedprivate'             => false,
@@ -202,7 +200,7 @@ $config = array(
         'realm' => 'lino', // the (default) realm of all the users logging in through this system
         'userModel' => 'User', // name of the User class (MISP class) to check if the user exists
         'userModelKey' => 'email', // User field that will be used for querying.
-        'verifyssl' => true, // Verify TLS Certificate or not
+        'verifyssl' => true, // Verify TLS Certificate or not (default: true when omitted)
         'mixedauth' => false, // false=>Query only LinOTP or true=>OTP from LinOTP, Password from MISP
     ),
     */
@@ -244,6 +242,7 @@ $config = array(
         'ldapAllowReferrals' => true,   // allow or disallow chasing LDAP referrals
         //'ldapEmailField' => array('emailAddress, 'mail'), // Optional : fields from which the email address should be retrieved. Default to 'mail' only. If more than one field is set (e.g. 'emailAddress' and 'mail' in this example), only the first one will be used.
         //'updateUser' => true, // Optional : Will update user on LDAP login to update user fields (e.g. role)
+        //'unblock' => false, // Optional : Set to true to let a successful login re-enable a user disabled in MISP. Default false.
     ),
     */
 

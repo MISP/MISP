@@ -261,3 +261,15 @@ $misp-surface-overrides: (
   "graph-current-on":       #fff,
   "graph-font-display":     inspect($font-family-monospace)
 );
+
+// The sign-in pages: chart paper, the panel the water inside the neatline.
+$misp-login-overrides: (
+  "ground-top":    $fathom-paper,
+  "ground-mid":    $fathom-paper,
+  "ground-bottom": $fathom-paper,
+  "ground-glow":   transparent,
+  "panel-bg":      rgba($fathom-water, .92),
+  "panel-solid":   $fathom-water,
+  "panel-border":  $fathom-ink,
+  "panel-shadow":  0 0 0 transparent
+);

@@ -28,9 +28,8 @@ help text that renders alongside the input on the user form.
 
 ## Creating a template
 
-1. Open **Event Templates** from the navigation (Data ▸ Templates ▸
-   Event Templates on Overmind, or the side menu on the default
-   theme).
+1. Open **Event Templates** from the navigation (Data points ▸ Templates ▸
+   List Event Templates).
 2. Click **Add Event Template**.
 3. Set **Name** (mandatory) and **Description** (optional, Markdown).
 4. Drag element types from the left rail into the canvas in the

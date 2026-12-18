@@ -27,12 +27,7 @@ if (!class_exists('AppModel', false)) {
     {
     }
 }
-if (!function_exists('__')) {
-    function __($text, ...$args)
-    {
-        return $args ? vsprintf($text, $args) : $text;
-    }
-}
+require_once __DIR__ . '/TranslationStubs.php';
 
 require_once __DIR__ . '/../Model/Server.php';
 

@@ -23,6 +23,12 @@ class PageCaptureRenderer extends ValueRendererBase
         'page-capture',
     );
 
+    public $modules = array(
+        'bingraph', 'import_external_reference', 'lookyloo', 'lookyloo_capture',
+        'rst_screenshot', 'sourcecache', 'urlscan', 'webarchive',
+        'webarchive_save',
+    );
+
     public $compact = 'Values/Renderers/page_capture_compact';
 
     public $full = 'Values/Renderers/page_capture_full';
@@ -33,6 +39,17 @@ class PageCaptureRenderer extends ValueRendererBase
     {
         $this->description = __('A captured copy of a page, with what'
             . ' it looked like.');
+    }
+
+    public function sample()
+    {
+        return array('objects' => array(
+            $this->sampleObject('urlscan', 'image', array(
+                'url' => 'https://login.example.com/signin',
+                'filename' => 'screenshot.png',
+                'image-text' => 'Sign in to continue',
+            )),
+        ));
     }
 
     public function matches(array $objects, array $attributes)

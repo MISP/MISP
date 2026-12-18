@@ -1,0 +1,82 @@
+/* Object relationships index (Overmind): the card view
+   (Elements/ObjectRelationships/index_card) on the events index's card
+   (index-cards.css) and grid. */
+
+.dk-index.ork-index .idx-card-grid { grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); }
+
+/* index-cards.css may load again further down the page, hence the
+   doubled class. */
+.dk-card.ork-card { height: 100%; }
+.ork-card .dk-lead > i { color: var(--dk-accent); font-size: .78rem; }
+
+.ork-state {
+    position: relative; z-index: 2; flex: none;
+    display: inline-flex; align-items: center; gap: 4px; padding: 0 7px; border-radius: 999px;
+    font-size: .68rem; font-weight: 600; line-height: 18px; cursor: default; white-space: nowrap;
+    color: var(--dk-ink2); background: var(--bs-tertiary-bg);
+}
+.ork-state i { font-size: .6rem; }
+.ork-state.is-hl { color: var(--dk-amber-ink); background: var(--dk-amber-bg); }
+.ork-state.is-custom { color: var(--bs-info-text-emphasis); background: var(--bs-info-bg-subtle); }
+
+/* head: a directed link, its name, where it comes from */
+.ork-head { display: flex; align-items: center; gap: 10px; margin-top: 8px; min-width: 0; }
+.ork-tile {
+    flex: none; width: 36px; height: 36px; border-radius: 8px;
+    display: grid; place-items: center; font-size: .95rem;
+    color: var(--dk-accent); background: color-mix(in srgb, var(--dk-accent) 12%, transparent);
+}
+.ork-card.is-hl .ork-tile { color: var(--dk-amber-ink); background: var(--dk-amber-bg); box-shadow: inset 0 0 0 1px var(--dk-amber-line); }
+.ork-name { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.ork-card .dk-title { margin: 0; height: auto; cursor: default; }
+.ork-card .dk-title span { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ork-meta { display: flex; align-items: center; gap: 6px; min-width: 0; font-size: .74rem; color: var(--dk-ink3); white-space: nowrap; }
+.ork-origin { min-width: 0; overflow: hidden; text-overflow: ellipsis; cursor: default; }
+.ork-behind {
+    flex: none; display: inline-flex; align-items: center; gap: 4px; padding: 0 6px; border-radius: 5px;
+    font-size: .66rem; font-weight: 600; line-height: 16px; cursor: default;
+    color: var(--dk-amber-ink); background: var(--dk-amber-bg); box-shadow: inset 0 0 0 1px var(--dk-amber-line);
+}
+.ork-behind i { font-size: .58rem; }
+
+.ork-desc {
+    margin: 8px 0 0; min-height: 4.05em;
+    font-size: .78rem; line-height: 1.35; color: var(--dk-ink2); cursor: default;
+    display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden;
+}
+
+.dk-rows.ork-rows { grid-template-columns: 5.4rem minmax(0, 1fr); margin: 6px 0 10px; }
+.ork-rows dd { margin: 0; }
+/* the lane, not its chips, sits above the card; the mask fades a cut chip */
+.ork-lane {
+    position: relative; z-index: 2; flex: 1 1 auto; display: flex; gap: 4px; min-width: 0; overflow: hidden;
+    -webkit-mask-image: linear-gradient(to right, #000 85%, transparent);
+    mask-image: linear-gradient(to right, #000 85%, transparent);
+}
+.ork-lane .dk-chip { flex: none; max-width: none; }
+
+/* foot: where it is used */
+.ork-card .dk-foot .dk-n { min-width: 3.4em; }
+.ork-use > .misp-icon { width: 14px; height: 14px; }
+.ork-use > .fas { font-size: .8rem; }
+.ork-card .dk-xtra { align-items: center; }
+.ork-unused { color: var(--dk-ink3); }
+
+/* ---------- table view ---------- */
+.ork-index td.idx-col-custom { white-space: nowrap; }
+.ork-id { display: inline-flex; flex-direction: column; min-width: 0; max-width: 100%; vertical-align: middle; line-height: 1.25; }
+.ork-id-line { display: inline-flex; align-items: center; gap: 6px; min-width: 0; }
+.ork-id-name { font-weight: 600; color: var(--dk-ink); }
+.ork-id-desc {
+    max-width: 24rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+    font-size: .75rem; color: var(--bs-secondary-color);
+}
+.ork-index td .ork-meta { font-size: .8rem; }
+.ork-index td .ork-lane { width: 15rem; max-width: 15rem; }
+/* the usage counts, as the events index draws its counts */
+.ork-hicon { display: inline-flex; align-items: center; }
+.ork-hicon .misp-icon { width: 15px; height: 15px; }
+.ork-hicon .fas { font-size: .85rem; }
+.ork-index th.ork-num, .ork-index td.ork-num { text-align: right; }
+.ork-index td.ork-num { font-weight: 600; font-variant-numeric: tabular-nums; }
+.ork-zero { color: var(--bs-tertiary-color); font-weight: 400; opacity: .7; }

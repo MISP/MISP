@@ -4,11 +4,39 @@ use MaxMind\Exception\InvalidInputException;
 
 App::uses('AppModel', 'Model');
 App::uses('RandomTool', 'Tools');
+App::uses('SharingGroup', 'Model');
 App::uses('TmpFileTool', 'Tools');
 App::uses('AttributeValidationTool', 'Tools');
+App::uses('DecompressTool', 'Tools');
+App::uses('FeedOverlap', 'Tools');
+App::uses('GatheringFeedTool', 'Tools');
 
 class Feed extends AppModel
 {
+    // Disk workspaces contain feed files, never a full feed in PHP memory.
+    private $gatheringWorkspaces = [];
+    private $gatheringUser;
+    private $gatheringImportCounts;
+
+    public function beforeValidate($options = array())
+    {
+        if ($this->isGatheringFeed($this->data)) {
+            try {
+                $settings = GatheringFeedTool::settings($this->data['Feed']['settings'] ?? []);
+                $this->data['Feed']['url'] = 'misp-modules://' . $settings['module'];
+                $this->data['Feed']['source_format'] = 'misp';
+                $this->data['Feed']['delete_local_file'] = 0;
+                if (!empty($this->data['Feed']['caching_enabled'])) {
+                    throw new InvalidArgumentException('Gathering feeds currently support import and preview only; disable feed caching.');
+                }
+            } catch (InvalidArgumentException $e) {
+                $this->invalidate('settings', $e->getMessage());
+                return false;
+            }
+        }
+        return parent::beforeValidate($options);
+    }
+
     public $actsAs = array(
         'AuditLog',
         'SysLogLogable.SysLogLogable' => array(
@@ -114,7 +142,7 @@ class Feed extends AppModel
     {
         if (!empty($this->data['Feed']['input_source'])) {
             $localAllowed = empty(Configure::read('Security.disable_local_feed_access'));
-            $validOptions = array('network');
+            $validOptions = array('network', 'misp-modules');
             if ($localAllowed) {
                 $validOptions[] = 'local';
             }
@@ -133,6 +161,9 @@ class Feed extends AppModel
 
     public function urlOrExistingFilepath($fields)
     {
+        if ($this->isGatheringFeed($this->data)) {
+            return true; // The module and its parameters are validated by beforeValidate().
+        }
         if ($this->isFeedLocal($this->data)) {
             $path = mb_ereg_replace("/\:\/\//", '', $this->data['Feed']['url']);
             if ($this->data['Feed']['source_format'] == 'misp') {
@@ -217,7 +248,7 @@ class Feed extends AppModel
      */
     public function getNewEventUuids($feed, ?HttpSocket $HttpSocket = null)
     {
-        $manifest = $this->isFeedLocal($feed) ? $this->downloadManifest($feed) : $this->getRemoteManifest($feed, $HttpSocket);
+        $manifest = $this->sourceManifest($feed, $HttpSocket);
         $this->Event = ClassRegistry::init('Event');
         $rules = json_decode($feed['Feed']['rules'], true);
         if ($rules != NULL) {
@@ -365,7 +396,7 @@ class Feed extends AppModel
      */
     public function getManifest(array $feed, ?HttpSocket $HttpSocket = null)
     {
-        $events = $this->isFeedLocal($feed) ? $this->downloadManifest($feed) : $this->getRemoteManifest($feed, $HttpSocket);
+        $events = $this->sourceManifest($feed, $HttpSocket);
         $events = $this->__filterEventsIndex($events, $feed);
         return $events;
     }
@@ -924,21 +955,30 @@ class Feed extends AppModel
         $total = count($actions['add']) + count($actions['edit']);
         $currentItem = 0;
         $this->Event = ClassRegistry::init('Event');
-        $results = array();
+        $results = array(
+            'add' => array('successes' => 0, 'failures' => 0, 'errors' => array()),
+            'edit' => array('successes' => 0, 'failures' => 0, 'errors' => array())
+        );
         $filterRules = $this->__prepareFilterRules($feed);
 
         foreach ($actions['add'] as $uuid) {
             try {
                 $result = $this->__addEventFromFeed($HttpSocket, $feed, $uuid, $user, $filterRules);
                 if ($result === true) {
-                    $results['add']['success'] = $uuid;
+                    $results['add']['successes']++;
                 } else if ($result !== 'blocked') {
-                    $results['add']['fail'] = ['uuid' => $uuid, 'reason' => $result];
+                    $results['add']['failures']++;
+                    if (count($results['add']['errors']) < 100) {
+                        $results['add']['errors'][] = array('uuid' => $uuid, 'reason' => $result);
+                    }
                     $this->log("Could not add event '$uuid' from feed {$feed['Feed']['id']}: $result", LOG_WARNING);
                 }
             } catch (Exception $e) {
                 $this->logException("Could not add event '$uuid' from feed {$feed['Feed']['id']}.", $e);
-                $results['add']['fail'] = array('uuid' => $uuid, 'reason' => $e->getMessage());
+                $results['add']['failures']++;
+                if (count($results['add']['errors']) < 100) {
+                    $results['add']['errors'][] = array('uuid' => $uuid, 'reason' => $e->getMessage());
+                }
             }
 
             $this->__cleanupFile($feed, '/' . $uuid . '.json');
@@ -950,14 +990,20 @@ class Feed extends AppModel
             try {
                 $result = $this->__updateEventFromFeed($HttpSocket, $feed, $uuid, $user, $filterRules);
                 if ($result === true) {
-                    $results['add']['success'] = $uuid;
+                    $results['edit']['successes']++;
                 } else if ($result !== 'blocked') {
-                    $results['add']['fail'] = ['uuid' => $uuid, 'reason' => $result];
+                    $results['edit']['failures']++;
+                    if (count($results['edit']['errors']) < 100) {
+                        $results['edit']['errors'][] = array('uuid' => $uuid, 'reason' => $result);
+                    }
                     $this->log("Could not edit event '$uuid' from feed {$feed['Feed']['id']}: " . json_encode($result), LOG_WARNING);
                 }
             } catch (Exception $e) {
                 $this->logException("Could not edit event '$uuid' from feed {$feed['Feed']['id']}.", $e);
-                $results['edit']['fail'] = array('uuid' => $uuid, 'reason' => $e->getMessage());
+                $results['edit']['failures']++;
+                if (count($results['edit']['errors']) < 100) {
+                    $results['edit']['errors'][] = array('uuid' => $uuid, 'reason' => $e->getMessage());
+                }
             }
 
             $this->__cleanupFile($feed, '/' . $uuid . '.json');
@@ -1141,11 +1187,37 @@ class Feed extends AppModel
      */
     public function downloadAndSaveEventFromFeed(array $feed, $uuid, array $user)
     {
-        $event = $this->downloadEventFromFeed($feed, $uuid);
+        $errorMessage = null;
+        $fingerprint = false;
+        $event = $this->downloadEventFromFeed($feed, $uuid, false, $errorMessage, $fingerprint);
         if (!is_array($event) || isset($event['code'])) {
             return false;
         }
-        return $this->__saveEvent($event, $user);
+        return SharingGroup::captureRemote(null, function () use ($event, $user, $fingerprint, $feed) {
+            return $this->__saveEvent($event, $user, $fingerprint, $feed);
+        });
+    }
+
+    /**
+     * How many attributes and objects these events of a MISP feed hold, as its
+     * event preview counts them, for the preview index: a manifest carries no
+     * counts.
+     *
+     * @param array $feed
+     * @param array $events uuid => manifest timestamp
+     * @param bool $download false answers from the cache alone
+     * @return array as RemoteEventCounts::read()
+     */
+    public function previewCounts(array $feed, array $events, $download = true)
+    {
+        App::uses('RemoteEventCounts', 'Tools');
+        return RemoteEventCounts::read(
+            'misp:feed_preview_counts:' . (int)$feed['Feed']['id'],
+            $events,
+            $download ? function ($uuid) use ($feed) {
+                return $this->downloadEventFromFeed($feed, $uuid, true);
+            } : null
+        );
     }
 
     /**
@@ -1154,11 +1226,11 @@ class Feed extends AppModel
      * @return bool|string|array
      * @throws Exception
      */
-    public function downloadEventFromFeed(array $feed, $uuid, $permissive = false, &$error_message = null)
+    public function downloadEventFromFeed(array $feed, $uuid, $permissive = false, &$error_message = null, &$fingerprint = false)
     {
         $filerRules = $this->__prepareFilterRules($feed);
-        $HttpSocket = $this->isFeedLocal($feed) ? null : $this->__setupHttpSocket();
-        $event = $this->downloadAndParseEventFromFeed($feed, $uuid, $HttpSocket, $permissive, $error_message);
+        $HttpSocket = ($this->isFeedLocal($feed) || $this->isGatheringFeed($feed)) ? null : $this->__setupHttpSocket();
+        $event = $this->downloadAndParseEventFromFeed($feed, $uuid, $HttpSocket, $permissive, $error_message, $fingerprint);
         if ($permissive) {
             $event['Event']['error_message'] = $error_message;
         }
@@ -1168,9 +1240,11 @@ class Feed extends AppModel
     /**
      * @param array $event
      * @param array $user
+     * @param string|false $fingerprint Of the key that verified a protected event's signature
+     * @param array|null $feed
      * @return array
      */
-    private function __saveEvent(array $event, array $user)
+    private function __saveEvent(array $event, array $user, $fingerprint = false, $feed = null)
     {
         $this->Event = ClassRegistry::init('Event');
         $existingEvent = $this->Event->find('first', array(
@@ -1188,7 +1262,9 @@ class Feed extends AppModel
             }
         } else {
             $result['action'] = 'add';
-            $result['result'] = $this->Event->_add($event, true, $user);
+            $createdId = 0;
+            $validationErrors = [];
+            $result['result'] = $this->Event->_add($event, true, $user, 0, null, false, null, $createdId, $validationErrors, $fingerprint, $feed);
         }
         return $result;
     }
@@ -1355,10 +1431,14 @@ class Feed extends AppModel
      */
     private function __addEventFromFeed(?HttpSocket $HttpSocket, $feed, $uuid, $user, $filterRules)
     {
-        $event = $this->downloadAndParseEventFromFeed($feed, $uuid, $HttpSocket);
+        $errorMessage = null;
+        $fingerprint = false;
+        $event = $this->downloadAndParseEventFromFeed($feed, $uuid, $HttpSocket, false, $errorMessage, $fingerprint);
         $event = $this->__prepareEvent($event, $feed, $filterRules);
         if (is_array($event)) {
-            return $this->Event->_add($event, true, $user);
+            $createdId = 0;
+            $validationErrors = [];
+            return $this->Event->_add($event, true, $user, 0, null, false, null, $createdId, $validationErrors, $fingerprint, $feed);
         } else {
             return $event;
         }
@@ -1417,6 +1497,10 @@ class Feed extends AppModel
      */
     public function downloadFromFeedInitiator($feedId, $user, $jobId = false)
     {
+        // A queue worker can reuse this model for multiple runs.
+        $this->gatheringWorkspaces = [];
+        $this->gatheringUser = $user;
+        $this->gatheringImportCounts = null;
         $feed = $this->find('first', array(
             'conditions' => ['Feed.id' => $feedId],
             'recursive' => -1,
@@ -1429,7 +1513,12 @@ class Feed extends AppModel
             $feed['Feed']['settings'] = json_decode($feed['Feed']['settings'], true);
         }
 
-        $HttpSocket = $this->isFeedLocal($feed) ? null : $this->__setupHttpSocket();
+        if ($this->isGatheringFeed($feed)) {
+            $this->gatheringImportCounts = $this->ingestGatheringFeed($feed, $user, $jobId);
+            return $this->gatheringImportCounts['failed'] === 0;
+        }
+
+        $HttpSocket = ($this->isFeedLocal($feed) || $this->isGatheringFeed($feed)) ? null : $this->__setupHttpSocket();
         if ($feed['Feed']['source_format'] === 'misp') {
             $this->jobProgress($jobId, 'Fetching event manifest.');
             try {
@@ -1446,7 +1535,9 @@ class Feed extends AppModel
 
             $total = count($actions['add']) + count($actions['edit']);
             $this->jobProgress($jobId, __("Fetching %s events.", $total));
-            $result = $this->downloadFromFeed($actions, $feed, $HttpSocket, $user, $jobId);
+            $result = SharingGroup::captureRemote(null, function () use ($actions, $feed, $HttpSocket, $user, $jobId) {
+                return $this->downloadFromFeed($actions, $feed, $HttpSocket, $user, $jobId);
+            });
             $this->__cleanupFile($feed, '/manifest.json');
         } else {
             $this->jobProgress($jobId, 'Fetching data.');
@@ -1485,6 +1576,12 @@ class Feed extends AppModel
             $this->__cleanupFile($feed, '');
         }
         return $result;
+    }
+
+    /** @return array|null Aggregate counts from the latest gathering import, separate from its boolean status. */
+    public function getGatheringImportCounts()
+    {
+        return $this->gatheringImportCounts;
     }
 
     private function __cleanupFile($feed, $file)
@@ -1725,7 +1822,7 @@ class Feed extends AppModel
      */
     private function __cacheFeed($feed, $redis, $jobId = false)
     {
-        $HttpSocket = $this->isFeedLocal($feed) ? null : $this->__setupHttpSocket();
+        $HttpSocket = ($this->isFeedLocal($feed) || $this->isGatheringFeed($feed)) ? null : $this->__setupHttpSocket();
         if ($feed['Feed']['source_format'] === 'misp') {
             $result = true;
             if (!$this->__cacheMISPFeedCache($feed, $redis, $HttpSocket, $jobId)) {
@@ -1876,100 +1973,125 @@ class Feed extends AppModel
         return true;
     }
 
-    public function compareFeeds($limited = false)
+    /**
+     * The HTML comparison matrix uses the target type to distinguish feed
+     * and server IDs.
+     * REST callers retain the original ComparedFeed fields.
+     */
+    public function compareFeeds($limited = false, $includeSourceType = false)
     {
         $redis = $this->setupRedis();
         if ($redis === false) {
-            return array();
+            return [];
         }
-        $fields = array('id', 'input_source', 'source_format', 'url', 'provider', 'name', 'default');
+
+        [$cached, $keys] = $this->cachedComparisonSources($redis, $limited);
+        $fields = [
+            'id', 'input_source', 'source_format', 'url', 'provider', 'name',
+            'default', 'values',
+        ];
+        if ($includeSourceType) {
+            $fields[] = 'is_misp_server';
+        }
+        $fields = array_flip($fields);
+        $summaries = [];
+        foreach ($cached as $entry) {
+            $summaries[] = array_intersect_key($entry['Feed'], $fields);
+        }
+        foreach ($this->feedIntersections($redis, $cached, $keys) as [$left, $right, $shared]) {
+            if ($shared === null) {
+                continue;
+            }
+            $cached[$left]['Feed']['ComparedFeed'][] = $summaries[$right] + [
+                'overlap_count' => $shared,
+                'overlap_percentage' => round(100 * $shared / $summaries[$left]['values']),
+            ];
+            $cached[$right]['Feed']['ComparedFeed'][] = $summaries[$left] + [
+                'overlap_count' => $shared,
+                'overlap_percentage' => round(100 * $shared / $summaries[$right]['values']),
+            ];
+        }
+        return $cached;
+    }
+
+    /**
+     * @return array|null null when the feed cache cannot be reached
+     */
+    public function feedOverlapSummary($limited = false): ?array
+    {
+        $redis = $this->setupRedis();
+        if ($redis === false) {
+            return null;
+        }
+        [$cached, $keys] = $this->cachedComparisonSources($redis, $limited);
+        foreach (FeedOverlap::uniqueCounts($redis, $keys) as $index => $unique) {
+            $cached[$index]['Feed']['unique'] = $unique;
+        }
+        return FeedOverlap::summarise(
+            $cached,
+            $this->feedIntersections($redis, $cached, $keys)
+        );
+    }
+
+    private function cachedComparisonSources(Redis $redis, $limited): array
+    {
+        $fields = ['id', 'input_source', 'source_format', 'url', 'provider', 'name', 'default'];
         $conditions = ['Feed.caching_enabled' => 1];
         if ($limited) {
             $conditions['Feed.lookup_visible'] = 1;
         }
-        $feeds = $this->find('all', array(
+        $feeds = $this->find('all', [
             'recursive' => -1,
             'fields' => $fields,
-            'conditions' => $conditions
-        ));
-        // we'll use this later for the intersect
-        $fields[] = 'values';
-        $fields = array_flip($fields);
-        // Get all of the feed cache cardinalities for all feeds - if a feed is not cached remove it from the list
-        foreach ($feeds as $k => $feed) {
-            if (!$redis->exists('misp:feed_cache:' . $feed['Feed']['id'])) {
-                unset($feeds[$k]);
-                continue;
-            }
-            $feeds[$k]['Feed']['values'] = $redis->sCard('misp:feed_cache:' . $feed['Feed']['id']);
-        }
-        $feeds = array_values($feeds);
-        $servers = [];
+            'conditions' => $conditions,
+        ]);
+
         if (!$limited) {
             $this->Server = ClassRegistry::init('Server');
-            $servers = $this->Server->find('all', array(
+            $servers = $this->Server->find('all', [
                 'recursive' => -1,
-                'fields' => array('id', 'url', 'name'),
-                'contain' => array('RemoteOrg' => array('fields' => array('RemoteOrg.id', 'RemoteOrg.name'))),
-                'conditions' => array('Server.caching_enabled' => 1)
-            ));
-            foreach ($servers as $k => $server) {
-                if (!$redis->exists('misp:server_cache:' . $server['Server']['id'])) {
-                    unset($servers[$k]);
-                    continue;
-                }
-                $servers[$k]['Server']['input_source'] = 'network';
-                $servers[$k]['Server']['source_format'] = 'misp';
-                $servers[$k]['Server']['provider'] = $servers[$k]['RemoteOrg']['name'];
-                $servers[$k]['Server']['default'] = false;
-                $servers[$k]['Server']['is_misp_server'] = true;
-                $servers[$k]['Server']['values'] = $redis->sCard('misp:server_cache:' . $server['Server']['id']);
+                'fields' => ['id', 'url', 'name'],
+                'contain' => [
+                    'RemoteOrg' => ['fields' => ['RemoteOrg.id', 'RemoteOrg.name']],
+                ],
+                'conditions' => ['Server.caching_enabled' => 1],
+            ]);
+            foreach ($servers as $server) {
+                $server['Feed'] = $server['Server'] + [
+                    'input_source' => 'network',
+                    'source_format' => 'misp',
+                    'provider' => $server['RemoteOrg']['name'] ?? null,
+                    'org' => $server['RemoteOrg'] ?? null,
+                    'default' => false,
+                    'is_misp_server' => true,
+                ];
+                unset($server['Server']);
+                $feeds[] = $server;
             }
         }
-        foreach ($feeds as $k => $feed) {
-            foreach ($feeds as $k2 => $feed2) {
-                if ($k == $k2) {
-                    continue;
-                }
-                $intersect = $redis->sInter('misp:feed_cache:' . $feed['Feed']['id'], 'misp:feed_cache:' . $feed2['Feed']['id']);
-                $feeds[$k]['Feed']['ComparedFeed'][] = array_merge(array_intersect_key($feed2['Feed'], $fields), array(
-                    'overlap_count' => count($intersect),
-                    'overlap_percentage' => round(100 * count($intersect) / $feeds[$k]['Feed']['values']),
-                ));
-            }
-            foreach ($servers as $k2 => $server) {
-                $intersect = $redis->sInter('misp:feed_cache:' . $feed['Feed']['id'], 'misp:server_cache:' . $server['Server']['id']);
-                $feeds[$k]['Feed']['ComparedFeed'][] = array_merge(array_intersect_key($server['Server'], $fields), array(
-                    'overlap_count' => count($intersect),
-                    'overlap_percentage' => round(100 * count($intersect) / $feeds[$k]['Feed']['values']),
-                ));
+
+        $cached = [];
+        $keys = [];
+        foreach ($feeds as $entry) {
+            $source = $entry['Feed'];
+            $prefix = empty($source['is_misp_server']) ? 'feed' : 'server';
+            $key = 'misp:' . $prefix . '_cache:' . $source['id'];
+            $size = $redis->sCard($key);
+            if ($size > 0) {
+                $entry['Feed']['values'] = $size;
+                $cached[] = $entry;
+                $keys[] = $key;
             }
         }
-        foreach ($servers as $k => $server) {
-            foreach ($feeds as $k2 => $feed2) {
-                $intersect = $redis->sInter('misp:server_cache:' . $server['Server']['id'], 'misp:feed_cache:' . $feed2['Feed']['id']);
-                $servers[$k]['Server']['ComparedFeed'][] = array_merge(array_intersect_key($feed2['Feed'], $fields), array(
-                    'overlap_count' => count($intersect),
-                    'overlap_percentage' => round(100 * count($intersect) / $servers[$k]['Server']['values']),
-                ));
-            }
-            foreach ($servers as $k2 => $server2) {
-                if ($k == $k2) {
-                    continue;
-                }
-                $intersect = $redis->sInter('misp:server_cache:' . $server['Server']['id'], 'misp:server_cache:' . $server2['Server']['id']);
-                $servers[$k]['Server']['ComparedFeed'][] = array_merge(array_intersect_key($server2['Server'], $fields), array(
-                    'overlap_count' => count($intersect),
-                    'overlap_percentage' => round(100 * count($intersect) / $servers[$k]['Server']['values']),
-                ));
-            }
-        }
-        foreach ($servers as $k => $server) {
-            $server['Feed'] = $server['Server'];
-            unset($server['Server']);
-            $feeds[] = $server;
-        }
-        return $feeds;
+
+        return [$cached, $keys];
+    }
+
+    // Yield every unordered pair in row order, including unavailable pairs.
+    private function feedIntersections(Redis $redis, array $cached, array $keys): Generator
+    {
+        $sizes = array_column(array_column($cached, 'Feed'), 'values');
+        yield from FeedOverlap::intersections($redis, $keys, $sizes);
     }
 
     public function importFeeds($feeds, $user, $default = false)
@@ -1984,36 +2106,34 @@ class Feed extends AppModel
         if (empty($feeds)) {
             return $results;
         }
-        $existingFeeds = $this->find('all', array());
+        $knownUrls = array_fill_keys($this->find('column', [
+            'fields' => ['Feed.url'],
+            'recursive' => -1,
+        ]), true);
         foreach ($feeds as $feed) {
-            if ($default) {
-                $feed['Feed']['default'] = 1;
+            $url = $feed['Feed']['url'] ?? null;
+            if (!is_string($url) || trim($url) === '') {
+                $results['fails']++;
+                continue;
+            }
+            $url = trim($url);
+            if (isset($knownUrls[$url])) {
+                continue;
+            }
+            $feed['Feed']['default'] = $default ? 1 : 0;
+            unset($feed['Feed']['id']);
+            $feed['Feed']['url'] = $url;
+            $feed['Feed']['tag_id'] = 0;
+            if (isset($feed['Tag'])) {
+                $tagId = $this->Tag->captureTag($feed['Tag'], $user);
+                $feed['Feed']['tag_id'] = $tagId ?: 0;
+            }
+            $this->create();
+            if (!$this->save($feed, true, array('name', 'provider', 'url', 'rules', 'source_format', 'fixed_event', 'delta_merge', 'override_ids', 'publish', 'settings', 'tag_id', 'default', 'lookup_visible', 'headers'))) {
+                $results['fails']++;
             } else {
-                $feed['Feed']['default'] = 0;
-            }
-            if (isset($feed['Feed']['id'])) {
-                unset($feed['Feed']['id']);
-            }
-            $found = false;
-            foreach ($existingFeeds as $existingFeed) {
-                if ($existingFeed['Feed']['url'] == $feed['Feed']['url']) {
-                    $found = true;
-                }
-            }
-            if (!$found) {
-                $feed['Feed']['tag_id'] = 0;
-                if (isset($feed['Tag'])) {
-                    $tag_id = $this->Tag->captureTag($feed['Tag'], $user);
-                    if ($tag_id) {
-                        $feed['Feed']['tag_id'] = $tag_id;
-                    }
-                }
-                $this->create();
-                if (!$this->save($feed, true, array('name', 'provider', 'url', 'rules', 'source_format', 'fixed_event', 'delta_merge', 'override_ids', 'publish', 'settings', 'tag_id', 'default', 'lookup_visible', 'headers'))) {
-                    $results['fails']++;
-                } else {
-                    $results['successes']++;
-                }
+                $results['successes']++;
+                $knownUrls[$url] = true;
             }
         }
         return $results;
@@ -2025,6 +2145,29 @@ class Feed extends AppModel
         $json = file_get_contents(APP . 'files/feed-metadata/defaults.json');
         $this->importFeeds($json, $user, true);
         return true;
+    }
+
+    /**
+     * How many of the feeds shipped with MISP load_default_feeds() would add:
+     * those whose URL no feed here has yet, as importFeeds() matches them.
+     *
+     * @return array ['shipped' => int, 'missing' => int]
+     */
+    public function defaultFeedsToLoad()
+    {
+        $feeds = json_decode(file_get_contents(APP . 'files/feed-metadata/defaults.json'), true) ?: [];
+        $knownUrls = array_fill_keys($this->find('column', [
+            'fields' => ['Feed.url'],
+            'recursive' => -1,
+        ]), true);
+        $missing = [];
+        foreach ($feeds as $feed) {
+            $url = $feed['Feed']['url'] ?? null;
+            if (is_string($url) && trim($url) !== '' && !isset($knownUrls[trim($url)])) {
+                $missing[trim($url)] = true;
+            }
+        }
+        return ['shipped' => count($feeds), 'missing' => count($missing)];
     }
 
     public function setEnableFeedCachingDefaults()
@@ -2232,7 +2375,7 @@ class Feed extends AppModel
         $is_array = true;
         if (!is_array($value)) {
             $is_array = false;
-            if (empty($value)) {
+            if ($value === false || $value === null || $value === '') {
                 // old behaviour allowed for empty values to return all data
                 $value = [false];
             } else {
@@ -2313,7 +2456,7 @@ class Feed extends AppModel
                         $feed['Feed']['type'] = 'MISP Feed';
                     } else {
                         $feed['Feed']['type'] = 'Feed';
-                        if (!empty($v)) {
+                        if ($v !== false && $v !== '') {
                             $feed['Feed']['direct_urls'][] = array(
                                 'url' => sprintf(
                                     '%s/feeds/previewIndex/%s',
@@ -2385,10 +2528,13 @@ class Feed extends AppModel
      * @param array $feed
      * @param string $eventUuid
      * @param HttpSocket|null $HttpSocket Null can be for local feed
+     * @param bool $permissive
+     * @param string|null $error_message
+     * @param string|false $fingerprint Set to the key that verified a protected event's signature
      * @return array
      * @throws Exception
      */
-    private function downloadAndParseEventFromFeed($feed, $eventUuid, ?HttpSocket $HttpSocket = null, $permissive = false, &$error_message = null)
+    private function downloadAndParseEventFromFeed($feed, $eventUuid, ?HttpSocket $HttpSocket = null, $permissive = false, &$error_message = null, &$fingerprint = false)
     {
         if (!Validation::uuid($eventUuid)) {
             throw new InvalidArgumentException("Given event UUID '$eventUuid' is invalid.");
@@ -2400,17 +2546,60 @@ class Feed extends AppModel
         try {
             $error_message = "Could not parse event JSON with UUID '$eventUuid' from feed";
             $data = JsonTool::decodeArray($raw_data);
-            if (!empty($data['Event']['protected'])) {
-                $path = $feed['Feed']['url'] . '/' . $eventUuid . '.asc';
-                $sig = $this->feedGetUri($feed, $path, $HttpSocket);
-                if (empty($sig)) {
-                    $error_message = __('Signature file for protected event %s not found.', $eventUuid);
-                    if (!$permissive) {
-                        throw new NotFoundException($error_message);
+            // Parsed: a permissive caller reports this message as the event's error.
+            $error_message = null;
+            $copy = $data['response'] ?? $data;
+            $copy = $copy[0] ?? $copy;
+            if (!is_string($copy['Event']['uuid'] ?? null) || !Validation::uuid($copy['Event']['uuid'])) {
+                $error_message = __('Event %s from the feed has no valid UUID.', $eventUuid);
+                throw new InvalidArgumentException($error_message);
+            }
+            // A local protected event needs a signature even if the feed copy claims it is not protected.
+            if (!empty($copy['Event']['protected']) || $this->isLocalEventProtected($copy['Event']['uuid'])) {
+                $path = $feed['Feed']['url'] . '/' . $eventUuid;
+                $sig = null;
+                try {
+                    $exactSig = $this->feedGetUri(
+                        $feed,
+                        $path . '.v2.asc',
+                        $HttpSocket
+                    );
+                } catch (Exception $e) {
+                    $exactSig = null;
+                }
+                // A host may answer a missing file with an error page
+                if (
+                    !is_string($exactSig) ||
+                    !preg_match('/^[A-Za-z0-9+\/=\s]+$/', $exactSig)
+                ) {
+                    $exactSig = null;
+                    $sig = $this->feedGetUri(
+                        $feed,
+                        $path . '.asc',
+                        $HttpSocket
+                    );
+                    if (empty($sig)) {
+                        $error_message = __('Signature file for protected event %s not found.', $eventUuid);
+                        if (!$permissive) {
+                            throw new NotFoundException($error_message);
+                        }
                     }
                 }
                 $this->Event = ClassRegistry::init('Event');
-                if (!$this->Event->CryptographicKey->validateAndCheckLocalProtectedEvent($raw_data, [], $sig, $data)) {
+                $keys = $this->Event->CryptographicKey;
+                $fingerprint = $keys->validateAndCheckLocalProtectedEvent(
+                    $raw_data,
+                    [],
+                    $sig,
+                    $copy,
+                    $exactSig,
+                    sprintf(
+                        'feed #%s (%s)',
+                        $feed['Feed']['id'] ?? '',
+                        $feed['Feed']['name'] ?? ''
+                    )
+                );
+                if (!$fingerprint) {
                     $error_message = __('Protected event %s signature validation failed.', $eventUuid);
                     if (!$permissive) {
                         throw new InvalidInputException($error_message);
@@ -2419,8 +2608,18 @@ class Feed extends AppModel
             }
             return $data;
         } catch (Exception $e) {
-            throw new Exception($error_message, 0, $e);
+            throw new Exception($error_message ?? $e->getMessage(), 0, $e);
         }
+    }
+
+    /**
+     * @param string $uuid
+     * @return bool
+     */
+    private function isLocalEventProtected($uuid)
+    {
+        $this->Event = ClassRegistry::init('Event');
+        return $this->Event->hasAny(['Event.uuid' => $uuid, 'Event.protected' => 1]);
     }
 
     /**
@@ -2432,6 +2631,14 @@ class Feed extends AppModel
      */
     private function feedGetUri($feed, $uri, ?HttpSocket $HttpSocket = null)
     {
+        if ($this->isGatheringFeed($feed)) {
+            $workspace = $this->gatheringWorkspace($feed);
+            $path = substr($uri, strlen($feed['Feed']['url']));
+            if (!preg_match('/\A\/(manifest|[0-9a-f-]{36})\.json\z/D', $path)) {
+                throw new InvalidArgumentException('Invalid gathering feed resource.');
+            }
+            return FileAccessTool::readFromFile($workspace->feedDirectory . $path);
+        }
         if ($this->isFeedLocal($feed)) {
             $uri = mb_ereg_replace("/\:\/\//", '', $uri);
             if (file_exists($uri)) {
@@ -2552,6 +2759,78 @@ class Feed extends AppModel
      * @param array $feed
      * @return bool
      */
+    private function isGatheringFeed($feed)
+    {
+        return ($feed['Feed']['input_source'] ?? null) === 'misp-modules';
+    }
+
+    private function sourceManifest(array $feed, ?HttpSocket $HttpSocket = null)
+    {
+        if ($this->isGatheringFeed($feed)) {
+            return JsonTool::decodeArray(FileAccessTool::readFromFile($this->gatheringWorkspace($feed)->feedDirectory . DS . 'manifest.json'));
+        }
+        return $this->isFeedLocal($feed) ? $this->downloadManifest($feed) : $this->getRemoteManifest($feed, $HttpSocket);
+    }
+
+    private function gatheringWorkspace(array $feed)
+    {
+        $options = GatheringFeedTool::settings($feed['Feed']['settings'] ?? []);
+        $key = hash('sha256', json_encode([$feed['Feed']['id'] ?? null, $options]));
+        if (!isset($this->gatheringWorkspaces[$key])) {
+            $user = $this->gatheringUser;
+            if ($user === null) {
+                $userId = Configure::read('CurrentUserId');
+                if (!$userId) { throw new RuntimeException('An authenticated user is required to generate a gathering feed.'); }
+                $user = ClassRegistry::init('User')->getAuthUser($userId);
+            }
+            if (!is_array($user) || empty($user['id'])) { throw new RuntimeException('Gathering feed user is unavailable.'); }
+            $module = ClassRegistry::init('Module');
+            $timeout = (int)Configure::read('Plugin.Gathering_generation_timeout') ?: 86400;
+            $this->gatheringWorkspaces[$key] = GatheringFeedTool::prepare($module, $options, $user, APP . 'tmp', $timeout);
+        }
+        return $this->gatheringWorkspaces[$key];
+    }
+
+    /** Reuse the existing single-event ingester with an in-memory local connector.
+     * No ad hoc Feed row is created, and no manifest-wide JSON/action arrays are loaded.
+     */
+    private function ingestGatheringFeed(array $feed, array $user, $jobId)
+    {
+        $workspace = null;
+        $counts = ['added' => 0, 'updated' => 0, 'unchanged' => 0, 'blocked' => 0, 'failed' => 0];
+        try {
+            $this->jobProgress($jobId, 'Generating gathering feed archive.');
+            $workspace = $this->gatheringWorkspace($feed);
+            $local = $feed;
+            $local['Feed']['input_source'] = 'local';
+            $local['Feed']['url'] = $workspace->feedDirectory;
+            $local['Feed']['delete_local_file'] = 0;
+            // This is our private staging directory, independent of user-configured local feed access.
+            foreach (new FilesystemIterator($workspace->feedDirectory) as $file) {
+                if (!preg_match('/\A([0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12})\.json\z/D', $file->getFilename(), $match)) { continue; }
+                try {
+                    $event = $this->downloadEventFromFeed($local, $match[1]);
+                    if ($event === 'blocked') { ++$counts['blocked']; continue; }
+                    if (!is_array($event) || ($event['Event']['uuid'] ?? null) !== $match[1]) {
+                        throw new UnexpectedValueException('Gathering event UUID does not match its filename.');
+                    }
+                    $result = $this->__saveEvent($event, $user);
+                    if ($result['result'] === 'No change') { ++$counts['unchanged']; }
+                    elseif ($result['result'] === true) { ++$counts[$result['action'] === 'add' ? 'added' : 'updated']; }
+                    else { ++$counts['failed']; }
+                    unset($event, $result);
+                } catch (Exception $e) {
+                    ++$counts['failed'];
+                    $this->logException('Could not import gathered event ' . $match[1], $e);
+                }
+            }
+            return $counts;
+        } finally {
+            if ($workspace) { $workspace->close(); }
+            $this->gatheringWorkspaces = [];
+        }
+    }
+
     private function isFeedLocal($feed)
     {
         return isset($feed['Feed']['input_source']) && $feed['Feed']['input_source'] === 'local';
@@ -2658,14 +2937,30 @@ class Feed extends AppModel
             throw new Exception("Remote server returns ZIP file, but there is a problem with reading filename.");
         }
 
-        $zip->close();
-
-        $destinationFile = FileAccessTool::createTempFile();
-        $result = copy("zip://$zipFile#$filename", $destinationFile);
-        if ($result === false) {
+        $stream = $zip->getStream($filename);
+        if ($stream === false) {
+            $zip->close();
             throw new Exception("Remote server returns ZIP file, that contains '$filename' file, but this file cannot be extracted.");
         }
 
-        return FileAccessTool::readAndDelete($destinationFile);
+        $limit = DecompressTool::limit();
+        $data = '';
+        try {
+            while (!feof($stream)) {
+                $chunk = fread($stream, 65536);
+                if ($chunk === false) {
+                    throw new Exception("Remote server returns ZIP file, that contains '$filename' file, but this file cannot be extracted.");
+                }
+                $data .= $chunk;
+                if ($limit && strlen($data) > $limit) {
+                    throw new Exception("File '$filename' in the ZIP file returned by the remote server exceeds the maximum allowed size of $limit bytes once decompressed.");
+                }
+            }
+        } finally {
+            fclose($stream);
+            $zip->close();
+        }
+
+        return $data;
     }
 }

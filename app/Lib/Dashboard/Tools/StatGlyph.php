@@ -1,7 +1,7 @@
 <?php
 
 /**
- * Inline-SVG glyph set for the StatGrid render kind (DD-31/DD-32).
+ * Inline-SVG glyph set for the StatGrid render kind.
  *
  * StatGrid cards replace a per-metric text label with a small glyph
  * (the full field name moves to the card's `title` hover tooltip), so
@@ -9,14 +9,12 @@
  * per datum via the row's `icon` key (e.g. 'events', 'users', 'key');
  * StatGrid.ctp calls StatGlyph::get($name) to emit the markup.
  *
- * Why inline SVG and not FontAwesome: the dashboard layouts load
- * DIFFERENT FA majors per theme — the base/UiBeta layouts pull
- * `font-awesome` (FA5/6) while Overmind pulls `fontawesome7.min` — so
- * FA class names are not stable across themes and would render the
- * wrong icon (or nothing) depending on the active theme. Inline SVG
- * with `currentColor` is theme-independent, matching the dashboard
- * chrome and `empty_state.ctp`. The CSS layer colours the glyph from
- * the active theme's tokens.
+ * Why inline SVG and not FontAwesome: FA class names change between
+ * majors and would render the wrong icon (or nothing) if the icon font
+ * changes. Inline SVG with `currentColor` keeps the glyphs independent
+ * of the icon font, matching the dashboard chrome and `empty_state.ctp`.
+ * The CSS layer colours the glyph from the active bootstrap theme's
+ * tokens.
  *
  * Glyphs are decorative (`aria-hidden`): the accessible name is the
  * field title carried on the card's `title` attribute.

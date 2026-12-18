@@ -7,7 +7,6 @@ if (!class_exists('App')) {
         }
     }
 }
-require_once __DIR__ . '/../Lib/Tools/ModuleLocality.php';
 require_once __DIR__ . '/../Lib/Tools/ValueIntelligence/ValueEnrichmentTool.php';
 require_once __DIR__ . '/../Lib/Tools/ValueIntelligence/ValueLabelPriority.php';
 require_once __DIR__ . '/../Lib/Tools/AnalystProfile/ModuleCredentials.php';

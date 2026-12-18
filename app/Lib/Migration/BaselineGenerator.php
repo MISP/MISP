@@ -72,8 +72,7 @@ App::uses('SqlDialect', 'Migration');
 class BaselineGenerator
 {
     /**
-     * The comment tools/misp-wipe/misp-wipe.sh locates the seed block by.
-     * Verbatim, in both baselines.
+     * The comment heading the seed block.
      */
     const SEED_MARKER = 'Default values for initial installation';
 
@@ -934,10 +933,6 @@ class BaselineGenerator
                 $renderedRows[] = '(' . implode(', ', $values) . ')';
             }
             $columnList = implode(', ', array_map(array($grammar, 'name'), $columns));
-            // admin_settings goes one row per statement, on one line each:
-            // tools/misp-wipe/misp-wipe.sh replays this block after a wipe and
-            // drops that table's rows by filtering lines, which would leave a
-            // multi-row INSERT in pieces.
             $groups = $table === 'admin_settings'
                 ? array_chunk($renderedRows, 1)
                 : array($renderedRows);

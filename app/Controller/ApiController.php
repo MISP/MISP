@@ -18,7 +18,7 @@ class ApiController extends AppController
         $user = $this->_closeSession();
         if (!$user['Role']['perm_auth']) {
             $this->Flash->warning(__('Your role does not allow API access.'));
-        } else if ($this->User->advancedAuthkeysEnabled() && !$this->User->AuthKey->userHasAuthKey($user['id'])) {
+        } else if (!$this->User->AuthKey->userHasAuthKey($user['id'])) {
             $this->Flash->warning(__('You don\'t have any authentication key to use this API. You can generate one using the "My Profile" page.'));
         }
         $this->set('title_for_layout', __('OpenAPI'));
@@ -49,7 +49,10 @@ class ApiController extends AppController
 
     public function getApiInfo()
     {
-        $relative_path = $this->request->data['url'];
+        $relative_path = $this->request->data['url'] ?? '';
+        if (!is_string($relative_path)) {
+            $relative_path = '';
+        }
         $result = $this->RestResponse->getApiInfo($relative_path);
         if ($this->_isRest()) {
             if (!empty($result)) {
@@ -94,7 +97,7 @@ class ApiController extends AppController
         );
         $this->set('header', $header);
 
-        if ($this->User->advancedAuthkeysEnabled() && !$this->User->AuthKey->userHasAuthKey($this->Auth->user('id'))) {
+        if (!$this->User->AuthKey->userHasAuthKey($this->Auth->user('id'))) {
             $this->Flash->warning(__('You don\'t have auth key to use this REST client. You can generate one at your profile.'));
         }
 
@@ -111,16 +114,13 @@ class ApiController extends AppController
      */
     private function __doRestQuery(array $request, &$curl = false, &$python = false)
     {
-        $logHeaders = $request['header'];
-        if (!empty(Configure::read('Security.advanced_authkeys'))) {
-            $logHeaders = explode("\n", $request['header']);
-            foreach ($logHeaders as $k => $header) {
-                if (strpos($header, 'Authorization') !== false) {
-                    $logHeaders[$k] = 'Authorization: ' . __('YOUR_API_KEY');
-                }
+        $logHeaders = explode("\n", $request['header']);
+        foreach ($logHeaders as $k => $header) {
+            if (strpos($header, 'Authorization') !== false) {
+                $logHeaders[$k] = 'Authorization: ' . __('YOUR_API_KEY');
             }
-            $logHeaders = implode("\n", $logHeaders);
         }
+        $logHeaders = implode("\n", $logHeaders);
 
         if (empty($request['body'])) {
             $historyBody = '';

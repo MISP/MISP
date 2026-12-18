@@ -299,6 +299,18 @@ class Sightingdb extends AppModel
     /*
      * Extract the org IDs from the sightingdbOrg objects and attach them to a simple list
      */
+    /**
+     * The organisations of this instance whose name the given connections
+     * give as their owner, a free text.
+     *
+     * @param array $sightingdbs Sightingdb rows
+     * @return array lowercase name => Organisation id, uuid, name
+     */
+    public function ownerOrgs(array $sightingdbs)
+    {
+        return ClassRegistry::init('Organisation')->namedOrgs(Hash::extract($sightingdbs, '{n}.Sightingdb.owner'));
+    }
+
     public function extractOrgIdsFromList($data)
     {
         foreach ($data as &$element) {

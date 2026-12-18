@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """
-Integration tests for the /event_templates REST surface (PRD §9).
+Integration tests for the /event_templates REST surface.
 
 Hits a running MISP instance over HTTP — configure via either the env
 vars HOST + AUTH (matches the other testlive_*.py scripts) or a local
@@ -12,7 +12,7 @@ Every test creates templates it owns and cleans them up in tearDown;
 the suite is safe to run against an instance that already has other
 templates installed.
 
-Commit 4 of the Phase 1.6 plan covers the REST CRUD + use endpoints:
+This file covers the REST CRUD + use endpoints:
 index, add, view, edit, delete, duplicate, validate_definition,
 instantiate. Commits 5 and 6 extend the same file with import/export
 round-trip and object-template-dependency tracking coverage.
@@ -497,7 +497,7 @@ class EventTemplatesRestTests(unittest.TestCase):
 
 class EventTemplatesExposedFlagTests(unittest.TestCase):
     """The `exposed` flag + the exposed-only listing that backs the
-    Draugnet MISP-pull template source (PRD §7 M3 / M5).
+    Draugnet MISP-pull template source.
 
     `exposed` marks a template as offered to anonymous community
     reporters through Draugnet. It defaults to 0 (an explicit opt-in),
@@ -669,7 +669,7 @@ class EventTemplatesExposedFlagTests(unittest.TestCase):
 class EventTemplatesObjectDependencyTrackingTests(unittest.TestCase):
     """Verifies the `event_template_object_dependencies` sidecar stays in
     sync with the parent template's object_field references across save,
-    edit, and delete (PRD §6.2).
+    edit, and delete.
 
     Save and edit coverage reads the sidecar back through the /view REST
     response — our controller contains EventTemplateObjectDependency
@@ -765,6 +765,8 @@ class EventTemplatesObjectDependencyTrackingTests(unittest.TestCase):
         import subprocess
         pw = os.environ.get("DB_PASS")
         if not pw:
+            if os.environ.get("CI"):
+                self.fail("DB_PASS is not set; CI must verify the cascade.")
             self.skipTest("DB_PASS env var not set; cannot verify cascade.")
         user = os.environ.get("DB_USER", "misp")
         db = os.environ.get("DB_NAME", "misp")
@@ -779,6 +781,8 @@ class EventTemplatesObjectDependencyTrackingTests(unittest.TestCase):
             capture_output=True, text=True, timeout=10,
         )
         if proc.returncode != 0:
+            if os.environ.get("CI"):
+                self.fail(f"mysql CLI failed: {proc.stderr[:200]}")
             self.skipTest(f"mysql CLI unavailable or auth failed: {proc.stderr[:200]}")
         return int(proc.stdout.strip())
 
@@ -920,13 +924,64 @@ class EventTemplatesImportExportTests(unittest.TestCase):
         self,
         payload: Dict[str, Any],
         mode: str = "fail",
+        key: Optional[str] = None,
     ) -> requests.Response:
+        headers = _headers()
+        if key:
+            headers["Authorization"] = key
         return requests.post(
             f"{URL}/event_templates/import?mode={mode}",
-            headers=_headers(),
+            headers=headers,
             data=json.dumps(payload),
             timeout=10,
         )
+
+    def _role_with(self, perm: str) -> int:
+        """The least privileged non-admin, non-sync role holding `perm`."""
+        r = requests.get(f"{URL}/roles", headers=_headers(), timeout=10)
+        self.assertEqual(r.status_code, 200, r.text[:200])
+        candidates = []
+        for entry in r.json():
+            role = entry.get("Role", entry)
+            if int(role.get("perm_site_admin") or 0) or int(role.get("perm_sync") or 0):
+                continue
+            if not int(role.get(perm) or 0):
+                continue
+            weight = sum(1 for k, v in role.items() if k.startswith("perm_") and int(v or 0))
+            candidates.append((weight, int(role["id"])))
+        self.assertTrue(candidates, f"no non-admin role with {perm}")
+        return sorted(candidates)[0][1]
+
+    def _make_org(self) -> int:
+        r = requests.post(
+            f"{URL}/admin/organisations/add",
+            headers=_headers(),
+            data=json.dumps({"Organisation": {"name": "tpl-test " + uuid.uuid4().hex[:8]}}),
+            timeout=10,
+        )
+        self.assertEqual(r.status_code, 200, r.text[:200])
+        org_id = int(r.json()["Organisation"]["id"])
+        self.addCleanup(requests.post, f"{URL}/admin/organisations/delete/{org_id}",
+                        headers=_headers(), timeout=10)
+        return org_id
+
+    def _make_user(self, org_id: int, role_id: int) -> str:
+        """A throwaway user's API key; removed before the organisations it belongs to."""
+        r = requests.post(
+            f"{URL}/admin/users/add",
+            headers=_headers(),
+            data=json.dumps({"User": {
+                "email": "tpl-%s@test.local" % uuid.uuid4().hex[:8],
+                "org_id": org_id,
+                "role_id": role_id,
+            }}),
+            timeout=10,
+        )
+        self.assertEqual(r.status_code, 200, r.text[:200])
+        user = r.json()["User"]
+        self.addCleanup(requests.post, f"{URL}/admin/users/delete/{user['id']}",
+                        headers=_headers(), timeout=10)
+        return user["authkey"]
 
     # ---- tests -----------------------------------------------------
 
@@ -1005,6 +1060,21 @@ class EventTemplatesImportExportTests(unittest.TestCase):
             "overwritten description",
         )
 
+    def test_import_overwrite_by_an_org_member_not_an_outsider(self) -> None:
+        # Org ids arrive as strings in the stock configuration; the
+        # ownership check has to compare them as ids, not as types.
+        created = self._add("to-overwrite-by-member")
+        doc = self._export(int(created["EventTemplate"]["id"]))
+        doc["template"]["description"] = "overwritten by an org member"
+        role = self._role_with("perm_template")
+        outsider = self._make_user(self._make_org(), role)
+        member = self._make_user(int(created["EventTemplate"]["org_id"]), role)
+
+        r = self._import(doc, mode="overwrite", key=member)
+        self.assertEqual(r.status_code, 200, r.text[:300])
+        r = self._import(doc, mode="overwrite", key=outsider)
+        self.assertIn(r.status_code, (403, 405), r.text[:300])
+
     def test_import_duplicate_as_new_generates_fresh_uuid(self) -> None:
         created = self._add("to-duplicate-via-import")
         original_uuid = created["EventTemplate"]["uuid"]
@@ -1022,8 +1092,29 @@ class EventTemplatesImportExportTests(unittest.TestCase):
         self.assertNotEqual(int(body["event_template_id"]), original_id)
         self._templates.append(int(body["event_template_id"]))
 
+    def test_import_drops_foreign_sharing_group(self) -> None:
+        doc = self._build_doc(str(uuid.uuid4()), name="foreign-sg")
+        doc["template"]["definition"]["event_defaults"] = {
+            "distribution": 4,
+            "sharing_group_id": 1,
+        }
+        r = self._import(doc, mode="fail")
+        self.assertEqual(r.status_code, 200, r.text[:200])
+        tid = int(r.json()["event_template_id"])
+        self._templates.append(tid)
+
+        r = requests.get(
+            f"{URL}/event_templates/view/{tid}",
+            headers=_headers(),
+            timeout=10,
+        )
+        self.assertEqual(r.status_code, 200)
+        defaults = r.json()["EventTemplate"]["definition"]["event_defaults"]
+        self.assertEqual(defaults["distribution"], 0)
+        self.assertIsNone(defaults["sharing_group_id"])
+
     def test_roundtrip_export_delete_import_matches_definition(self) -> None:
-        # Headline round-trip: export → wipe → import → compare (PRD §13).
+        # Headline round-trip: export → wipe → import → compare.
         created = self._add("roundtrip")
         tid = int(created["EventTemplate"]["id"])
         src_definition = created["EventTemplate"]["definition"]
@@ -1080,44 +1171,51 @@ class EventTemplatesImportExportTests(unittest.TestCase):
 class EventTemplatesLibraryUpdateTests(unittest.TestCase):
     """
     Integration tests for the misp-event-templates submodule loader
-    (PRD §5.3 / docs/dev/event-template-library-prd.md). Exercises the
+    Exercises the
     /event_templates/update + /event_templates/library_status endpoints
     end-to-end against a running MISP instance with the submodule
     checked out. Requires:
 
       - MISP core has the bundled misp-event-templates submodule
-        populated at app/files/misp-event-templates/ (Phase 2.2).
+        populated at app/files/misp-event-templates/.
       - The auth key belongs to a site_admin (only site admins can
-        trigger update — PRD §8).
+        trigger update).
 
-    Cleans up its own rows in tearDown so the suite is safe to re-run.
+    Cleans up its own rows in tearDownClass so the suite is safe to re-run.
     """
 
-    def setUp(self) -> None:
-        self._library_uuids: List[str] = []
-        # First call library_status to discover what's on disk; tearDown
-        # uses the list to clean up only those rows.
+    _library_uuids: List[str] = []
+
+    @classmethod
+    def setUpClass(cls) -> None:
+        # library_status lists what's on disk; tearDownClass uses the list
+        # to clean up only those rows.
         r = requests.get(
             f"{URL}/event_templates/library_status",
             headers=_headers(),
             timeout=10,
         )
-        self.assertEqual(
-            r.status_code, 200,
-            f"library_status failed (perhaps non-admin?): {r.text[:200]}",
-        )
-        body = r.json()
-        for entry in body.get("present_in_library", []):
-            self._library_uuids.append(entry["uuid"])
-        self.assertGreater(
-            len(self._library_uuids), 0,
-            "submodule directory has no templates — populate "
-            "app/files/misp-event-templates/templates/ before running",
-        )
+        if r.status_code != 200:
+            raise AssertionError(
+                f"library_status failed (perhaps non-admin?): {r.text[:200]}"
+            )
+        cls._library_uuids = [
+            entry["uuid"] for entry in r.json().get("present_in_library", [])
+        ]
+        if not cls._library_uuids:
+            raise AssertionError(
+                "submodule directory has no templates — populate "
+                "app/files/misp-event-templates/templates/ before running"
+            )
 
-    def tearDown(self) -> None:
+    @classmethod
+    def tearDownClass(cls) -> None:
+        cls._uninstall_library()
+
+    @classmethod
+    def _uninstall_library(cls) -> None:
         # Look up the local row id for each library uuid and delete it.
-        for tpl_uuid in self._library_uuids:
+        for tpl_uuid in cls._library_uuids:
             r = requests.get(
                 f"{URL}/event_templates/view/{tpl_uuid}",
                 headers=_headers(),
@@ -1141,6 +1239,9 @@ class EventTemplatesLibraryUpdateTests(unittest.TestCase):
         return r.json()
 
     def test_install_then_idempotent(self) -> None:
+        # The other tests leave the library installed or partly forked
+        self._uninstall_library()
+
         # Run 1: every library template lands in `installed`.
         s1 = self._update()
         installed_uuids = {row["uuid"] for row in s1["installed"]}

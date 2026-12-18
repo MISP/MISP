@@ -1,5 +1,5 @@
 #!/bin/bash
-# MISP 2.5 installation for Debian 12
+# MISP 3.0 installation for Debian 12
 
 # This guide is meant to be a simply installation of MISP on a pristine Debian 12 server.
 # Keep in mind that whilst this installs the software along with all of its dependencies, it's up to you to properly secure it.
@@ -137,8 +137,21 @@ function os_version_check ()
     # Check if we're on Debian 12 as expected:
     DEBIAN_VERSION=$(lsb_release -a | grep Release | grep -oP '[\d-]+$')
     if [[ "$DEBIAN_VERSION" != "12" ]]; then
-        print_error "This upgrade tool expects you to be running Debian 12. If you are on a prior upgrade of Debian, please make sure that you upgrade your distribution first, then execute this script again."
+        print_error "This installer expects you to be running Debian 12. If you are on a prior upgrade of Debian, please make sure that you upgrade your distribution first, then execute this script again."
         exit 1
+    fi
+}
+
+# pecl and make install do not enable what they build; a missing .so would
+# make PHP warn on every start
+function enable_php_extension ()
+{
+    if [ -f "$(php -r 'echo ini_get("extension_dir");')/$1.so" ]; then
+        printf '; priority=20\nextension=%s.so\n' "$1" | sudo tee "${PHP_ETC_BASE}/mods-available/$1.ini" > /dev/null
+        sudo phpenmod -v "${PHP_ETC_BASE##*/}" "$1"
+        error_check_soft "Enabling the PHP $1 extension"
+    else
+        print_error "The PHP $1 extension was not built, so it is not enabled"
     fi
 }
 
@@ -150,7 +163,7 @@ echo -e "${BLUE}██╔████╔██║${NC}██║█████�
 echo -e "${BLUE}██║╚██╔╝██║${NC}██║╚════██║██╔═══╝ "
 echo -e "${BLUE}██║ ╚═╝ ██║${NC}██║███████║██║     "
 echo -e "${BLUE}╚═╝     ╚═╝${NC}╚═╝╚══════╝╚═╝     "
-echo -e "v2.5 Setup on Debian 12"
+echo -e "v3.0 Setup on Debian 12"
 
 os_version_check
 
@@ -202,13 +215,34 @@ install_packages ${packages[@]}
 error_check "MariaDB installation"
 
 
-print_status "Installing PHP and the list of required extensions..."
-declare -a packages=( redis-server php8.2 php8.2-cli php8.2-dev php8.2-xml php8.2-mysql php8.2-opcache php8.2-readline php8.2-mbstring php8.2-zip \
-  php8.2-intl php8.2-bcmath php8.2-gd php8.2-redis php8.2-gnupg php8.2-apcu libapache2-mod-php8.2 php8.2-curl );
+# Debian 12 ships PHP 8.2 and MISP 3.0 needs 8.3+: PHP comes from packages.sury.org
+print_status "Adding the packages.sury.org PHP repository..."
+declare -a packages=( ca-certificates curl );
 install_packages ${packages[@]}
-PHP_ETC_BASE=/etc/php/8.2
+sudo curl -sSLo /tmp/debsuryorg-archive-keyring.deb https://packages.sury.org/debsuryorg-archive-keyring.deb &>> $logfile
+sudo dpkg -i /tmp/debsuryorg-archive-keyring.deb &>> $logfile
+sudo tee /etc/apt/sources.list.d/php.sources > /dev/null <<EOF
+Types: deb
+URIs: https://packages.sury.org/php/
+Suites: bookworm
+Components: main
+Signed-By: /usr/share/keyrings/debsuryorg-archive-keyring.gpg
+EOF
+sudo apt-get update &>> $logfile
+error_check "packages.sury.org PHP repository"
+
+print_status "Installing PHP and the list of required extensions..."
+declare -a packages=( redis-server php8.3 php8.3-cli php8.3-dev php8.3-xml php8.3-mysql php8.3-opcache php8.3-readline php8.3-mbstring php8.3-zip \
+  php8.3-intl php8.3-bcmath php8.3-gd php8.3-redis php8.3-gnupg php8.3-apcu libapache2-mod-php8.3 php8.3-curl );
+install_packages ${packages[@]}
+PHP_ETC_BASE=/etc/php/8.3
 PHP_INI=${PHP_ETC_BASE}/apache2/php.ini
 error_check "PHP and required extensions installation."
+# sury.org's unversioned packages can pull in its newest PHP as well: keep the tools on 8.3
+for tool in php phpize php-config; do
+    sudo update-alternatives --set ${tool} /usr/bin/${tool}8.3 &>> $logfile
+done
+error_check "Pointing php, phpize and php-config at PHP 8.3"
 
 # Install composer and the composer dependencies of MISP
 
@@ -275,10 +309,10 @@ print_status "Installing PECL extensions..."
 sudo pecl channel-update pecl.php.net &>> $logfile || echo "Continuing despite error in updating PECL channel"
 sudo pecl install brotli &>> $logfile
 error_check_soft "PECL brotli extension installation" || echo "Continuing despite error in installing PECL brotli extension"
-sudo pecl install simdjson &>> $logfile
-error_check_soft "PECL simdjson extension installation" || echo "Continuing despite error in installing PECL simdjson extension"
 sudo pecl install zstd &>> $logfile
 error_check_soft "PECL zstd extension installation" || echo "Continuing despite error in installing PECL zstd extension"
+enable_php_extension brotli
+enable_php_extension zstd
 
 if [ $INSTALL_SSDEEP == "y" ]; then
     sudo apt install make -y &>> $logfile
@@ -292,17 +326,13 @@ if [ $INSTALL_SSDEEP == "y" ]; then
 
     cd /tmp/pecl-text-ssdeep && phpize && ./configure && make && make install
     error_check "Jakub Onderka's PHP8 SSDEEP extension compilation and installation" || echo "Continuing despite error in SSDEEP compilation and installation"
+    enable_php_extension ssdeep
 fi
 
 
 print_status "Cloning MISP"
-sudo git clone https://github.com/MISP/MISP.git ${MISP_PATH}  &>> $logfile
+sudo git clone -b 3.0 https://github.com/MISP/MISP.git "${MISP_PATH}" &>> $logfile
 error_check "MISP cloning"
-cd ${MISP_PATH}
-git fetch origin 2.5 &>> $logfile
-error_check "Fetching 2.5 branch"
-git checkout 2.5 &>> $logfile
-error_check "Checking out 2.5 branch"
 
 print_status "Cloning MISP submodules..."
 if ! sudo git config --global --get-all safe.directory 2>/dev/null | grep -Fxq "${MISP_PATH}"; then
@@ -489,7 +519,7 @@ SUPERVISOR_EOF
 fi
 
 sudo echo "[group:misp-workers]
-programs=default,email,cache,prio,update
+programs=default,email,cache,prio,update,scheduler
 
 [program:default]
 directory=$MISP_PATH
@@ -688,7 +718,6 @@ error_check "Background workers setup"
   sudo -u ${APACHE_USER} ${MISP_PATH}/app/Console/cake Admin setSetting "Security.auth_enforced" false &>> $logfile
   sudo -u ${APACHE_USER} ${MISP_PATH}/app/Console/cake Admin setSetting "Security.log_each_individual_auth_fail" false &>> $logfile
   sudo -u ${APACHE_USER} ${MISP_PATH}/app/Console/cake Admin setSetting "Security.rest_client_baseurl" "" &>> $logfile
-  sudo -u ${APACHE_USER} ${MISP_PATH}/app/Console/cake Admin setSetting "Security.advanced_authkeys" true &>> $logfile
   sudo -u ${APACHE_USER} ${MISP_PATH}/app/Console/cake Admin setSetting "Security.password_policy_length" 12 &>> $logfile
   sudo -u ${APACHE_USER} ${MISP_PATH}/app/Console/cake Admin setSetting "Security.password_policy_complexity" '/^((?=.*\\d)|(?=.*\\W+))(?![\\n])(?=.*[A-Z])(?=.*[a-z]).*$|.{16,}/' &>> $logfile
   sudo -u ${APACHE_USER} ${MISP_PATH}/app/Console/cake Admin setSetting "Security.self_registration_message" "If you would like to send us a registration request, please fill out the form below. Make sure you fill out as much information as possible in order to ease the task of the administrators." &>> $logfile
@@ -697,7 +726,6 @@ error_check "Background workers setup"
   sudo -u ${APACHE_USER} ${MISP_PATH}/app/Console/cake Admin setSetting "Security.disable_browser_cache" false &>> $logfile
   sudo -u ${APACHE_USER} ${MISP_PATH}/app/Console/cake Admin setSetting "Security.check_sec_fetch_site_header" true &>> $logfile
   sudo -u ${APACHE_USER} ${MISP_PATH}/app/Console/cake Admin setSetting "Security.csp_enforce" true &>> $logfile
-  sudo -u ${APACHE_USER} ${MISP_PATH}/app/Console/cake Admin setSetting "Security.advanced_authkeys" true &>> $logfile
   sudo -u ${APACHE_USER} ${MISP_PATH}/app/Console/cake Admin setSetting "Security.do_not_log_authkeys" true &>> $logfile
 
   # Appease the security audit, #loggin

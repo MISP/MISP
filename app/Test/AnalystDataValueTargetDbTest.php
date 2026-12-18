@@ -8,7 +8,8 @@
  *
  * The values are interned before the test's transaction and deleted by id
  * after it; everything else is saved inside the transaction, which is rolled
- * back. The lesser user is user 195, of another organisation than the
+ * back. The organisations, users and events are created inside the
+ * transaction; the lesser user belongs to another organisation than the
  * fixture events and the analyst data.
  *
  * Skipped unless ATTRIBUTE_VALUE_DB_TESTS is set, and it boots the real
@@ -20,8 +21,6 @@ use PHPUnit\Framework\TestCase;
 
 class AnalystDataValueTargetDbTest extends TestCase
 {
-    const LESSER_USER = 195;
-
     // Held by a visible attribute, only by a hidden one, only by a deleted
     // one, by none, and not stored at all
     const KINDS = ['visible', 'hidden', 'deleted', 'unheld', 'missing'];
@@ -48,6 +47,9 @@ class AnalystDataValueTargetDbTest extends TestCase
 
     /** @var array */
     private $lesser;
+
+    /** @var DbFixture */
+    private $fixture;
 
     /** @var string */
     private $t;
@@ -77,6 +79,7 @@ class AnalystDataValueTargetDbTest extends TestCase
                 $this->markTestSkipped('Needs its own process: run this file alone.');
             }
             require_once __DIR__ . '/OracleBootstrap.php';
+            require_once __DIR__ . '/DbFixtureSupport.php';
             App::uses('ClassRegistry', 'Utility');
             App::uses('AttributeValue', 'Model');
             App::uses('CakeText', 'Utility');
@@ -91,14 +94,7 @@ class AnalystDataValueTargetDbTest extends TestCase
             $this->db = null;
             $this->markTestSkipped('MySQL/MariaDB only.');
         }
-        $users = ClassRegistry::init('User');
-        $this->admin = $users->getAuthUser(1);
-        $this->lesser = $users->getAuthUser(self::LESSER_USER);
-        if (empty($this->lesser) || $this->lesser['Role']['perm_site_admin']) {
-            $this->markTestSkipped('Needs user 195, without site admin rights.');
-        }
         $this->currentUserId = Configure::read('CurrentUserId');
-        Configure::write('CurrentUserId', $this->admin['id']);
         $this->note = ClassRegistry::init('Note');
         $this->relationship = ClassRegistry::init('Relationship');
         $this->forgetCachedUsers();
@@ -113,6 +109,10 @@ class AnalystDataValueTargetDbTest extends TestCase
         $this->interned = array_values(array_map('intval', $this->values->internMany($stored)));
 
         $this->db->begin();
+        $this->fixture = new DbFixture();
+        $this->admin = $this->fixture->admin();
+        $this->lesser = $this->fixture->user($this->fixture->org());
+        Configure::write('CurrentUserId', $this->admin['id']);
         $this->addAttributes();
         $this->addAnalystData();
     }
@@ -145,15 +145,6 @@ class AnalystDataValueTargetDbTest extends TestCase
         return $rows;
     }
 
-    private function firstEvent($where)
-    {
-        $rows = $this->exec("SELECT id FROM events WHERE $where ORDER BY id LIMIT 1");
-        if (empty($rows)) {
-            $this->markTestSkipped("Needs an event with $where.");
-        }
-        return (int)$rows[0]['id'];
-    }
-
     /**
      * The sharing group caches outlive a test: the models are shared through
      * the ClassRegistry, and so is the one AnalystDataBehavior instance.
@@ -180,10 +171,9 @@ class AnalystDataValueTargetDbTest extends TestCase
      */
     private function addAttributes()
     {
-        $org = (int)$this->lesser['org_id'];
         $events = [
-            'hidden' => $this->firstEvent("distribution = 0 AND org_id <> $org"),
-            'open' => $this->firstEvent("distribution = 3 AND published = 1 AND org_id <> $org"),
+            'hidden' => $this->fixture->event($this->admin)['id'],
+            'open' => $this->fixture->event($this->admin, ['distribution' => 3, 'published' => 1])['id'],
         ];
         $holders = ['visible' => 'open', 'hidden' => 'hidden', 'deleted' => 'open'];
         foreach ($holders as $kind => $event) {
@@ -407,15 +397,7 @@ class AnalystDataValueTargetDbTest extends TestCase
     public function testOneUsersSharingGroupsDoNotServeTheNext()
     {
         $org = (int)$this->lesser['org_id'];
-        $rows = $this->exec(sprintf(
-            'SELECT u.id FROM users u JOIN roles r ON r.id = u.role_id WHERE r.perm_site_admin = 0 AND u.disabled = 0 AND u.org_id NOT IN (%d, %d) ORDER BY u.id LIMIT 1',
-            $org,
-            (int)$this->admin['org_id']
-        ));
-        if (empty($rows)) {
-            $this->markTestSkipped('Needs a user of a third organisation, without site admin rights.');
-        }
-        $outsider = ClassRegistry::init('User')->getAuthUser((int)$rows[0]['id']);
+        $outsider = $this->fixture->user($this->fixture->org());
         $uuid = CakeText::uuid();
         $this->exec(sprintf(
             "INSERT INTO sharing_groups (name, releasability, description, uuid, organisation_uuid, org_id, sync_user_id, active, created, modified, local, roaming) VALUES ('%s', '', '', '%s', '%s', %d, 0, 1, NOW(), NOW(), 1, 0)",
@@ -476,7 +458,7 @@ class AnalystDataValueTargetDbTest extends TestCase
     public function testACapturedValueElementKeepsItsAddressOnce()
     {
         $this->exec(sprintf(
-            "INSERT INTO collections (uuid, org_id, orgc_id, user_id, distribution, name, type) VALUES ('%s', %d, %d, %d, 0, '%s', 'other')",
+            "INSERT INTO collections (uuid, org_id, orgc_id, user_id, created, modified, distribution, name, type) VALUES ('%s', %d, %d, %d, NOW(), NOW(), 0, '%s', 'other')",
             CakeText::uuid(),
             (int)$this->admin['org_id'],
             (int)$this->admin['org_id'],

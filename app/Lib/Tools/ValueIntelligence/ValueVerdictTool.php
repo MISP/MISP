@@ -1125,6 +1125,12 @@ class ValueVerdictTool
         if (isset($row['unit']) && $row['unit'] === false) {
             $anchored['unit'] = false;
         }
+        // The module and shape behind an enrichment row, for the breakdown.
+        foreach (array('module', 'shape') as $key) {
+            if (!empty($row[$key])) {
+                $anchored[$key] = (string)$row[$key];
+            }
+        }
         return $anchored;
     }
 

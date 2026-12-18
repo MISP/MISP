@@ -38,18 +38,18 @@ class DecayingModelMappingController extends AppController
                 $this->request->data['DecayingModelMapping']['org_id'] = $this->Auth->user()['org_id'];
             }
             if (empty($this->request->data['DecayingModelMapping']['attributetypes'])) {
-                throw new MethodNotAllowedException(_("The model must link to at least one attribute type"));
+                throw new MethodNotAllowedException(__('The model must link to at least one attribute type'));
             } else {
                 $decoded = json_decode($this->request->data['DecayingModelMapping']['attributetypes'], true);
                 if ($decoded === null) {
-                    throw new MethodNotAllowedException(_("Invalid JSON: attribute type"));
+                    throw new MethodNotAllowedException(__('Invalid JSON: attribute type'));
                 }
                 $this->request->data['DecayingModelMapping']['attribute_types'] = $decoded;
                 unset($this->request->data['DecayingModelMapping']['attributetypes']);
             }
 
             $response = $this->DecayingModelMapping->resetMappingForModel($this->request->data['DecayingModelMapping'], $this->Auth->user());
-            if ($this->theme === 'Overmind' && !$this->_isRest() && !$this->request->is('ajax')) {
+            if (!$this->_isRest() && !$this->request->is('ajax')) {
                 if (empty($response)) {
                     $this->Flash->error(__('The attribute type mapping could not be saved.'));
                 } else {
@@ -61,7 +61,7 @@ class DecayingModelMappingController extends AppController
         } else {
             $this->set('model_id', $model_id);
             $this->set('model', $model['DecayingModel']);
-            if ($this->theme === 'Overmind' && $this->request->is('ajax')) {
+            if (!$this->_isRest() && $this->request->is('ajax')) {
                 $this->layout = false;
             }
         }

@@ -30,6 +30,9 @@ class AttributeValueHydratorDbTest extends TestCase
     /** @var array */
     private $event;
 
+    /** @var DbFixture */
+    private $fixture;
+
     /** @var array name => id */
     private $ids = [];
 
@@ -53,6 +56,7 @@ class AttributeValueHydratorDbTest extends TestCase
             }
             require_once __DIR__ . '/OracleBootstrap.php';
             require_once __DIR__ . '/AttributeValueTextSupport.php';
+            require_once __DIR__ . '/DbFixtureSupport.php';
             App::uses('ClassRegistry', 'Utility');
             App::uses('AppModel', 'Model');
             require_once __DIR__ . '/AttributeValueHydratorSupport.php';
@@ -71,11 +75,8 @@ class AttributeValueHydratorDbTest extends TestCase
         $this->fullDebug = $this->db->fullDebug;
         $this->db->begin();
         $this->token = 'avhyd' . bin2hex(random_bytes(4));
-        $this->event = $this->attribute->Event->find('first', [
-            'recursive' => -1,
-            'order' => ['Event.id' => 'ASC'],
-            'fields' => ['Event.id', 'Event.uuid', 'Event.orgc_id'],
-        ])['Event'];
+        $this->fixture = new DbFixture();
+        $this->event = $this->fixture->event($this->fixture->admin());
         $this->createFixture();
         $this->hideTextColumns();
         $this->db->fullDebug = true;
@@ -133,7 +134,7 @@ class AttributeValueHydratorDbTest extends TestCase
             'INSERT INTO attribute_tags (attribute_id, event_id, tag_id, local) VALUES (%d, %d, %d, 0)',
             $this->ids['standalone'],
             $eventId,
-            (int)$this->exec('SELECT MIN(id) AS id FROM tags')[0]['id']
+            $this->fixture->tag()
         ));
         $this->exec(sprintf(
             "INSERT INTO object_references (uuid, timestamp, object_id, event_id, referenced_id, referenced_type,"

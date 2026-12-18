@@ -62,7 +62,7 @@ $baseurl = Configure::read('MISP.baseurl') ?: rtrim(Router::url('/', true), '/')
              Persistent in both view and edit mode, like the refresh-pause
              toggle beside it. aria-pressed mirrors dark-active; the two
              glyphs (sun = light active, moon = dark active) are CSS-
-             swapped on that state. theme_boot.ctp sets data-theme before
+             swapped on that state. The layout sets data-theme before
              first paint (no FOUC); board.module.mjs flips it live and
              persists the explicit choice via /dashboards/updateTheme.
              Icon style (16×16 viewBox, stroke=currentColor, sw 1.5, round
@@ -132,11 +132,10 @@ $baseurl = Configure::read('MISP.baseurl') ?: rtrim(Router::url('/', true), '/')
             <?= __('Discard') ?>
         </button>
 
-        <!-- "⋯ More" dropdown (DD-08). Hosts the four template actions.
+        <!-- "⋯ More" dropdown. Hosts the four template actions.
              Import / Export open the dashboard's own side panel
-             (board-action → config-io.module) so they work identically
-             on both themes — neither theme's global modal is present on
-             the other. The href stays as a no-JS fallback to the legacy
+             (board-action → config-io.module), independent of any global
+             modal. The href stays as a no-JS fallback to the import
              page. Save / Browse are still full in-page navigations.
              WAI-ARIA Menu Button pattern — see menu-button.module.mjs. -->
         <div class="misp-dashboard-menubutton" data-misp-menubutton>
@@ -235,11 +234,6 @@ $baseurl = Configure::read('MISP.baseurl') ?: rtrim(Router::url('/', true), '/')
         // or a user who explicitly cleared their dashboard.
         echo $this->element('dashboard/empty_state');
     } else {
-        // Each widget renders through the wrapper element so themes
-        // can surgically override it (PRD §8.3 Level 3). Cake's Themed
-        // resolver picks app/View/Themed/<active>/Elements/dashboard/
-        // widget/wrapper.ctp when $this->theme is set; otherwise the
-        // default element under app/View/Elements/ wins.
         foreach ($widgets as $w) {
             echo $this->element('dashboard/widget/wrapper', array('widget' => $w));
         }

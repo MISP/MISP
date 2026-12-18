@@ -6,7 +6,7 @@
  * `module-type: expansion` is what misp-modules calls anything the
  * attribute menu can hand a value to, and that is wider than *ask the
  * outside world about this value*. Read off misp-modules on
- * 2026-09-30, three families declare it and are not enrichment:
+ * 2026-12-16, three families declare it and are not enrichment:
  *
  * - **submitters and uploaders** — they send the sample to a sandbox
  *   or a service, a side effect a reader pressing *Enrich* did not
@@ -16,8 +16,7 @@
  *
  * Offered beside passive DNS on the Value Intelligence or the graph, they
  * would read as lookups. So they are left out of every enrichment
- * surface, and — as with `ModuleLocality` — the profile's
- * `enrichment.roles` map may say otherwise, per module, in either
+ * surface, and the profile's `enrichment.roles` map may say otherwise, per module, in either
  * direction: an operator who wants `html_to_markdown` offered says
  * `enrichment`, one who wants a shipped lookup kept off says `other`.
  */
@@ -35,9 +34,13 @@ class ModuleRole
         'joesandbox_submit',
         'lastline_submit',
         'malshare_upload',
+        'malwagon_submit',
+        'pandora_submit',
+        'reversinglabs_spectra_intel_submission',
         'triage_submit',
         'virustotal_upload',
         'vmray_submit',
+        'webarchive_save',
         // Document transforms.
         'convert_markdown_to_pdf',
         'docx_enrich',

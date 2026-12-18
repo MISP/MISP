@@ -2,7 +2,7 @@
     "prefer-stable": true,
     "minimum-stability": "dev",
     "require": {
-        "php": ">=8.1.0,<9.0.0",
+        "php": ">=8.3.0,<9.0.0",
         "ext-json": "*",
         "ext-mbstring": "*",
         "ext-xml": "*",
@@ -13,18 +13,20 @@
         "pear/crypt_gpg": "1.6.7",
         "monolog/monolog": "^2.5.0 || ^3.0.0",
         "spomky-labs/otphp": "^11.5",
+        "psr/clock": "^1.0",
         "bacon/bacon-qr-code": "^2.0",
         "geoip2/geoip2": "~2.0",
         "browscap/browscap-php": "^7.0",
         "matthiasmullie/scrapbook": ">=1.5.3",
-        "league/flysystem": ">=1.0",
+        "league/flysystem": "^3.35.3",
         "supervisorphp/supervisor": "^4.0",
-        "guzzlehttp/guzzle": "^7.4.5",
+        "guzzlehttp/guzzle": "^7.15.2",
         "lstrojny/fxmlrpc": "*",
         "php-http/message": "*",
         "php-http/message-factory": "*",
-        "league/commonmark": "^2.8",
-        "justinrainbow/json-schema": "^6.8"
+        "league/commonmark": "^2.10.2",
+        "justinrainbow/json-schema": "^6.8",
+        "package-url/packageurl-php": "^1.1.2"
     },
     "_comments": [
         "Browscap-php v6 and v7 are NOT backwards compatible, so needs to test.",

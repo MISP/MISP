@@ -1,40 +1,76 @@
-<div class="confirmation">
 <?php
-    $encryptionMessage = __('WARNING: This user does not have an encryption key set. The security posture of this instance allows for the sending of clear text e-mails, so this is what will happen if you proceed.');
-    $encryptionColour = 'white red-background';
-    if (!empty($error)) {
-        $encryptionMessage = $error;
-    }
-    $legend = ($firstTime ? __('Send welcome message to user') : __('Initiate password reset for user'));
-    $message = ($firstTime ? __('Are you sure you want to reset the password of %s and send him/her a welcome message with the credentials?', $user['User']['email']) : __('Are you sure you want to reset the password of %s and send him/her the temporary credentials? ', $user['User']['email']));
-    echo $this->Form->create('User', array('style' => 'margin:0px;', 'id' => 'PromptForm'));
+
+$uid = $user['User']['id'];
+
+if (!empty($error)) {
+    $encClass = 'alert-danger';
+    $encIcon  = 'triangle-exclamation';
+    $encMsg   = $error;
+} elseif ($encryption) {
+    $encClass = 'alert-success';
+    $encIcon  = 'lock';
+    $encMsg   = __('A %s key was found for this user — the credentials will be sent encrypted.', h($encryption));
+} else {
+    $encClass = 'alert-warning';
+    $encIcon  = 'triangle-exclamation';
+    $encMsg   = __('This user has no encryption key set. This instance allows clear-text e-mails, so the credentials will be sent unencrypted.');
+}
 ?>
-<legend><?php echo $legend; ?></legend>
-<div style="padding-left:5px;padding-right:5px;padding-bottom:5px;">
-    <?php
-        if (empty($encryption)):
-    ?>
-            <div style="width:100%;" class="bold <?php echo $encryptionColour; ?>"><?php echo h($encryptionMessage); ?></div>
-    <?php
-        endif;
-    ?>
-    <p><?php echo $message; ?><br />
-    <?php echo $this->Form->input('firstTime', array('label' => false, 'type' => 'checkbox', 'div' => false, 'style' => 'border:0px;margin:0px;')); ?> <?php echo __('First time registration');?>
-    </p>
-    <table>
-        <tr>
-            <td style="vertical-align:top">
-                <span id="PromptYesButton" role="button" tabindex="0" aria-label="<?php echo __('Submit password reset');?>" class="btn btn-primary" onClick="submitPasswordReset('<?php echo $user['User']['id']; ?>');"><?php echo __('Yes');?></span>
-            </td>
-            <td style="width:540px;">
-            </td>
-            <td style="vertical-align:top;">
-                <span role="button" tabindex="0" aria-label="<?php echo __('Cancel');?>" class="btn btn-inverse" id="PromptNoButton" onClick="cancelPrompt();"><?php echo __('No');?></span>
-            </td>
-        </tr>
-    </table>
+
+<?php echo $this->Form->create('User', [
+    'url'   => $baseurl . '/users/initiatePasswordReset/' . h($uid),
+    'class' => 'm-0',
+]); ?>
+
+<?= $this->element('genericElementsBS5/Forms/modal_header', [
+    'eyebrow' => __('User'),
+    'title' => __('Create new credentials'),
+    'description' => __('for') . ' ' . $user['User']['email'],
+    'titleIcon' => 'fas fa-key',
+    'icon' => 'fas fa-user-shield',
+]) ?>
+
+<!-- ── BODY ─────────────────────────────────────────────────── -->
+<div class="container-fluid px-4 py-4">
+    <div class="d-flex flex-column gap-4">
+
+        <!-- ENCRYPTION STATUS -->
+        <div class="alert <?= $encClass ?> d-flex align-items-center gap-2 mb-0">
+            <i class="fas fa-<?= $encIcon ?>"></i>
+            <span><?= $encMsg ?></span>
+        </div>
+
+        <p class="mb-0">
+            <?= __('A new random password will be generated and e-mailed to the user. Their current password will stop working immediately.') ?>
+        </p>
+
+        <!-- FIRST TIME REGISTRATION -->
+        <div class="form-check">
+            <?= $this->Form->input('firstTime', [
+                'type'    => 'checkbox',
+                'div'     => false,
+                'label'   => false,
+                'class'   => 'form-check-input',
+                'id'      => 'UserFirstTime',
+                'checked' => !empty($firstTime),
+            ]) ?>
+            <label class="form-check-label" for="UserFirstTime">
+                <?= __('First time registration (send a welcome message)') ?>
+            </label>
+        </div>
+
+    </div>
 </div>
-<?php
-    echo $this->Form->end();
-?>
-</div>
+
+<?= $this->element('genericElementsBS5/Forms/modal_footer', [
+    'align' => 'end',
+    'bleed' => true,
+    'cancel' => ['label' => __('Cancel')],
+    'submit' => [
+        'label' => __('Create & send credentials'),
+        'icon' => 'fas fa-key',
+        'disabled' => !empty($error),
+    ],
+]) ?>
+
+<?= $this->Form->end() ?>

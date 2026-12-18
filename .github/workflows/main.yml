@@ -6,9 +6,14 @@ name: misp
 # events but only for the 2.4 and develop branches
 on:
   push:
-    branches: [ '2.5', '3.0_wip', '2.4', develop, '2.4-develop', misp-stix, taxii, ondemandcorr, attribute_filter_pipeline, crud_refactor, templating, mps-ldapauth-revamp]
+    branches: [ '2.5', '3.0', develop, '2.4', '2.4-develop', misp-stix, taxii, ondemandcorr, attribute_filter_pipeline, crud_refactor, templating, mps-ldapauth-revamp]
   pull_request:
-    branches: [ '2.5', '3.0_wip', '2.4', develop, '2.4-develop', misp-stix]
+    branches: [ '2.5', '3.0', develop, '2.4', '2.4-develop', misp-stix]
+
+# A newer push to the same branch or PR cancels the run still going
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
 
 # A workflow run is made up of one or more jobs that can run sequentially or in parallel
 jobs:
@@ -16,22 +21,31 @@ jobs:
   build:
     # The type of runner that the job will run on
     runs-on: ${{ matrix.os }}
+    timeout-minutes: 45
+    continue-on-error: ${{ matrix.experimental == true }}
 
     strategy:
       fail-fast: false
       matrix:
-        # 8.1 stays on jammy (libapache2-mod-php8.1 is in its default repos);
-        # 8.3's mod_php is only shipped by default on noble, so pin it to 24.04.
+        # Each job runs its Ubuntu's own PHP: 8.3 (the floor) on noble, 8.5
+        # on resolute. A PHP newer than the distribution's takes mod_php from
+        # the ondrej PPA (see "Install system deps")
         include:
-          - os: ubuntu-22.04
-            php: '8.1'
           - os: ubuntu-24.04
             php: '8.3'
+          - os: ubuntu-26.04
+            php: '8.5'
 
     # Run MariaDB as a service container (avoids docker client API mismatch in getong/mariadb-action)
     services:
       mariadb:
         image: mariadb:10.11
+        # Throwaway database: give up crash safety for bulk-load speed
+        command: >-
+          --innodb-buffer-pool-size=2G
+          --innodb-flush-log-at-trx-commit=0
+          --innodb-doublewrite=0
+          --innodb-log-file-size=512M
         env:
           MARIADB_ROOT_PASSWORD: bar
           MARIADB_DATABASE: misp
@@ -143,6 +157,7 @@ jobs:
           php-version: ${{ matrix.php }}
           extensions: mysql, mbstring, xml, opcache, readline, redis, gd, apcu
           ini-values: memory_limit=512M
+          coverage: none
 
       - name: Initialize variables
         run: |
@@ -153,8 +168,38 @@ jobs:
         env:
           php_version: ${{ matrix.php }}
         run: |
+          # No man page index rebuild, and (below) no needrestart restarting
+          # a dozen system services after the install
+          sudo rm -f /var/lib/man-db/auto-update
           sudo apt-get -y update --allow-releaseinfo-change
-          sudo apt-get -y install curl python3 python3-pip python3-virtualenv apache2 libapache2-mod-php$php_version
+          # setup-php brings its own PHP builds; mod_php for a PHP newer than
+          # noble's comes from the ondrej PPA
+          from_ppa=false
+          if ! apt-cache show libapache2-mod-php$php_version >/dev/null 2>&1; then
+            sudo add-apt-repository -y ppa:ondrej/php
+            from_ppa=true
+          fi
+          sudo NEEDRESTART_SUSPEND=1 apt-get -y install curl python3 python3-pip python3-dev python3-virtualenv libfuzzy-dev apache2 libapache2-mod-php$php_version
+          if [ "$from_ppa" = true ]; then
+            # setup-php enabled its extensions before the apache2 SAPI existed
+            for ini in /etc/php/$php_version/cli/conf.d/*.ini; do
+              [ -e /etc/php/$php_version/apache2/conf.d/$(basename "$ini") ] || sudo ln -s "$(readlink -f "$ini")" /etc/php/$php_version/apache2/conf.d/
+            done
+            ls /etc/php/$php_version/apache2/conf.d/
+          fi
+
+      # The runner images enable Xdebug (on 26.04 the CLI keeps it despite
+      # coverage: none) and setup-php turns OPcache's JIT on for every SAPI
+      # (99-pecl.ini); production runs neither, and under Ubuntu 26.04's
+      # MemoryDenyWriteExecute the JIT crashes Apache's children
+      - name: PHP as in production
+        env:
+          php_version: ${{ matrix.php }}
+        run: |
+          sudo phpdismod -v "$php_version" -s ALL xdebug pcov || true
+          php -v
+          printf 'opcache.jit = disable\nopcache.jit_buffer_size = 0\n' | sudo tee /etc/php/$php_version/apache2/conf.d/zz-ci-no-jit.ini
+          ls /etc/php/$php_version/apache2/conf.d/
 
       # mod_php (libapache2-mod-php) ships its own php.ini under
       # /etc/php/$ver/apache2/. The default 128M memory_limit isn't
@@ -186,6 +231,24 @@ jobs:
           fi
           grep -E '^\s*opcache.revalidate_freq' "$ini"
 
+      # Ubuntu 26.04's apache2.service keeps /home read-only for Apache
+      # (ProtectHome), where the checkout lives, and forbids executable memory
+      # (MemoryDenyWriteExecute), so PCRE's JIT would warn into the responses
+      - name: Let Apache write to the checkout
+        env:
+          php_version: ${{ matrix.php }}
+        run: |
+          if [ "$(systemctl show -p ProtectHome --value apache2)" != no ]; then
+            sudo mkdir -p /etc/systemd/system/apache2.service.d
+            printf '[Service]\nProtectHome=no\n' | sudo tee /etc/systemd/system/apache2.service.d/ci-checkout.conf
+            sudo systemctl daemon-reload
+          fi
+          if [ "$(systemctl show -p MemoryDenyWriteExecute --value apache2)" = yes ]; then
+            echo 'pcre.jit = 0' | sudo tee -a /etc/php/$php_version/apache2/php.ini > /dev/null
+          fi
+          # only if already running: "Install deps" starts it with the MISP site
+          sudo systemctl try-restart apache2
+
       # Runs a set of commands using the runners shell
       - name: Install deps
         run: |
@@ -209,6 +272,7 @@ jobs:
 
           # Fill database with basic MISP schema
           mysql -h 127.0.0.1 --port 3306 -u root -pbar -e "SET GLOBAL sql_mode = 'STRICT_ALL_TABLES';"
+          mysql -h 127.0.0.1 --port 3306 -u root -pbar -e "SELECT @@innodb_buffer_pool_size, @@innodb_flush_log_at_trx_commit, @@innodb_doublewrite, @@innodb_log_file_size;"
           mysql -h 127.0.0.1 --port 3306 -u root -pbar -e "grant usage on *.* to misp@'%' identified by 'blah';"
           mysql -h 127.0.0.1 --port 3306 -u root -pbar -e "grant all privileges on misp.* to misp@'%';"
           mysql -h 127.0.0.1 --port 3306 -u misp -pblah misp < INSTALL/MARIADB.sql
@@ -286,15 +350,20 @@ jobs:
         # INSTALL/MARIADB.sql no longer exercises the legacy corpus, so this does: the
         # previous release's baseline, carried through every legacy update and then
         # every migration - the path every existing instance takes - has to end up as
-        # the schema a fresh install starts with. Bump the tag when a release moves
-        # the baseline.
+        # the schema a fresh install starts with, once the optional log table upgrade
+        # has run too. Bump the tag when a release moves the baseline.
         run: |
           git fetch --depth 1 origin tag v2.5.45
           mysql -h 127.0.0.1 --port 3306 -u root -pbar -e "create database misp_legacy; grant all privileges on misp_legacy.* to misp@'%';"
           git show v2.5.45:INSTALL/MYSQL.sql | mysql -h 127.0.0.1 --port 3306 -u misp -pblah misp_legacy
+          # what its migrations queue would run against this instance's database
+          app/Console/cake Admin setSetting --force "MISP.background_jobs" false
           MISP_DB_NAME=misp_legacy app/Console/cake Admin runUpgrade
           MISP_DB_NAME=misp_legacy app/Console/cake Admin schemaDiagnostics
           MISP_DB_NAME=misp_legacy app/Console/cake Admin migrationStatus | grep -q "Everything on disk has been applied."
+          MISP_DB_NAME=misp_legacy app/Console/cake LogTables upgrade
+          MISP_DB_NAME=misp_legacy app/Console/cake LogTables finish
+          app/Console/cake Admin setSetting "MISP.background_jobs" true
           app/Console/cake Admin verifyInstallBaseline --connection legacy --database misp
 
       - name: Configure MISP
@@ -307,7 +376,6 @@ jobs:
           app/Console/cake Admin setSetting "MISP.host_org_id" 1
           app/Console/cake Admin setSetting "MISP.email" "info@admin.test"
           app/Console/cake Admin setSetting "MISP.disable_emailing" false
-          app/Console/cake Admin setSetting "MISP.enable_themes" 1
           app/Console/cake Admin setSetting --force "debug" true
           app/Console/cake Admin setSetting "Plugin.CustomAuth_disable_logout" false
           app/Console/cake Admin setSetting "MISP.redis_host" "127.0.0.1"
@@ -348,6 +416,14 @@ jobs:
           sudo python3 -m supervisor.supervisorctl -c /etc/supervisord.conf start all
           sudo python3 -m supervisor.supervisorctl -c /etc/supervisord.conf status
 
+      # ~7M of the 7.5M warninglist entries; no test uses these lists
+      - name: Drop the largest warninglists
+        run: |
+          cd app/files/warninglists/lists
+          rm -rf cisco_top1m cloudflare-top100k cloudflare-top1m cloudflare-top200k \
+            cloudflare-top500k google-chrome-crux-1million hetzner netapi-top1m \
+            nioc-filehash tranco windows-binary-hashes
+
       - name: Update JSON
         run: app/Console/cake Admin updateJSON
 
@@ -359,6 +435,70 @@ jobs:
           sudo systemctl status apache2 --no-pager -l
           sudo apache2ctl -S
           curl -sS http://${HOST}
+
+      # Compares the jobs' PHP and the latency of everything a request touches
+      - name: PHP diagnostics
+        continue-on-error: true
+        run: |
+          php -v
+          php -m | grep -i -E 'xdebug|pcov|opcache' || true
+          cat > app/webroot/ci-php-state.php <<'EOF'
+          <?php
+          header('Content-Type: text/plain');
+          $s = function_exists('opcache_get_status') ? opcache_get_status(false) : false;
+          $st = $s['opcache_statistics'] ?? [];
+          echo PHP_VERSION, ' ', PHP_SAPI, "\n";
+          echo 'opcache: ', json_encode($s ? ['enabled' => $s['opcache_enabled'], 'full' => $s['cache_full'], 'scripts' => $st['num_cached_scripts'] ?? null, 'hits' => $st['hits'] ?? null, 'misses' => $st['misses'] ?? null, 'jit' => $s['jit']['on'] ?? null] : 'unavailable'), "\n";
+          echo 'xdebug: ', var_export(extension_loaded('xdebug'), true), ', pcre.jit: ', ini_get('pcre.jit'), ', revalidate_freq: ', ini_get('opcache.revalidate_freq'), ', assertions: ', ini_get('zend.assertions'), "\n";
+          EOF
+          curl -sS http://${HOST}/ci-php-state.php
+          for i in $(seq 20); do curl -s -o /dev/null -w '%{time_total}\n' http://${HOST}/users/login; done | awk '{s += $1} END {printf "users/login: %.3f s on average over %d requests\n", s / NR, NR}'
+          curl -sS http://${HOST}/ci-php-state.php
+          rm -f app/webroot/ci-php-state.php
+          cat > /tmp/ci-latency.php <<'EOF'
+          <?php
+          function t($label, $n, $f) {
+              $s = hrtime(true);
+              for ($i = 0; $i < $n; $i++) {
+                  $f($i);
+              }
+              printf("%-30s %8.3f ms\n", $label, (hrtime(true) - $s) / 1e6 / $n);
+          }
+          $dsn = 'mysql:host=127.0.0.1;port=3306;dbname=misp_legacy';
+          $pdo = new PDO($dsn, 'misp', 'blah');
+          t('mysql connect', 50, fn() => new PDO($dsn, 'misp', 'blah'));
+          t('mysql SELECT 1', 500, fn() => $pdo->query('SELECT 1')->fetchAll());
+          $pdo->exec('CREATE TABLE ci_latency (i INT) ENGINE=InnoDB');
+          t('mysql INSERT, autocommit', 200, fn($i) => $pdo->exec("INSERT INTO ci_latency VALUES ($i)"));
+          $pdo->exec('DROP TABLE ci_latency');
+          t('redis connect', 50, function () { $r = new Redis(); $r->connect('127.0.0.1', 6379); $r->close(); });
+          $r = new Redis();
+          $r->connect('127.0.0.1', 6379);
+          t('redis PING', 500, fn() => $r->ping());
+          function bcrypt_seconds($options) {
+              password_hash('warm-up', PASSWORD_BCRYPT, $options);
+              $s = hrtime(true);
+              for ($i = 0; $i < 5; $i++) {
+                  $h = password_hash('x', PASSWORD_BCRYPT, $options);
+              }
+              return [password_get_info($h)['options']['cost'], (hrtime(true) - $s) / 1e9 / 5];
+          }
+          [$cost, $default] = bcrypt_seconds([]);
+          [, $cost10] = bcrypt_seconds(['cost' => 10]);
+          printf("bcrypt hash: default cost %d %.3f s, cost 10 %.3f s\n", $cost, $default, $cost10);
+          file_put_contents('/tmp/ci-bcrypt-seconds', sprintf('%.4f', $default));
+          EOF
+          php /tmp/ci-latency.php
+          for i in $(seq 20); do curl -s -o /dev/null -w '%{time_total}\n' -H "Authorization: $AUTH" -H 'Accept: application/json' http://${HOST}/servers/getVersion; done | awk '{s += $1} END {printf "servers/getVersion, curl: %.3f s on average over %d requests\n", s / NR, NR}'
+          ./venv/bin/python - <<'EOF'
+          import os, time, requests
+          s = requests.Session()
+          h = {'Authorization': os.environ['AUTH'], 'Accept': 'application/json'}
+          t = time.perf_counter()
+          for _ in range(20):
+              s.get('http://%s/servers/getVersion' % os.environ['HOST'], headers=h)
+          print('servers/getVersion, python requests: %.3f s on average over 20 requests' % ((time.perf_counter() - t) / 20))
+          EOF
 
       - name: Check if dependencies working as expected
         run: |
@@ -378,7 +518,37 @@ jobs:
         run: |
           ./app/Vendor/bin/parallel-lint --exclude app/Lib/cakephp/ --exclude app/Vendor/ -e php,ctp app/
           python3 tests/value_oracle/lint_value_columns.py --strict
-          sudo -u www-data ./app/Vendor/bin/phpunit app/Test/
+          sudo -u www-data ./app/Vendor/bin/phpunit --verbose app/Test/
+
+      - name: Run DB tests
+        # Each file boots the application, so it gets a process of its own. A
+        # skipped test exits 0 but never ran here, so it fails the step too.
+        run: |
+          files=$(grep -l "getenv('ATTRIBUTE_VALUE_DB_TESTS')" app/Test/*.php)
+          test -n "$files" || { echo "::error::No DB tests found"; exit 1; }
+          failed=
+          for f in $files; do
+            echo "::group::$f"
+            junit=/tmp/$(basename "$f" .php).xml
+            if ! sudo -u www-data env CI="$CI" ATTRIBUTE_VALUE_DB_TESTS=1 \
+                ./app/Vendor/bin/phpunit --verbose --log-junit "$junit" "$f" \
+                || grep -q '<skipped' "$junit"; then
+              failed="$failed $f"
+            fi
+            echo "::endgroup::"
+          done
+          test -z "$failed" || { echo "::error::Failed or skipped:$failed"; exit 1; }
+
+      - name: Run offline unit tests
+        run: |
+          node --version
+          node --test app/Test/js/*.test.mjs
+          for f in tests/js/*.test.js; do PHP_BIN=php node "$f"; done
+          php tests/translation_smoke.php
+          . ./venv/bin/activate
+          python -m pytest -v -rs tests/test_yara_comment_out.py tests/test_yara_permissive_plyara.py
+          python -m pytest -v -rs tests/value_oracle tests/test_translation_validation.py
+          deactivate
 
       - name: Clone test files
         uses: actions/checkout@v5
@@ -386,40 +556,102 @@ jobs:
           repository: viper-framework/viper-test-files
           path: PyMISP/tests/viper-test-files
 
-      - name: Run tests
+      # One step per suite, so each gets its own timing. A failing suite
+      # skips the rest, as it can leave the instance in a changed state.
+      - name: "Run tests: curl"
+        working-directory: tests
         run: |
-          pushd tests
+          echo "$(date +%s) curl" >> /tmp/ci-suite-marks
           ./curl_tests_GH.sh $AUTH $HOST
-          popd
 
+      - name: "Run tests: STIX and framing"
+        run: |
+          echo "$(date +%s) STIX and framing" >> /tmp/ci-suite-marks
           sudo chmod -R g+ws `pwd`/app/tmp/logs
-
           . ./venv/bin/activate
-          python -m pytest -v tests/test_misp_framing.py tests/test_misp2stix2_wrapper.py tests/test_stix2misp_wrapper.py tests/test_stix1_import_wrapper.py
-          pushd PyMISP
+          python -m pytest -v -rs tests/test_misp_framing.py tests/test_misp2stix2_wrapper.py tests/test_stix2misp_wrapper.py tests/test_stix1_import_wrapper.py
+
+      - name: "Run tests: PyMISP mispevent"
+        working-directory: PyMISP
+        run: |
+          echo "$(date +%s) PyMISP mispevent" >> /tmp/ci-suite-marks
+          . ../venv/bin/activate
           cp tests/keys.py .
-          python -m pytest -v --durations=0 tests/test_mispevent.py
+          python -m pytest -v -rs --durations=0 tests/test_mispevent.py
+
+      - name: "Run tests: PyMISP comprehensive"
+        working-directory: PyMISP
+        run: |
+          echo "$(date +%s) PyMISP comprehensive" >> /tmp/ci-suite-marks
+          . ../venv/bin/activate
+          cp tests/keys.py .
           # 3.0 has no STIX 1 JSON export
-          python -m pytest -v --durations=0 tests/testlive_comprehensive.py --deselect tests/testlive_comprehensive.py::TestComprehensive::test_search_stix1
-          popd
+          PYMISP_FAST_MODE=1 python -m pytest -v -rs --durations=0 tests/testlive_comprehensive.py --deselect tests/testlive_comprehensive.py::TestComprehensive::test_search_stix1
+
+      - name: "Run tests: comprehensive local"
+        run: |
+          echo "$(date +%s) comprehensive local" >> /tmp/ci-suite-marks
+          . ./venv/bin/activate
           python tests/testlive_comprehensive_local.py -v
+
+      - name: "Run tests: sync"
+        run: |
+          echo "$(date +%s) sync" >> /tmp/ci-suite-marks
+          . ./venv/bin/activate
           python tests/testlive_sync.py -v
+
+      - name: "Run tests: security"
+        run: |
+          echo "$(date +%s) security" >> /tmp/ci-suite-marks
+          . ./venv/bin/activate
           python tests/testlive_security.py -v
+
+      - name: "Run tests: AI UX"
+        run: |
+          echo "$(date +%s) AI UX" >> /tmp/ci-suite-marks
+          . ./venv/bin/activate
           python tests/testlive_ai_ux.py -v
-          python tests/testregressions.py -v
+
+      - name: "Run tests: regressions"
+        run: |
+          echo "$(date +%s) regressions" >> /tmp/ci-suite-marks
+          . ./venv/bin/activate
+          MISP_ERROR_LOG=`pwd`/app/tmp/logs/error.log python tests/testregressions.py -v
+
+      - name: "Run tests: event addtag"
+        run: |
+          echo "$(date +%s) event addtag" >> /tmp/ci-suite-marks
+          . ./venv/bin/activate
+          python tests/testlive_event_addtag.py -v
+
+      - name: "Run tests: event mass actions"
+        run: |
+          echo "$(date +%s) event mass actions" >> /tmp/ci-suite-marks
+          . ./venv/bin/activate
+          python tests/testlive_event_mass_actions.py -v
+
+      - name: "Run tests: event templates"
+        run: |
+          echo "$(date +%s) event templates" >> /tmp/ci-suite-marks
+          . ./venv/bin/activate
+          DB_HOST=127.0.0.1 DB_PASS=blah python tests/testlive_event_templates.py -v
+
+      - name: "Run tests: dummy events and feed validation"
+        run: |
+          echo "$(date +%s) dummy events" >> /tmp/ci-suite-marks
+          . ./venv/bin/activate
           cp PyMISP/tests/keys.py PyMISP/examples/events/
           pushd PyMISP/examples/events/
           python ./create_massive_dummy_events.py -l 5 -a 30
           popd
-          pip install jsonschema
           python tools/misp-feed/validate.py
-          deactivate
 
       # Deliberately after the other suites: this switches the instance to
       # LDAP authentication, which changes how every subsequent form login
       # behaves. Nothing after this point logs in through the web form.
       - name: Run LdapAuth tests
         run: |
+          echo "$(date +%s) LdapAuth" >> /tmp/ci-suite-marks
           # Writing an LdapAuth block is what loads the plugin -- bootstrap
           # does `if (Configure::read('LdapAuth')) CakePlugin::load(...)`.
           # `cake Admin setSetting` cannot be used: LdapAuth.* keys are not in
@@ -447,7 +679,7 @@ jobs:
           }' > /dev/null
 
           . ./venv/bin/activate
-          python -m pytest tests/ldapauth -v --durations=0
+          python -m pytest tests/ldapauth -v -rs --durations=0
           deactivate
         env:
           MISP_URL: http://localhost
@@ -457,6 +689,7 @@ jobs:
           # defaults" that the local misp-docker setup relies on.
           MISP_CONTAINER: ""
           MISP_PHP_USER: ""
+          MISP_APP_DIR: ${{ github.workspace }}
           MISP_CONFIG_SCRIPT: tests/modify_config.php
           MISP_CONFIG_FILE: app/Config/config.php
           # opcache.revalidate_freq is 0 here, so no settle time is needed.
@@ -473,8 +706,21 @@ jobs:
           # but does not turn on; if it is empty the ldapUseMemberOf test
           # skips rather than failing.
 
+      - name: Requests per suite
+        if: ${{ !cancelled() }}
+        continue-on-error: true
+        run: python3 tests/ci_request_counts.py /tmp/ci-suite-marks /tmp/ci-bcrypt-seconds < /var/log/apache2/misp.local_access.log
+
       - name: Check requirements.txt
         run: python tests/check_requirements.py
+
+      - name: Audit PHP dependencies
+        if: ${{ !cancelled() }}
+        working-directory: app
+        env:
+          # Two dependencies are abandoned upstream: list them, don't fail
+          COMPOSER_AUDIT_ABANDONED: report
+        run: composer audit --no-dev
 
       - name: System logs
         if: ${{ always() }}

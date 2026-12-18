@@ -1,19 +1,7 @@
 // Pivot Explorer — the object-reference graph on the event view's
-// "Pivot Explorer" tab (Elements/Events/View/event_pivot_explorer.ctp), and the
-// factory other graphs of MISP records build on (window.MispPivotExplorer).
-//
-// The element owns the markup and the server-side values; this file owns all
-// behaviour. The event page's config is read off #pe-card's data-* attributes:
-//
-//   [data-pe-event-id]     event whose graph is fetched from /events/graph/{id}.json
-//   [data-pe-baseurl]      MISP $baseurl, prefixed onto every request
-//   [data-pe-can-edit]     "1" when the viewer may add object references
-//   [data-pe-can-tag]      "1" when the viewer may edit the event's tags
-//   [data-pe-can-cluster]  "1" when the viewer may edit its galaxy clusters
-//   [data-pe-value-card]   "1" when MISP.value_hover_card is on
-//   [data-pe-can-enrich]   "1" when the viewer may run enrichment modules
-//   [data-pe-lib-missing]  translated error: pivotick failed to load
-//   [data-pe-load-failed]  translated error: the event fetch failed
+// "Pivot Explorer" tab, and the factory other graphs of MISP records build on
+// (window.MispPivotExplorer). The event tab itself is started by
+// event-pivot-explorer.js, which reads its config off #pe-card.
 //
 // Requires window.Pivotick (pivotick.iife.js) and window.MispPivotNodes
 // (misp-pivot-nodes.js, the node drawings); the element's assetLoader call
@@ -44,6 +32,15 @@
     //                               this stored graph, and the Save pill writes it
     //   graphUuid()               → the stored graph the canvas draws: while it
     //                               is the active one, nothing is offered to it
+    //   openGraph(uuid)           → shows a graph just saved from the canvas;
+    //                               its page opens in a new tab without it
+    //   graphSwitch(kit)          → { type, uuid, structureUrl }: the record whose
+    //                               saved graphs the top bar offers to open;
+    //                               structureUrl opens the record's own graph
+    //   collect: true             → "Save canvas as collection…"
+    //   copyOf()                  → { uuid, name, type }, the collection drawn,
+    //                               when the user cannot edit it: "Copy as my
+    //                               collection…"; null offers neither
     //
     // A hook left out keeps the event page's behaviour.
     function createExplorer(host) {
@@ -778,16 +775,17 @@
             };
         }
 
-        // At rest the library's ring and count; zoomed in, the deck chip. A group
-        // is spaced like an element, so its chip clears its neighbours' and
-        // engages at the same zoom.
+        // At rest the library's ring and count, scaled up; zoomed in, the deck
+        // chip. A group is spaced like an element, so its chip clears its
+        // neighbours' and engages at the same zoom.
         function groupStyle(info, base) {
             var view = groupView(info);
             var marks = groupEnrichmentBadges(info);
-            return {
+            var counts = ((base && base.tiers) || []).map(function (t) { return scaledTier(t, GROUP_SCALE); });
+            return Object.assign({}, base && scaledRest(base, GROUP_SCALE), {
                 layoutSize: LAYOUT_SIZE,
                 badges: marks.length ? function () { return groupEnrichmentBadges(info); } : undefined,
-                tiers: ((base && base.tiers) || []).concat(hasChips ? [{
+                tiers: counts.concat(hasChips ? [{
                     width: CHIP.width, height: CHIP.height,
                     minRenderedSize: 2 * LAYOUT_SIZE * CHIP_FROM_ZOOM,
                     style: {
@@ -795,7 +793,7 @@
                         html: function () { return window.MispPivotNodes.groupCard(view); }
                     }
                 }] : [])
-            };
+            });
         }
 
         // The open group's chip reads as the closed one's label.
@@ -997,6 +995,48 @@
             };
         }
 
+        // The S drawing at rest, scaled up. Only the drawing grows: the layout
+        // spacing (LAYOUT_SIZE), the chip threshold and the label's type size
+        // stay where they were.
+        var REST_SCALE = 1.5;
+        // A group at rest is drawn a little larger than the elements around it.
+        var GROUP_SCALE = 1.66;
+
+        // A custom shape's path is drawn at its own coordinates, not from
+        // `size`, so it is scaled here. An arc's rotation and flags stay as is.
+        function scalePath(d, k) {
+            return d.replace(/([a-z])([^a-z]*)/gi, function (_, cmd, args) {
+                var nums = args.match(/-?(?:\d+\.?\d*|\.\d+)(?:e[-+]?\d+)?/gi) || [];
+                var arc = cmd.toLowerCase() === 'a';
+                return cmd + nums.map(function (n, i) {
+                    return arc && i % 7 >= 2 && i % 7 <= 4 ? n : +(n * k).toFixed(3);
+                }).join(' ');
+            });
+        }
+
+        function scaledRest(style, k) {
+            if (k === 1 || typeof style.size !== 'number') return style;
+            var out = Object.assign({}, style, { size: style.size * k });
+            if (style.shape && typeof style.shape.d === 'string') {
+                out.shape = Object.assign({}, style.shape, { d: scalePath(style.shape.d, k) });
+            }
+            // Pivotick derives a label's type from `size`; held at what it was.
+            if (out.textFontSize === undefined) out.textFontSize = Math.max(12, style.size * 0.45);
+            return out;
+        }
+
+        // A tier's HTML zoomed by k, so it is measured and centred at the size
+        // it shows and stays on the scaled shape beneath it.
+        function scaledTier(tier, k) {
+            var html = tier.style && tier.style.html;
+            if (k === 1 || typeof html !== 'function') return tier;
+            return Object.assign({}, tier, { style: Object.assign({}, tier.style, { html: function () {
+                var el = html.apply(this, arguments);
+                if (el instanceof HTMLElement) el.style.zoom = k;
+                return el;
+            } }) });
+        }
+
         function mispNodeStyles() {
             var N = window.MispPivotNodes;
             var rest = N.options({
@@ -1011,7 +1051,7 @@
             });
             var map = {};
             Object.keys(rest).forEach(function (entity) {
-                map[entity] = Object.assign(withBadges(rest[entity]), {
+                map[entity] = Object.assign(withBadges(scaledRest(rest[entity], REST_SCALE)), {
                     tiers:      hasChips ? [{ width: CHIP.width, height: CHIP.height,
                                               minRenderedSize: 2 * LAYOUT_SIZE * CHIP_FROM_ZOOM,
                                               style: withBadges(chip[entity]) }] : undefined,
@@ -1236,7 +1276,8 @@
         }
 
         function nodeBadges(node) {
-            return analystBadges(node).concat(feedHitBadges(node), tagBadges(node), enrichmentBadges(node), originBadges(node));
+            return analystBadges(node).concat(feedHitBadges(node), tagBadges(node), enrichmentBadges(node), originBadges(node),
+                                              host.badges ? host.badges(node) : []);
         }
 
         function originBadges(node) {
@@ -1731,10 +1772,10 @@
             var out = [];
             function own(uuid) {
                 var a = index.byUuid[uuid] || {};
-                return { uuid: uuid, name: a.object_relation || a.type, value: a.value };
+                return { uuid: uuid, name: a.object_relation || a.type, type: a.type, value: a.value };
             }
             function drawn(d) {
-                return { uuid: d.uuid, name: d.object_relation || d['attr-type'], value: d.value };
+                return { uuid: d.uuid, name: d.object_relation || d['attr-type'], type: d['attr-type'], value: d.value };
             }
             nodes.forEach(function (n) {
                 var d = n.getData() || {};
@@ -3096,6 +3137,181 @@
             };
         }
 
+        /* ── pivot: where else a value appears ─────────────────── */
+        // Other attributes holding the same values, newest first, each landed in
+        // its object beside its event's card. Matched on the value rather than
+        // read from the correlation table, so it needs no page event.
+        var WHERE_ELSE_PIVOT = 'where-else';
+        // What one run lands (ValueGraph::PIVOT_BUDGET).
+        var OCCURRENCE_BUDGET = 200;
+
+        // The relations an object files the values under, from its held attributes.
+        function heldRelations(obj) {
+            var held = {};
+            (obj.holds || []).forEach(function (uuid) { held[uuid] = true; });
+            var names = {};
+            (obj.Attribute || []).forEach(function (a) {
+                if (held[a.uuid] && a.object_relation) names[a.object_relation] = true;
+            });
+            return Object.keys(names).sort().join(', ');
+        }
+
+        // Occurrences as the explorer lands elements: each object closed with its
+        // attributes, each event-level attribute free, each beside its event card,
+        // and every one joined to the node `holderOf` names for it.
+        function landOccurrences(land, slice, holderOf, kind) {
+            kind = kind || 'occurrence';
+            var cards = slice.events || {};
+            mergePriorities(slice.ui_priorities);
+            function card(id) {
+                var c = cards[id];
+                return c ? land.node(eventCardNode(c)) : null;
+            }
+            (slice.Object || []).forEach(function (obj) {
+                var c = cards[obj.event_id] || {};
+                var node = foreignObjectNode(obj, provenance(obj.event_id, c.uuid));
+                var held = {};
+                (obj.holds || []).forEach(function (uuid) { held[uuid] = true; });
+                node.children.forEach(function (child) {
+                    if (held[child.data.uuid]) child.data.holds_value = true;
+                });
+                var id = land.node(node);
+                var cid = card(obj.event_id);
+                if (cid) land.edge(inEventEdge(id, cid));
+                var hid = holderOf(obj);
+                if (hid) {
+                    if (kind === 'occurrence') node.data.occurrence_of = hid;
+                    land.edge({ id: kind + ':' + hid + ':' + id, from: hid, to: id,
+                                data: { kind: kind, label: heldRelations(obj) } });
+                }
+            });
+            (slice.Attribute || []).forEach(function (a) {
+                var c = cards[a.event_id] || {};
+                var data = attributeNodeData(a, provenance(a.event_id, c.uuid));
+                var id = land.node({ id: 'attr:' + a.uuid, data: data });
+                var cid = card(a.event_id);
+                if (cid) land.edge(inEventEdge(id, cid));
+                var hid = holderOf(a);
+                if (hid) {
+                    if (kind === 'occurrence') data.occurrence_of = hid;
+                    land.edge({ id: kind + ':' + hid + ':' + id, from: hid, to: id,
+                                data: { kind: kind, label: a.type || '' } });
+                }
+            });
+        }
+
+        function drawnElementUuids() {
+            var out = [];
+            (_graph ? _graph.getMutableNodes() : []).forEach(function (n) {
+                var d = n.getData() || {};
+                if ((d.type === 'object' || d.type === 'attribute') && d.uuid) out.push(d.uuid);
+            });
+            return out.sort();
+        }
+
+        function occurrenceFacets(c) {
+            function options(counts, label) {
+                return Object.keys(counts || {}).map(function (k) {
+                    return { label: label ? label(k) : k, value: k, count: counts[k] };
+                }).sort(function (a, b) { return b.count - a.count; });
+            }
+            return [
+                { key: 'template', label: 'Object', type: 'multiselect',
+                  options: options(c.by_template, function (k) { return k === '' ? 'Not in an object' : k; }) },
+                { key: 'org', label: 'Creator org', type: 'multiselect',
+                  options: (c.by_org || []).map(function (o) { return { label: o.name, value: String(o.id), count: o.count }; }) },
+                { key: 'year', label: 'Year', type: 'multiselect',
+                  options: options(c.by_year).sort(function (a, b) { return b.value.localeCompare(a.value); }) }
+            ];
+        }
+
+        // spec: { id, label, kind, applies(node), valuesOf(nodes), holderOf(nodes) → unit → node id }
+        function occurrencesPivot(spec) {
+            var cache = {};
+            function body(nodes, narrowing, count) {
+                narrowing = narrowing || {};
+                return { values: spec.valuesOf(nodes), exclude: drawnElementUuids(),
+                         template: narrowing.template || [], org: narrowing.org || [],
+                         year: narrowing.year || [], count: count };
+            }
+            function ask(b, signal) {
+                var key = JSON.stringify(b);
+                if (!cache[key]) {
+                    cache[key] = postJson('/values/graphOccurrences.json', b, signal).catch(function (err) {
+                        delete cache[key];
+                        throw err;
+                    });
+                }
+                return cache[key];
+            }
+            return {
+                id:            spec.id,
+                label:         spec.label,
+                maxCandidates: OCCURRENCE_BUDGET,
+                appliesTo:     function (nodes) { return nodes.filter(spec.applies); },
+                summarize: function (nodes, narrowing, ctx) {
+                    // `total` is what a run lands; `matched` the whole set.
+                    return ask(body(nodes, narrowing, true), ctx && ctx.signal).then(function (c) {
+                        return { total: Math.min(c.total || 0, OCCURRENCE_BUDGET), matched: c.total || 0,
+                                 facets: occurrenceFacets(c) };
+                    });
+                },
+                fetch: function (nodes, narrowing, ctx) {
+                    return ask(body(nodes, narrowing, false), ctx && ctx.signal).then(function (slice) {
+                        var land = landing();
+                        landOccurrences(land, slice, spec.holderOf(nodes), spec.kind);
+                        return land.result();
+                    });
+                }
+            };
+        }
+
+        // MISP stores a composite value as two, and matches each on its own.
+        function valuePartsOf(a) {
+            var v = a.value == null ? '' : String(a.value);
+            var at = String(a.type || '').indexOf('|') !== -1 ? v.indexOf('|') : -1;
+            return (at === -1 ? [v] : [v.slice(0, at), v.slice(at + 1)]).filter(Boolean);
+        }
+
+        function valueHolders(nodes) {
+            return nodes.map(function (n) {
+                var parts = [];
+                attributesOf([n]).forEach(function (a) { parts = parts.concat(valuePartsOf(a)); });
+                return { id: n.id, parts: parts };
+            });
+        }
+
+        function whereElsePivot() {
+            return occurrencesPivot({
+                id:      WHERE_ELSE_PIVOT,
+                label:   'Where else this appears',
+                kind:    'correlation',
+                applies: function (n) { return valueHolders([n])[0].parts.length > 0; },
+                valuesOf: function (nodes) {
+                    var seen = {};
+                    valueHolders(nodes).forEach(function (h) { h.parts.forEach(function (p) { seen[p] = true; }); });
+                    return Object.keys(seen);
+                },
+                holderOf: function (nodes) {
+                    var byValue = {};
+                    valueHolders(nodes).forEach(function (h) {
+                        h.parts.forEach(function (p) { if (!(p in byValue)) byValue[p] = h.id; });
+                    });
+                    return function (unit) {
+                        var attrs = unit.Attribute ? unit.Attribute.filter(function (a) {
+                            return (unit.holds || []).indexOf(a.uuid) !== -1;
+                        }) : [unit];
+                        for (var i = 0; i < attrs.length; i++) {
+                            var a = attrs[i];
+                            var hit = byValue[String(a.value)] || byValue[String(a.value1)] || byValue[String(a.value2)];
+                            if (hit) return hit;
+                        }
+                        return null;
+                    };
+                }
+            });
+        }
+
         // The library caches summaries until told otherwise, and what this pivot
         // offers is exactly what the canvas lacks.
         function watchElementPivot(graph) {
@@ -3106,6 +3322,7 @@
                 graph.pivots.invalidate(SURROUNDINGS_PIVOT);
                 Object.keys(CARD_SLICES).forEach(function (k) { graph.pivots.invalidate(CARD_SLICES[k].id); });
                 graph.pivots.invalidate(MORE_CORRELATIONS_PIVOT);
+                graph.pivots.invalidate(WHERE_ELSE_PIVOT);
                 _cardElements = {};
             };
             graph.on('nodeAdd', drop);
@@ -3543,6 +3760,7 @@
         function graphItemOf(node) {
             if (!node || typeof node.getData !== 'function') return null;
             var d = node.getData() || {};
+            if (d.standalone_uuid) return { type: 'StandaloneObject', uuid: d.standalone_uuid, label: d.label || d.name };
             // A module answer saved into the event is the record it became
             var pivots = _graph && _graph.pivots;
             var id = (pivots && typeof pivots.canonicalId === 'function' && pivots.canonicalId(node)) || node.id;
@@ -3562,7 +3780,7 @@
         }
 
         /* ── the links MISP holds between what is on the canvas ── */
-        // An edge of /workspaces/data or /edges as the explorer draws it,
+        // An edge of /analyst_graphs/data or /edges as the explorer draws it,
         // its ends ("Type:uuid") resolved to node ids by endId; null when an
         // end is not drawn. Contains is the object drawing its attributes.
         function storedEdge(e, endId) {
@@ -3608,11 +3826,13 @@
                 }
                 idsOf[key].push(node.id);
             });
+            // What the workspace holds of it, for the node menu to say
+            if (window.IntelGraphActions && items.length) window.IntelGraphActions.lookup(items);
             // Only what landed can bring a link; a removal takes its own along.
             if (!fresh || items.length < 2) return;
             _linksAsked = {};
             Object.keys(idsOf).forEach(function (k) { _linksAsked[k] = true; });
-            postJson('/workspaces/edges.json', { nodes: items }).then(function (out) {
+            postJson('/analyst_graphs/edges.json', { nodes: items }).then(function (out) {
                 if (g !== _graph) return;
                 var valueOf = {};
                 (out.Value || []).forEach(function (v) { valueOf[v.sha256] = v.value; });
@@ -3656,38 +3876,58 @@
             soon();
         }
 
-        // The canvas is the active graph itself: all it draws is already there.
-        function drawsActive() {
-            var a = window.IntelGraph && window.IntelGraph.active();
-            var own = host.graphUuid ? host.graphUuid() : (_savedGraph && _savedGraph.uuid);
-            return !!a && !!own && String(a.uuid).toLowerCase() === String(own).toLowerCase();
-        }
-
-        // Offered where the page has IntelGraph: to a writer of graphs. The
-        // explorer is a graph itself, so it says which graph the add feeds.
-        function graphEntry(text) {
-            return {
-                text:      text,
-                title:     'Adds it to your active workspace, the one the navbar names',
-                iconClass: 'misp-icon misp-icon-analyst-graph misp-simple',
-                visible:   function (el) {
-                    return !!window.IntelGraphActions && !drawsActive() && graphItems(el).length > 0;
+        // The add control, offered where the page has IntelGraph: to whoever
+        // may add to a collection. Add to workspace, or In workspace ✓ and
+        // Remove from workspace; then Add to another collection… and New
+        // collection with this…. The explorer is a graph itself, so it says
+        // where the add goes.
+        function addEntries(several) {
+            function actions() { return window.IntelGraphActions; }
+            function usable(el) { return !!actions() && graphItems(el).length > 0; }
+            function held(el) { return usable(el) && actions().state(graphItems(el)) === 'in'; }
+            function at(e) { return e && { x: e.clientX, y: e.clientY }; }
+            return [
+                {
+                    text:      several ? 'Add the selection to the workspace' : 'Add to workspace',
+                    title:     'Adds it to your workspace, the collection the navbar names',
+                    iconClass: 'misp-icon misp-icon-analyst-graph misp-simple',
+                    visible:   function (el) { return usable(el) && !held(el); },
+                    onclick:   function (e, el) { actions().add(graphItems(el), at(e)); }
                 },
-                onclick:   function (e, el) {
-                    window.IntelGraphActions.add(graphItems(el), e && { x: e.clientX, y: e.clientY });
+                {
+                    text:      'In workspace ✓ — show in the dock',
+                    iconClass: 'fas fa-check',
+                    visible:   held,
+                    onclick:   function (e, el) { actions().reveal(graphItems(el)); }
+                },
+                {
+                    text:      'Remove from workspace',
+                    iconClass: 'fas fa-folder-minus',
+                    visible:   held,
+                    onclick:   function (e, el) { actions().remove(graphItems(el)); }
+                },
+                {
+                    text:      several ? 'Add the selection to another collection…' : 'Add to another collection…',
+                    iconClass: 'fas fa-folder-plus',
+                    visible:   usable,
+                    onclick:   function (e, el) { actions().other(graphItems(el), at(e)); }
+                },
+                {
+                    text:      several ? 'New collection with the selection…' : 'New collection with this…',
+                    iconClass: 'fas fa-circle-plus',
+                    visible:   usable,
+                    onclick:   function (e, el) { actions().newWith(graphItems(el), at(e)); }
                 }
-            };
+            ];
         }
 
         // The library's own menu for several selected nodes.
         function selectionMenu() {
-            return [saveEntry('Save selection'), graphEntry('Add selection to active workspace')];
+            return [saveEntry('Save selection')].concat(addEntries(true));
         }
 
         function nodeMenu() {
-            return [
-                saveEntry('Save this element'),
-                graphEntry('Add to active workspace'),
+            return [saveEntry('Save this element')].concat(addEntries(false), [
                 {
                     text:      'Open its event',
                     iconClass: 'fas fa-external-link-alt',
@@ -3715,7 +3955,7 @@
                     visible:   function (el) { var d = menuData(el); return !!d && d.type === 'attribute' && d.value !== ''; },
                     onclick:   function (e, el) { copyValue(menuData(el).value); }
                 }
-            ].concat(annotateMenu());
+            ], annotateMenu());
         }
 
         /* ── canvas menu: taking fetched correlations back off ─── */
@@ -3745,7 +3985,7 @@
                 iconClass: 'fas fa-eraser',
                 visible:   holdsFetchedCorrelations,
                 onclick:   removeFetchedCorrelations
-            }].concat(saveGraphMenu());
+            }].concat(saveGraphMenu(), [collectEntry()]);
         }
 
         /* ── the canvas kept as an analyst graph ───────────────── */
@@ -3955,11 +4195,15 @@
         // answers are kept whole unless `answers` is 'leave'; anything else
         // that is not a MISP record (a feed, a server, a tag) cannot be kept,
         // and is named in `dropped`, as is an answer over a limit; a child
-        // left out with its parent goes unnamed.
-        function canvasDocument(answers) {
+        // left out with its parent goes unnamed. `only`, canvas ids, keeps
+        // those nodes and what is drawn inside them, without the notes.
+        function canvasDocument(answers, only) {
             var nodes = [], dropped = [], answerCount = 0, sizes = {};
             var into = enrichmentEdgesByTarget(_graph);
-            var grouping = canvasGrouping();
+            var within = only ? function (node) {
+                return !!only[node.id] || !!(node.isChild && node.parentNode && only[node.parentNode.id]);
+            } : null;
+            var grouping = canvasGrouping(within);
             var refOf = {};
             function keep(out, node) {
                 if (grouping.pulledOut[node.id]) out.pulled_out = true;
@@ -3968,6 +4212,7 @@
                 refOf[node.id] = out;
             }
             _graph.getMutableNodes().forEach(function (node) {
+                if (within && !within(node)) return;
                 var item = graphItemOf(node);
                 if (!item && isAnswerNode(node)) {
                     answerCount++;
@@ -3987,7 +4232,7 @@
             });
             var doc = { version: 1, nodes: nodes, groups: grouping.groups };
             if (Object.keys(grouping.rules).length) doc.view = { rules: grouping.rules };
-            var notes = _graph.getNotes().map(function (note) {
+            var notes = within ? [] : _graph.getNotes().map(function (note) {
                 return noteItem(note, function (node) { return refOf[node.id] || null; });
             });
             if (notes.length) doc.notes = notes;
@@ -4136,8 +4381,8 @@
         // on what they are.
         function savedSummary(kept, dropped) {
             var text = plural(kept, 'element', 'elements') + ' kept.'
-                + (dropped.length === 1 ? ' 1 more cannot be kept in a workspace and is left out.'
-                    : dropped.length ? ' ' + dropped.length + ' more cannot be kept in a workspace and are left out.'
+                + (dropped.length === 1 ? ' 1 more cannot be kept in a graph and is left out.'
+                    : dropped.length ? ' ' + dropped.length + ' more cannot be kept in a graph and are left out.'
                     : '');
             if (!dropped.length) return el('p', 'pe-save-graph-summary', text);
             var notice = el('details', 'pe-save-graph-left-out');
@@ -4177,8 +4422,11 @@
             });
             _graph.notifier.success(title, '“' + saved.name + '”', {
                 action: {
-                    label:   'Open workspace',
-                    onClick: function () { openInTab('/workspaces/view/' + encodeURIComponent(saved.uuid)); }
+                    label:   'Open graph',
+                    onClick: function () {
+                        if (host.openGraph) host.openGraph(saved.uuid);
+                        else openInTab('/analyst_graphs/view/' + encodeURIComponent(saved.uuid));
+                    }
                 }
             });
         }
@@ -4218,7 +4466,7 @@
         // Where the canvas's module answers go: into the graph, into this
         // event as records first, or nowhere.
         function answersChoice(count, onChange) {
-            var options = [['keep', 'Keep in the workspace']];
+            var options = [['keep', 'Keep in the graph']];
             if (eventId && canEdit) options.push(['event', 'Add to this event first']);
             options.push(['leave', 'Leave out']);
             var box = el('fieldset', 'pe-save-graph-answers');
@@ -4269,7 +4517,7 @@
             var doc = canvasDocument(answers);
             var kept = doc.document.nodes.length;
             if (!kept) {
-                _graph.notifier.warning('Nothing to save', 'No element on the canvas is a MISP record a workspace can hold.');
+                _graph.notifier.warning('Nothing to save', 'No element on the canvas is a MISP record a graph can hold.');
                 return Promise.resolve();
             }
 
@@ -4283,15 +4531,19 @@
             description.name = 'description';
             description.rows = 2;
             var dist = selectOf('distribution', graphSharing.levels, graphSharing.default);
-            var sg = selectOf('sharing_group_id', [['', '—']].concat(graphSharing.sharingGroups), '');
+            var sg = selectOf('sharing_group_id', [['', '—']].concat(graphSharing.sharingGroups), graphSharing.sharingGroup || '');
             var sgRow = formRow('Sharing group', sg);
+            var wider = el('div', 'pe-save-graph-wider');
+            wider.setAttribute('role', 'status');
+            // Only a collection can be the workspace
             var activate = el('input');
             activate.name = 'activate';
             activate.type = 'checkbox';
-            activate.checked = true;
+            activate.checked = target.type === 'Collection';
             var activateRow = el('label', 'pe-save-graph-check');
             activateRow.appendChild(activate);
-            activateRow.appendChild(document.createTextNode(' Make it my active workspace: “Add to workspace” feeds it'));
+            activateRow.appendChild(document.createTextNode(' Make this collection my workspace, laid out by this graph'));
+            activateRow.hidden = target.type !== 'Collection';
             var summary = savedSummary(kept, doc.dropped);
             var error = el('div', 'pvt-form-error');
 
@@ -4299,6 +4551,7 @@
             form.appendChild(formRow('Description', description));
             form.appendChild(formRow('Distribution', dist));
             form.appendChild(sgRow);
+            form.appendChild(wider);
             var size = sizeBlock(documentSize(doc.document, graphSharing.limits), []);
             var tooLarge = false;
             // The size, and whether Save may go on, for the document as it now stands
@@ -4329,14 +4582,30 @@
             form.appendChild(summary);
             form.appendChild(size);
             form.appendChild(error);
-            sgRow.hidden = dist.value !== '4';
-            dist.addEventListener('change', function () { sgRow.hidden = dist.value !== '4'; });
+            // Said when the graph would reach beyond the record it hangs on
+            function sharingChanged() {
+                sgRow.hidden = dist.value !== '4';
+                var words = window.IntelGraph && window.IntelGraph.widerNote
+                    ? window.IntelGraph.widerNote(graphSharing.target, { distribution: +dist.value, sharing_group_id: dist.value === '4' ? sg.value : null })
+                    : null;
+                wider.textContent = '';
+                wider.hidden = !words;
+                if (words) {
+                    var mark = el('i', 'fas fa-triangle-exclamation');
+                    mark.setAttribute('aria-hidden', 'true');
+                    wider.appendChild(mark);
+                    wider.appendChild(document.createTextNode(' ' + words));
+                }
+            }
+            sharingChanged();
+            dist.addEventListener('change', sharingChanged);
+            sg.addEventListener('change', sharingChanged);
 
             var busy = false;
             var closed;
             var whenClosed = new Promise(function (resolve) { closed = resolve; });
             var modal = _graph.UIManager.createModal({
-                header:  (host.savedGraph ? 'Save as new workspace' : 'Save as workspace') + ' on this '
+                header:  (host.savedGraph ? 'Save as new graph' : 'Save as graph') + ' on this '
                          + (TARGET_NAMES[target.type] || 'event'),
                 body:    form,
                 rawBody: true,
@@ -4361,7 +4630,7 @@
             function submit() {
                 if (busy || tooLarge) return;
                 var graphName = name.value.trim();
-                if (!graphName) { error.textContent = 'A workspace needs a name.'; return; }
+                if (!graphName) { error.textContent = 'A graph needs a name.'; return; }
                 if (dist.value === '4' && !sg.value) { error.textContent = 'Pick the sharing group to share it with.'; return; }
                 busy = true;
                 error.textContent = '';
@@ -4399,7 +4668,7 @@
                     };
                     // A stored graph's own canvas stays that graph.
                     if (!host.savedGraph) _savedGraph = saved;
-                    graphSaved('Saved as workspace', saved);
+                    graphSaved('Saved as graph', saved);
                     refreshSaveControls();
                 });
             }
@@ -4411,7 +4680,7 @@
             var saved = _savedGraph;
             return window.IntelGraph.save(saved.uuid, canvasDocument('keep').document, saved.revision).then(function (out) {
                 saved.revision = parseInt(out && out.revision, 10) || saved.revision;
-                graphSaved('Workspace updated', saved);
+                graphSaved('Graph updated', saved);
             }, function (err) {
                 if (err && err.status === 409) {
                     _graph.notifier.warning('Not updated', '“' + saved.name + '” was saved elsewhere since.', {
@@ -4431,35 +4700,42 @@
             if (host.savedGraph) {
                 var own = host.savedGraph;
                 return [{
-                    text:          'Save workspace',
-                    title:         'Writes the canvas into this workspace',
+                    text:          'Save graph',
+                    title:         'Writes the canvas into this graph',
                     iconClass:     'fas fa-floppy-disk',
                     dividerBefore: true,
                     visible:       function () { return own.dirty(); },
                     onclick:       saveOwnGraph
                 }, {
-                    text:          'Save as new workspace…',
+                    text:          'Save as new graph…',
                     iconClass:     'fas fa-plus',
                     visible:       function () { return !!graphTarget(); },
                     onclick:       saveGraphDialog
                 }];
             }
+            // Pivotick copies the entries it is given: the label is a node kept by reference
+            var saveAs = document.createElement('span');
             return [{
-                text:          'Save canvas as workspace…',
-                title:         'Keeps what is on the canvas as a workspace',
+                text:          saveAs,
+                title:         'Keeps what is on the canvas as a saved graph',
                 iconClass:     'misp-icon misp-icon-analyst-graph misp-simple',
                 dividerBefore: true,
-                visible:       function () { return !_savedGraph && !!graphTarget(); },
+                visible:       function () {
+                    var target = !_savedGraph && graphTarget();
+                    if (!target) return false;
+                    saveAs.textContent = 'Save as graph on this ' + (TARGET_NAMES[target.type] || 'record') + '…';
+                    return true;
+                },
                 onclick:       refreshingAfter(saveGraphDialog)
             }, {
-                text:          'Update workspace',
-                title:         'Writes the canvas into the workspace saved from it',
+                text:          'Update graph',
+                title:         'Writes the canvas into the graph saved from it',
                 iconClass:     'misp-icon misp-icon-analyst-graph misp-simple',
                 dividerBefore: true,
                 visible:       function () { return !!_savedGraph; },
                 onclick:       refreshingAfter(updateGraph)
             }, {
-                text:          'Save as new workspace…',
+                text:          'Save as new graph…',
                 iconClass:     'fas fa-plus',
                 visible:       function () { return !!_savedGraph; },
                 onclick:       refreshingAfter(saveGraphDialog)
@@ -4481,7 +4757,7 @@
                 onclick:   function () { return own.dirty() ? saveOwnGraph() : undefined; },
                 menu:      function () {
                     return graphTarget()
-                        ? [{ text: 'Save as new workspace…', iconClass: 'fas fa-plus', onclick: saveGraphDialog }]
+                        ? [{ text: 'Save as new graph…', iconClass: 'fas fa-plus', onclick: saveGraphDialog }]
                         : [];
                 }
             };
@@ -4491,21 +4767,251 @@
             if (host.savedGraph) return [ownGraphAction(host.savedGraph)];
             return [{
                 id:        'save-graph',
-                text:      function () { return _savedGraph ? 'Update workspace' : 'Save as workspace'; },
+                text:      function () { return _savedGraph ? 'Update graph' : 'Save as graph'; },
                 title:     function () {
                     return _savedGraph
                         ? 'Writes the canvas into “' + _savedGraph.name + '”'
-                        : 'Keeps what is on the canvas as a workspace';
+                        : 'Keeps what is on the canvas as a saved graph';
                 },
                 iconClass: 'misp-icon misp-icon-analyst-graph misp-simple',
                 visible:   function () { return !!graphTarget(); },
                 onclick:   function () { return _savedGraph ? updateGraph() : saveGraphDialog(); },
                 menu:      function () {
-                    return _savedGraph
-                        ? [{ text: 'Save as new workspace…', iconClass: 'fas fa-plus', onclick: saveGraphDialog }]
+                    var entries = _savedGraph
+                        ? [{ text: 'Save as new graph…', iconClass: 'fas fa-plus', onclick: saveGraphDialog }]
                         : [];
+                    if (collectMode() === 'save') {
+                        entries.push({ text: 'Save canvas as collection…', iconClass: 'fas fa-folder-plus', onclick: collectDialog });
+                    }
+                    return entries;
                 }
             }];
+        }
+
+        /* ── the graph on the canvas, and the others to open ───── */
+        // A record's own graph is its Pivot Explorer tab; each graph saved on
+        // it has its own page. The pill names the one drawn and opens another.
+        var _switch = null;        // { target, graphs }
+        var _switchDown = false;   // the pointer went down on the pill while its menu was open
+
+        function loadGraphSwitch() {
+            var target = host.graphSwitch ? host.graphSwitch(kit) : null;
+            if (!target || !target.type || !target.uuid) return;
+            var path = '/analyst_graphs/forTarget/' + encodeURIComponent(target.type) + '/'
+                + encodeURIComponent(target.uuid) + '.json';
+            fetch(baseurl + path, {
+                credentials: 'same-origin',
+                headers: { 'Accept': 'application/json', 'X-Requested-With': 'XMLHttpRequest' }
+            }).then(function (r) {
+                if (!r.ok) throw new Error('HTTP ' + r.status);
+                return r.json();
+            }).then(function (out) {
+                _switch = { target: target, graphs: (out && out.Graph) || [] };
+                refreshSaveControls();
+            }).catch(function () { /* nothing to switch to */ });
+        }
+
+        function watchGraphSwitch() {
+            if (!host.graphSwitch) return;
+            loadGraphSwitch();
+            document.addEventListener('intel-graph:graphs', function (e) {
+                var t = e.detail && e.detail.target;
+                if (!_switch || !t || t.type !== _switch.target.type) return;
+                if (String(t.uuid).toLowerCase() === String(_switch.target.uuid).toLowerCase()) loadGraphSwitch();
+            });
+            // Pivotick closes an open menu on pointerdown, so by the click
+            // that follows it can no longer tell a second click from a first.
+            window.addEventListener('pointerdown', function (e) {
+                var pill = e.target && e.target.closest
+                    ? e.target.closest('.pvt-topbar-action[data-action="graph-switch"]') : null;
+                var caret = pill && host.containerEl && host.containerEl.contains(pill)
+                    ? pill.querySelector('.pvt-topbar-caret') : null;
+                _switchDown = !!caret && caret.getAttribute('aria-expanded') === 'true';
+            }, true);
+        }
+
+        function switchCurrent() {
+            var uuid = host.graphUuid ? host.graphUuid() : null;
+            return uuid ? String(uuid).toLowerCase() : null;
+        }
+
+        function switchShown() {
+            var current = switchCurrent();
+            if (!current || !_switch) return null;
+            return _switch.graphs.filter(function (g) { return String(g.uuid).toLowerCase() === current; })[0] || null;
+        }
+
+        function switchTo(url, e) {
+            if (e && (e.ctrlKey || e.metaKey || e.shiftKey)) window.open(url, '_blank', 'noopener');
+            else window.location.href = url;
+        }
+
+        function switchRow(name, sub, current, url) {
+            var label = document.createElement('span');
+            label.className = 'pe-switch-label';
+            var n = document.createElement('span');
+            n.className = 'pe-switch-name';
+            n.textContent = name;
+            label.appendChild(n);
+            if (sub) {
+                var s = document.createElement('span');
+                s.className = 'pe-switch-sub';
+                s.textContent = sub;
+                label.appendChild(s);
+            }
+            return {
+                text:      label,
+                title:     current ? 'On the canvas' : name,
+                iconClass: current ? 'fas fa-check' : '',
+                onclick:   current || !url ? undefined : function (e) { switchTo(url, e); }
+            };
+        }
+
+        function graphSwitchMenu() {
+            if (!_switch) return [];
+            var current = switchCurrent();
+            var noun = TARGET_NAMES[_switch.target.type] || 'record';
+            var rows = [];
+            if (!current || _switch.target.structureUrl) {
+                rows.push(switchRow('Structure', 'Built from the ' + noun, !current, _switch.target.structureUrl));
+            }
+            _switch.graphs.forEach(function (g, i) {
+                var count = g.node_count || 0;
+                var sub = [(g.Orgc && g.Orgc.name) || '', count + (count === 1 ? ' node' : ' nodes')]
+                    .filter(Boolean).join(' · ');
+                var row = switchRow(g.name || g.uuid, sub, String(g.uuid).toLowerCase() === current,
+                                    baseurl + '/analyst_graphs/view/' + encodeURIComponent(g.uuid));
+                if (i === 0 && rows.length) row.dividerBefore = true;
+                rows.push(row);
+            });
+            return rows;
+        }
+
+        function graphSwitchActions() {
+            if (!host.graphSwitch) return [];
+            return [{
+                id:        'graph-switch',
+                placement: 'start',
+                iconClass: host.graphUuid ? 'misp-icon misp-icon-analyst-graph misp-simple' : 'fas fa-sitemap',
+                visible:   function () {
+                    if (!_switch) return false;
+                    var current = switchCurrent();
+                    return (!!current && !!_switch.target.structureUrl) || _switch.graphs.some(function (g) {
+                        return String(g.uuid).toLowerCase() !== current;
+                    });
+                },
+                text:      function () {
+                    var shown = switchShown();
+                    if (shown) return truncate(shown.name || shown.uuid, 32);
+                    return switchCurrent() ? 'Saved graph' : 'Structure';
+                },
+                title:     function () {
+                    var shown = switchShown();
+                    var noun = (_switch && TARGET_NAMES[_switch.target.type]) || 'record';
+                    return (shown ? '“' + shown.name + '”. ' : '')
+                        + 'Open the ' + noun + '’s structure or another graph saved on it';
+                },
+                onclick:   function (e) {
+                    var reopen = !_switchDown;
+                    _switchDown = false;
+                    var caret = e && e.currentTarget && e.currentTarget.querySelector
+                        ? e.currentTarget.querySelector('.pvt-topbar-caret') : null;
+                    if (reopen && caret) caret.click();
+                },
+                menu:      graphSwitchMenu
+            }];
+        }
+
+        /* ── the canvas kept as a collection ───────────────────── */
+        // Save canvas as collection… where the host opts in (an event's or a
+        // cluster's explorer); Copy as my collection… where it draws a
+        // collection the user cannot edit (host.copyOf() → {uuid, name, type}).
+        // Either makes the collection and, for whoever may save graphs, its
+        // first graph laid out as the canvas; the add control's dialog asks.
+        function collectMode() {
+            if (!window.IntelGraphActions || !_graph) return null;
+            if (host.copyOf) return host.copyOf() ? 'copy' : null;
+            return host.collect ? 'save' : null;
+        }
+
+        function selectedNodes() {
+            try {
+                var bus = _graph.renderer.getGraphInteraction();
+                return (bus.getSelectedNodes() || []).map(function (x) { return x && x.node ? x.node : x; }).filter(Boolean);
+            } catch (e) {
+                return [];
+            }
+        }
+
+        // The records among these nodes, each once.
+        function recordsOf(nodes) {
+            var seen = {};
+            return graphItems(nodes).filter(function (item) {
+                var key = recordKey(item);
+                if (seen[key]) return false;
+                seen[key] = true;
+                return true;
+            });
+        }
+
+        // Every record its graph would draw is a member, an attribute drawn
+        // inside a picked object too: anything else would read as on the
+        // graph, not in the collection.
+        function collectSet(nodes, label) {
+            var only = null;
+            if (nodes) {
+                only = {};
+                nodes.forEach(function (n) { only[n.id] = true; });
+            }
+            var drawn = _graph.getMutableNodes().filter(function (n) {
+                return !only || !!only[n.id] || !!(n.isChild && n.parentNode && only[n.parentNode.id]);
+            });
+            var items = recordsOf(drawn);
+            return {
+                label:    label + ': ' + plural(items.length, 'record', 'records'),
+                items:    items,
+                answers:  canvasDocument('keep', only).answers,
+                graph:    function () { return canvasDocument('keep', only).document; }
+            };
+        }
+
+        function collectDialog() {
+            var mode = collectMode();
+            if (!mode) return;
+            var whole = collectSet(null, 'The whole canvas');
+            if (!whole.items.length) {
+                _graph.notifier.warning('Nothing to collect', 'No element on the canvas is a MISP record a collection can hold.');
+                return;
+            }
+            var sets = [whole];
+            var picked = selectedNodes();
+            var some = picked.length ? collectSet(picked, 'The selection') : null;
+            if (some && some.items.length && some.items.length < whole.items.length) sets.unshift(some);
+            var copyOf = mode === 'copy' ? host.copyOf() : null;
+            var target = graphTarget();
+            window.IntelGraphActions.newWith(whole.items, null, {
+                title:  copyOf ? 'Copy as my collection' : 'Save canvas as collection',
+                sets:   sets,
+                copyOf: copyOf,
+                name:   copyOf ? copyOf.name : ((target && target.label) || '')
+            });
+        }
+
+        function collectEntry() {
+            // Pivotick copies the entries it is given: the label is a node kept by reference
+            var label = document.createElement('span');
+            return {
+                text:          label,
+                iconClass:     'fas fa-folder-plus',
+                dividerBefore: true,
+                visible:       function () {
+                    var mode = collectMode();
+                    if (!mode) return false;
+                    label.textContent = mode === 'copy' ? 'Copy as my collection…' : 'Save canvas as collection…';
+                    return true;
+                },
+                onclick:       collectDialog
+            };
         }
 
         /* ── filter panel ──────────────────────────────────────── */
@@ -4547,6 +5053,7 @@
         // Asked pairs (node × module) per run; stored answers do not count (E10).
         var ENRICH_ASK_CAP = 25;
         var ENRICH_IN_FLIGHT = 5;
+        var SUBJECT_SHORT_LIST = 8;   // ModuleTopics::SHORT_LIST
         // MISP's --bs-enrichment, lifted to read on the canvas.
         var ENRICH_INK = { light: '#6A6396', dark: '#8C84B5' };
         var ENRICH_PLAIN = { light: '#CED4DA', dark: '#495057' };
@@ -4636,9 +5143,6 @@
             });
         }
 
-        // What a node can be enriched as: [{ value, type }], one per type any
-        // module accepts. A result only when MISP holds it, since the engine
-        // enriches a value the reader can see.
         function offered(type) {
             return !!type && (_enrichTypes.types[type] || []).length > 0;
         }
@@ -4663,15 +5167,16 @@
         }
 
         // What a node can be enriched as: [{ value, type }], one per type any
-        // module accepts. A result only when MISP holds it, since the engine
-        // enriches a value the reader can see.
+        // module accepts. A module's answer too, held or not: the engine
+        // matches a value the reader holds no occurrence of on the type
+        // named. A value no occurrence types goes by what it reads as.
         function enrichItems(node) {
             var d = node.getData() || {};
             if (!_enrichTypes) return [];
-            if (d.type === 'object') return isEnrichmentResult(d) ? [] : objectItems(node);
+            if (d.type === 'object') return objectItems(node);
             if (d.value == null) return [];
-            var types = d.type === 'value' ? (d.types || [])
-                : (d.type === 'attribute' && (!isEnrichmentResult(d) || d.known)) ? [d['attr-type']] : [];
+            var types = d.type === 'value' ? (d.types && d.types.length ? d.types : d.read_types || [])
+                : d.type === 'attribute' ? [d['attr-type']] : [];
             return types.filter(offered).map(function (t) { return { value: String(d.value), type: t }; });
         }
 
@@ -4699,16 +5204,38 @@
                                       options: options, default: dflt } : null;
         }
 
+        function topicsOf(module) {
+            return (_enrichTypes.modules[module] || {}).topics || [];
+        }
+
+        // The subjects that tell the offered modules apart, once they are too many to read.
+        function subjectFacet(nodes, narrowing) {
+            var chosen = (narrowing && narrowing.subject) || '';
+            var modules = {}, counts = {};
+            enrichPairs(nodes, Object.assign({}, narrowing, { subject: '' })).forEach(function (p) { modules[p.module] = true; });
+            var names = Object.keys(modules);
+            if (names.length <= SUBJECT_SHORT_LIST && !chosen) return null;
+            names.forEach(function (m) {
+                topicsOf(m).forEach(function (t) { counts[t] = (counts[t] || 0) + 1; });
+            });
+            var subjects = Object.keys(counts).filter(function (t) { return counts[t] < names.length || t === chosen; });
+            if (chosen && !counts[chosen]) subjects.push(chosen);
+            return subjects.length ? { key: 'subject', label: 'Subject', type: 'select',
+                                       options: subjects.sort().map(function (t) { return { label: t, value: t }; }) } : null;
+        }
+
         // Per item, the modules to ask: each once per value, under the first of
         // its types that module accepts, and never the profile's `never`.
         function enrichPairs(nodes, narrowing) {
             var pairs = [], seen = {};
+            var subject = (narrowing && narrowing.subject) || '';
             nodes.forEach(function (node) {
                 pickedItems(node, narrowing).forEach(function (item) {
                     var never = _enrichTypes.profile.never[item.type] || [];
                     _enrichTypes.types[item.type].forEach(function (module) {
                         var key = module + '|' + item.value;
                         if (never.indexOf(module) !== -1 || seen[key]) return;
+                        if (subject && topicsOf(module).indexOf(subject) === -1) return;
                         seen[key] = true;
                         pairs.push({ node: node, item: item, module: module });
                     });
@@ -5113,9 +5640,9 @@
                             var s = storedFor(p);
                             return s ? t + (s.state === 'ok' ? s.total : 0) : null;
                         }, 0);
-                        var facets = [Object.assign({ key: 'module', label: 'Module', type: 'multiselect' }, facet)];
-                        var attributes = attributeFacet(nodes);
-                        return { total: total, facets: attributes ? [attributes].concat(facets) : facets };
+                        var facets = [attributeFacet(nodes), subjectFacet(nodes, narrowing),
+                            Object.assign({ key: 'module', label: 'Module', type: 'multiselect' }, facet)].filter(Boolean);
+                        return { total: total, facets: facets };
                     });
                 },
                 fetch: function (nodes, narrowing, ctx) {
@@ -5250,7 +5777,8 @@
                         renderGroupExtra: groupTooltipExtra
                     },
                     simplify: simplifyOption(),
-                    topBar: { actions: saveGraphActions() },
+                    topBar: { actions: graphSwitchActions().concat(saveGraphActions()) },
+                    export: { enabled: true },
                     mainHeader: { render: sidebarHeader },
                     neighborsPanel: { graph: neighborsGraph() },
                     propertiesPanel: {
@@ -5372,6 +5900,7 @@
         }
 
         function eventOptions(opts, event) {
+            if (eventId) opts.exportName = 'event-' + eventId;
             opts.UI.emptyState = emptyStateOption((event && event.Event) || {});
             opts.UI.extraPanels = [sharedPanel()];
             // Only an event with something to show gets the panel. A canvas
@@ -5438,6 +5967,7 @@
                         declareAllFeedPotential(_graph);
                         loadCorrelationCounts(_graph);
                     }
+                    watchGraphSwitch();
                     return true;
                 })
                 .catch(function (err) {
@@ -5818,6 +6348,7 @@
             isDeleted:        isDeleted,
             provenance:       provenance,
             landing:          landing,
+            landOccurrences:  landOccurrences,
             mergePriorities:  mergePriorities,
             postJson:         postJson,
             attributeNodeData: attributeNodeData,
@@ -5826,6 +6357,9 @@
             eventNodeData:    eventNodeData,
             eventCardNode:    eventCardNode,
             foreignObjectNode: foreignObjectNode,
+            tagNode:          function (t) { return labelNode(tagNodeId(t), { tag: t }); },
+            tagNodeId:        tagNodeId,
+            tagEdge:          tagEdge,
             clusterNode:      clusterNode,
             clusterNodeId:    clusterNodeId,
             clusterRef:       clusterRef,
@@ -5873,78 +6407,15 @@
                 relatingClusters: function () { return relatedClustersPivot('inbound'); },
                 surroundings:    surroundingsPivot,
                 cardElements:    cardElementsPivot,
+                occurrences:     occurrencesPivot,
+                whereElse:       whereElsePivot,
                 // Null for a reader who may not run modules.
                 enrich:          function () { return canEnrich ? enrichPivot() : null; }
             }
         };
 
-        return { init: initGraph, kit: kit, graph: function () { return _graph; } };
-    }
-
-    /* ── boot ──────────────────────────────────────────────── */
-    // The element loads this via assetLoader, i.e. ahead of its own markup, so
-    // #pe-card is not there yet on a normal page load. Checking readyState also
-    // covers the tab arriving after load.
-    function readJson(raw, fallback, what) {
-        try {
-            return JSON.parse(raw || fallback);
-        } catch (e) {
-            console.error('[pivot-explorer] unreadable ' + what + ':', e);
-            return JSON.parse(fallback);
-        }
-    }
-
-    function boot() {
-        var cardEl = document.getElementById('pe-card');
-        if (!cardEl) return;
-
-        var d = cardEl.dataset;
-        var explorer = createExplorer({
-            cardEl:      cardEl,
-            loaderEl:    document.getElementById('pivot-explorer-loader'),
-            containerEl: document.getElementById('pivot-explorer-graph'),
-            config: {
-                eventId:        d.peEventId || '',
-                baseurl:        d.peBaseurl || '',
-                canEdit:        d.peCanEdit === '1',
-                canAnalyst:     d.peCanAnalyst === '1',
-                canTag:         d.peCanTag === '1',
-                canCluster:     d.peCanCluster === '1',
-                analystSharing: readJson(d.peAnalystSharing, '{}', 'analyst sharing options'),
-                graphSharing:   readJson(d.peGraphSharing, 'null', 'graph sharing options'),
-                uiPriorities:   readJson(d.peUiPriorities, '{}', 'object template priorities'),
-                labelPlan:      readJson(d.peLabelPlan, 'null', 'analyst profile priorities'),
-                permitted:      readJson(d.pePermitted, 'null', 'analyst profile priorities'),
-                valueCard:      d.peValueCard === '1',
-                canEnrich:      d.peCanEnrich === '1',
-                orgUuid:        d.peOrgUuid || '',
-                siteAdmin:      d.peSiteAdmin === '1',
-                text: {
-                    libMissing: d.peLibMissing || 'Graph library failed to load.',
-                    loadFailed: d.peLoadFailed || 'Failed to load event graph.'
-                }
-            }
-        });
-
-        // Lazy-load: build the graph only once its tab is actually shown.
-        document.addEventListener('shown.bs.tab', function (e) {
-            if (e.target && e.target.getAttribute('href') === '#tab-pivot-explorer') {
-                explorer.init();
-            }
-        });
-
-        var pane = document.getElementById('tab-pivot-explorer');
-        if (pane && pane.classList.contains('active')) {
-            explorer.init();
-        }
+        return { init: initGraph, kit: kit, graph: function () { return _graph; }, collect: collectDialog };
     }
 
     window.MispPivotExplorer = { create: createExplorer };
-
-    if (document.readyState === 'loading') {
-        document.addEventListener('DOMContentLoaded', boot);
-    } else {
-        boot();
-    }
-
 }());

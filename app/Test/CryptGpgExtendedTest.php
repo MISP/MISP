@@ -18,7 +18,15 @@ class GpgToolTest extends TestCase
     {
         $gpg = $this->init();
         include __DIR__ . '/../Config/config.php';
-        $gpg->addSignKey($config['GnuPG']['email'], $config['GnuPG']['password']);
+        try {
+            $gpg->addSignKey($config['GnuPG']['email'], $config['GnuPG']['password']);
+            $gpg->sign('probe', Crypt_GPG::SIGN_MODE_DETACHED, Crypt_GPG::ARMOR_BINARY);
+        } catch (Exception $e) {
+            if (getenv('CI')) {
+                throw $e;
+            }
+            $this->markTestSkipped('GPG cannot sign on this instance: ' . $e->getMessage());
+        }
 
         $testString = 'ahojSvete';
 

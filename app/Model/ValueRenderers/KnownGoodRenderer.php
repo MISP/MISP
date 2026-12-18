@@ -19,6 +19,10 @@ class KnownGoodRenderer extends ValueRendererBase
 
     public $templates = array('hashlookup');
 
+    public $vendors = array('CIRCL hashlookup');
+
+    public $modules = array('hashlookup');
+
     public $compact = 'Values/Renderers/known_good_compact';
 
     public $full = 'Values/Renderers/known_good_full';
@@ -54,6 +58,19 @@ class KnownGoodRenderer extends ValueRendererBase
     {
         $hash = $this->firstValue($object, array('SHA-256', 'SHA-1', 'MD5'));
         return $hash === null ? array() : array($hash);
+    }
+
+    public function sample()
+    {
+        return array('objects' => array(
+            $this->sampleObject('hashlookup', 'hashlookup', array(
+                'FileName' => 'libc6_2.31-13_amd64.deb',
+                'FileSize' => '2845678',
+                'PackageName' => 'libc6',
+                'PackageVersion' => '2.31-13',
+                'source' => 'NSRL',
+            )),
+        ));
     }
 
     public function matches(array $objects, array $attributes)
@@ -98,6 +115,18 @@ class KnownGoodRenderer extends ValueRendererBase
             'known' => $malicious === null && !empty($records),
             'sources' => $this->sources($objects),
         );
+    }
+
+    public function agreement(array $prepared)
+    {
+        $said = array();
+        foreach ((array)($prepared['records'] ?? array()) as $record) {
+            $said[] = $record['malicious'] === null
+                ? array('known', __('a known file'), $record['module'])
+                : array('malicious', __('known malicious'),
+                    $record['module']);
+        }
+        return $this->agreementOf(__('Known as'), $said);
     }
 
     /**

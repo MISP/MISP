@@ -1,3 +1,4 @@
+<?php $debugMode = $debugMode ?? 'debugOff'; ?>
 <div class="footer <?php echo $debugMode;?>">
     <div id="shortcutsListContainer" class="<?php echo $debugMode == 'debugOn' ? 'hidden': ''; ?>">
         <div id="triangle" title="<?= __('Show keyboard shortcuts help') ?>"></div>

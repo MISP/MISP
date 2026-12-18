@@ -2,6 +2,7 @@
 App::uses('AppController', 'Controller');
 App::uses('EventReportRailCards', 'Tools/RailCards');
 App::uses('AnalystData', 'Model');
+App::uses('ComplexQueryTool', 'Tools');
 
 /**
  * @property EventReport $EventReport
@@ -24,8 +25,8 @@ class EventReportsController extends AppController
             'SharingGroup' => array('fields' => array('id', 'name', 'uuid')),
             'Event' => array(
                 'fields' =>  array('Event.id', 'Event.orgc_id', 'Event.org_id', 'Event.info', 'Event.user_id', 'Event.date'),
-                'Orgc' => array('fields' => array('Orgc.id', 'Orgc.name')),
-                'Org' => array('fields' => array('Org.id', 'Org.name'))
+                'Orgc' => array('fields' => array('Orgc.id', 'Orgc.name', 'Orgc.uuid')),
+                'Org' => array('fields' => array('Org.id', 'Org.name', 'Org.uuid'))
             ),
             'EventReportTag' => [
                 'Tag'
@@ -68,7 +69,7 @@ class EventReportsController extends AppController
                 return $this->__getSuccessResponseBasedOnContext($successMessage, $report, 'add', false, $redirectTarget);
             }
         }
-        if ($this->theme === 'Overmind') {
+        if (!$this->_isRest()) {
             $this->layout = false;
         }
         $this->set('event_id', $eventId);
@@ -86,7 +87,7 @@ class EventReportsController extends AppController
         if ($this->_isRest()) {
             return $this->RestResponse->viewData($report, $this->response->type());
         }
-        if ($this->theme === 'Overmind' && !$ajax) {
+        if (!$ajax) {
             $user = $this->Auth->user();
             $railCards = new EventReportRailCards();
             $this->set('railCards', RailCard::byId([
@@ -122,16 +123,6 @@ class EventReportsController extends AppController
         return $this->RestResponse->viewData($proxyMISPElements, $this->response->type());
     }
 
-    public function viewSummary($reportId)
-    {
-        $report = $this->EventReport->simpleFetchById($this->Auth->user(), $reportId);
-        $this->set('id', $reportId);
-        $this->set('report', $report);
-        $this->__injectDistributionLevelToViewContext();
-        $this->__injectPermissionsToViewContext($this->Auth->user(), $report);
-        $this->__injectTemplateVariables($this->Auth->user());
-    }
-
     /**
      * Renders the report as read-only rendered markdown (viewer mode only, no editor toolbar).
      * Designed to be embedded in an iframe for previewing reports.
@@ -156,7 +147,7 @@ class EventReportsController extends AppController
             $errors = $this->EventReport->editReport($this->Auth->user(), $newReport, $savedReport['EventReport']['event_id']);
             $redirectTarget = array('controller' => 'eventReports', 'action' => 'view', $id);
             if (!empty($errors)) {
-                return $this->__getFailResponseBasedOnContext($validationErrors, array(), 'edit', $id, $redirectTarget);
+                return $this->__getFailResponseBasedOnContext($errors, null, 'edit', $id, $redirectTarget);
             } else {
                 $successMessage = __('Report saved.');
                 $report = $this->EventReport->simpleFetchById($this->Auth->user(), $this->EventReport->id);
@@ -165,7 +156,7 @@ class EventReportsController extends AppController
         } else {
             $this->request->data = $savedReport;
         }
-        if ($this->theme === 'Overmind') {
+        if (!$this->_isRest()) {
             $this->layout = false;
         }
 
@@ -206,7 +197,17 @@ class EventReportsController extends AppController
 
     public function deleteSelection($id = null)
     {
+        $redirect = $this->referer(['action' => 'index'], true);
+        if (preg_match('#/event_?reports/view/([^/?\#]+)#i', $redirect, $match)) {
+            $viewed = $this->EventReport->simpleFetchById(
+                $this->Auth->user(), $match[1], false
+            );
+            $redirect = empty($viewed)
+                ? ['action' => 'index']
+                : ['controller' => 'events', 'action' => 'view', $viewed['EventReport']['event_id']];
+        }
         return $this->CRUD->deleteSelection($id, [
+            'redirect' => $redirect,
             'modelName' => 'EventReport',
             'restName' => 'EventReports',
             'itemName' => 'EventReport',
@@ -289,10 +290,13 @@ class EventReportsController extends AppController
                     $tag_id_list = array_column($tagCollection[0]['TagCollectionTag'], 'tag_id');
                 } else {
                     // try to parse json array
-                    $tag_ids = json_decode($tag_id);
-                    if ($tag_ids !== null) { // can decode json
+                    $tag_ids = json_decode($tag_id, true);
+                    if (is_array($tag_ids) && !empty($tag_ids)) { // can decode json
                         $tag_id_list = [];
                         foreach ($tag_ids as $tag_id) {
+                            if (!is_string($tag_id) && !is_int($tag_id)) {
+                                return new CakeResponse(array('body'=> json_encode(array('saved' => false, 'errors' => 'Invalid Tag.')), 'status'=>200, 'type' => 'json'));
+                            }
                             if (preg_match('/^collection_[0-9]+$/i', $tag_id)) {
                                 $tagChoice = explode('_', $tag_id)[1];
                                 $this->loadModel('TagCollection');
@@ -316,6 +320,13 @@ class EventReportsController extends AppController
             }
             if (empty($tag_id_list)) {
                 $tag_id_list = [$tag_id];
+            }
+            $attachable = $this->EventReport->EventReportTag->Tag->attachableTagIdsForUser(
+                $this->Auth->user(), array_map('intval', $tag_id_list));
+            foreach ($tag_id_list as $listedTagId) {
+                if (!isset($attachable[(int)$listedTagId]) || (!$local && $attachable[(int)$listedTagId])) {
+                    return new CakeResponse(array('body'=> json_encode(array('saved' => false, 'errors' => 'Invalid Tag.')), 'status'=>200, 'type' => 'json'));
+                }
             }
             $saveResult = $this->EventReport->attachTags($this->Auth->user(), $report, $tag_id_list, $local);
             $fails = $saveResult['fails'];
@@ -413,7 +424,7 @@ class EventReportsController extends AppController
 
     public function index()
     {
-        $filters = $this->IndexFilter->harvestParameters(['event_id', 'value', 'context', 'index_for_event', 'extended_event', 'extending_event']);
+        $filters = $this->IndexFilter->harvestParameters(['event_id', 'value', 'context', 'extended_event', 'extending_event']);
         $filters['embedded_view']  = $this->request->is('ajax');
         $compiledConditions = $this->__generateIndexConditions($filters);
         $this->EventReport->includeAnalystData = true;
@@ -430,32 +441,21 @@ class EventReportsController extends AppController
             $reports = $this->__moveTagLocality($reports);
             $this->set('reports', $reports);
             $this->__injectIndexVariablesToViewContext($filters);
-            if (!empty($filters['index_for_event'])) {
-                if (empty($filters['event_id'])) {
-                    throw new MethodNotAllowedException("When requesting index for event, event ID must be provided.");
-                }
-                try {
-                    $this->__canModifyReport($filters['event_id']);
-                    $canModify = true;
-                } catch (Exception $e) {
-                    $canModify = false;
-                }
-                $this->set('canModify', $canModify);
-                $this->set('mayModify', $canModify);
-                $this->set('extendedEvent', !empty($filters['extended_event']));
-                $this->set('extendingEvent', !empty($filters['extending_event']));
-                $fetcherModule = $this->EventReport->isFetchURLModuleEnabled($this->Auth->user());
-                $this->set('importModuleEnabled', is_array($fetcherModule));
-                $this->set('unsafeUrlSettingEnabled', !empty(Configure::read('Security.eventreport_enable_arbitrary_urls')));
-                $this->render('ajax/indexForEvent');
-            } else {
-                $this->set('title_for_layout', __('Event Reports'));
-                $this->set('canModify', false);
-                if ($this->theme !== 'Overmind') {
-                    $this->set('mayModify', false);
-                }
-            }
+            $this->set('title_for_layout', __('Event Reports'));
+            $this->set('canModify', false);
         }
+    }
+
+    public function queryDescribe()
+    {
+        if (!$this->_isRest()) {
+            throw new MethodNotAllowedException(__('This action is only available via the API.'));
+        }
+        $tool = new ComplexQueryTool($this->EventReport, ComplexQueryTool::limitsFromConfig(), EventReport::QUERY_FIELDS);
+        return $this->RestResponse->viewData(
+            $tool->discovery('event_reports', '/event_reports/restSearch', EventReport::REST_SEARCH_ORDER_FIELDS, 'EventReport'),
+            'json'
+        );
     }
 
     private function __moveTagLocality(array $reports): array
@@ -512,9 +512,13 @@ class EventReportsController extends AppController
             $report['EventReport']['content'] = $dataResults['replacementResult']['contentWithReplacements'];
             $contextResults = $this->EventReport->extractWithReplacements($this->Auth->user(), $report);
             $typeToCategoryMapping = $this->EventReport->Event->Attribute->typeToCategoryMapping();
+            $defaultCategories = array_map(function ($definition) {
+                return $definition['default_category'];
+            }, $this->EventReport->Event->Attribute->typeDefinitions);
             $data = [
                 'complexTypeToolResult' => $dataResults['complexTypeToolResult'],
                 'typeToCategoryMapping' => $typeToCategoryMapping,
+                'defaultCategories' => $defaultCategories,
                 'replacementValues' => $dataResults['replacementResult']['replacedValues'],
                 'replacementContext' => $contextResults['replacedContext']
             ];
@@ -897,6 +901,9 @@ class EventReportsController extends AppController
     public function purgeUnusedPictures()
     {
         $this->request->allowMethod(['post']);
+        if (!$this->_isRest() && !$this->request->is('ajax')) {
+            throw new MethodNotAllowedException(__('This action is only available through AJAX or the API.'));
+        }
         $this->EventReport->purgeUnusedPictures();
         $message = __('Purged all unused pictures');
         return $this->__getSuccessResponseBasedOnContext($message, null, 'purgeUnusedPictures');
@@ -925,7 +932,7 @@ class EventReportsController extends AppController
                 $successMessage = __('Alias set successfully');
                 return $this->__getSuccessResponseBasedOnContext($successMessage, [], 'setFileAlias', $this->request->data['EventReport']['filename']);
             } else {
-                $errorMessage = __('Error while setting alias. Reasons: ' . implode(',', $errors));
+                $errorMessage = __('Error while setting alias. Reasons: %s', implode(', ', $errors));
                 return $this->__getFailResponseBasedOnContext($errorMessage, [], 'setFileAlias', $this->request->data['EventReport']['filename']);
             }
         }

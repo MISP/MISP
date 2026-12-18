@@ -18,7 +18,7 @@
     /*
      * `assetLoader` echoes the script tag where the view runs, which is
      * above the markup this file drives — so at the moment it executes
-     * there is no `#ap-rail` to find, and a lookup here answers null.
+     * there is no `.wb-bench` to find, and a lookup here answers null.
      * Waiting for the document is the whole difference between an
      * editor and a page that shipped no JS at all.
      */
@@ -28,16 +28,108 @@
         boot();
     }
 
+    /*
+     * The full comparison opens in #mainModal. An edit open on the page
+     * is posted with it, so this side is what is being typed; otherwise
+     * the link's own value is the one read. The picker in the modal asks
+     * again with the same edit (`compared`).
+     */
+    var compared = null;
+    window.analystProfileCompare = function (url) {
+        var form = document.getElementById('ap-form');
+        if (form && form.getAttribute('data-ap-simulate')
+            && typeof openModalPostChained === 'function'
+        ) {
+            compared = { body: new FormData(form) };
+            openModalPostChained(form.getAttribute('data-ap-simulate')
+                + '?full=1', compared.body, 'xl');
+            return;
+        }
+        var pending = typeof window.analystProfilePendingEdit === 'function'
+            ? window.analystProfilePendingEdit()
+            : null;
+        var full = url + (url.indexOf('?') === -1 ? '?' : '&') + 'full=1';
+        compared = { body: pending };
+        if (pending && typeof openModalPostChained === 'function') {
+            openModalPostChained(full, pending, 'xl');
+        } else if (typeof openModal === 'function') {
+            openModal(full, 'xl');
+        } else {
+            window.location.href = url;
+        }
+    };
+
+    // Another profile to compare with: the modal asks again in place, the page navigates.
+    document.addEventListener('change', function (event) {
+        var select = event.target.closest ? event.target.closest('select[data-ap-against]') : null;
+        if (!select) {
+            return;
+        }
+        var url = new URL(select.getAttribute('data-ap-against-url'), window.location.href);
+        if (select.value) {
+            url.searchParams.set('against', select.value);
+        }
+        if (!select.closest('#mainModal') || typeof renderMainModalContent !== 'function') {
+            window.location.href = url.toString();
+            return;
+        }
+        var board = select.closest('[data-ap-compare-board]');
+        if (board) {
+            board.classList.add('is-loading');
+        }
+        var body = compared && compared.body ? compared.body : null;
+        fetch(url.toString(), {
+            method: body ? 'POST' : 'GET',
+            body: body,
+            credentials: 'same-origin',
+            headers: { 'X-Requested-With': 'XMLHttpRequest' },
+        }).then(function (response) {
+            if (!response.ok) {
+                throw new Error('HTTP ' + response.status);
+            }
+            return response.text();
+        }).then(renderMainModalContent, function () {
+            if (board) {
+                board.classList.remove('is-loading');
+            }
+        });
+    });
+    document.addEventListener('click', function (event) {
+        var link = event.target.closest
+            ? event.target.closest('a[data-ap-compare]')
+            : null;
+        if (!link) {
+            return;
+        }
+        event.preventDefault();
+        window.analystProfileCompare(link.getAttribute('href'));
+    });
+
+    // An `i` keeps the rest of a sentence in its title; a click shows it inline.
+    document.addEventListener('click', function (event) {
+        var info = event.target.closest ? event.target.closest('.wb-i[title]') : null;
+        if (!info) {
+            return;
+        }
+        event.preventDefault();
+        var more = info.nextElementSibling;
+        if (more && more.classList.contains('wb-i-more')) {
+            more.hidden = !more.hidden;
+            return;
+        }
+        more = document.createElement('span');
+        more.className = 'wb-i-more';
+        more.textContent = info.getAttribute('title');
+        info.parentNode.insertBefore(more, info.nextSibling);
+    });
+
 function boot() {
     var form = document.getElementById('ap-form');
-    var rail = document.getElementById('ap-rail');
     var bench = document.querySelector('.wb-bench');
-    if (!rail && !bench) {
+    if (!form && !bench && !document.querySelector('[data-ap-settings]')) {
         return;
     }
 
-    var raw = document.getElementById('ap-raw');
-    var body = rail ? rail.parentNode : null;
     /*
      * The editor and the read-only viewer carry the form, so their
      * bench recomputes in place. The expanded simulator is a page with
@@ -45,52 +137,7 @@ function boot() {
      */
     var carried = document.getElementById('ap-bench-value');
     var live = !!(form && bench && carried);
-
-    /* ------------------------------------------------------------ *
-     * One section open at a time
-     * ------------------------------------------------------------ */
-
-    function open(section) {
-        if (!rail || !body) {
-            return;
-        }
-        Array.prototype.forEach.call(
-            rail.querySelectorAll('.wb-rail-item'),
-            function (item) {
-                item.classList.toggle('is-open',
-                    item.getAttribute('data-sec') === section);
-            }
-        );
-        Array.prototype.forEach.call(
-            body.querySelectorAll('.wb-sec'),
-            function (pane) {
-                pane.classList.toggle('is-open',
-                    pane.getAttribute('data-sec') === section);
-            }
-        );
-        /*
-         * A disabled field posts nothing, and `edit` prefers a pasted
-         * document over a merged section — so the textarea is live
-         * only while its own pane is the one on screen. Otherwise
-         * saving a weight would post the whole stored document beside
-         * it and the paste would win.
-         */
-        if (raw) {
-            raw.disabled = section !== 'raw';
-        }
-    }
-
-    if (rail) {
-        rail.addEventListener('click', function (event) {
-            var item = event.target.closest
-                ? event.target.closest('.wb-rail-item')
-                : null;
-            if (!item || !item.getAttribute('data-sec')) {
-                return;
-            }
-            open(item.getAttribute('data-sec'));
-        });
-    }
+    var inits = [];
 
     /* ------------------------------------------------------------ *
      * What this session has changed, and where
@@ -103,6 +150,10 @@ function boot() {
         }
         if (field.type === 'checkbox') {
             return String(field.checked) !== was;
+        }
+        // A radio group changed once the radio now checked is not the one it had.
+        if (field.type === 'radio') {
+            return field.checked && String(field.value) !== was;
         }
         return String(field.value) !== was;
     }
@@ -170,15 +221,6 @@ function boot() {
                     folds.indexOf(fold) !== -1);
             }
         );
-        if (rail) {
-            Array.prototype.forEach.call(
-                rail.querySelectorAll('[data-ap-dirty-mark]'),
-                function (glyph) {
-                    glyph.hidden =
-                        !dirty[glyph.getAttribute('data-ap-dirty-mark')];
-                }
-            );
-        }
         return count;
     }
 
@@ -218,7 +260,7 @@ function boot() {
         var labels = carry.labels || {};
 
         var table = document.querySelector(
-            '.wb-sec[data-sec="signals"] table.wb-tbl');
+            '.wb-sec[data-sec="signals"] table.wb-tbl, .wb-sec[data-sec="signals"] .ap-rules');
         if (table) {
             /*
              * Editing a weight can move the lean itself, and the pair
@@ -256,12 +298,25 @@ function boot() {
                     }
                     return;
                 }
-                var points = rows[id];
-                var box = document.createElement('div');
-                box.className = 'num fw-bold '
-                    + (points > 0 ? 'd-up' : (points < 0 ? 'd-dn' : 'd-0'));
-                box.textContent = points > 0 ? '+' + points : String(points);
-                cell.appendChild(box);
+                // The parts of contrib_parts.ctp, drawn the same way.
+                (rows[id] || []).forEach(function (part) {
+                    var points = part.points;
+                    var wrap = document.createElement('div');
+                    wrap.className = 'ap-contrib' + (part.axis === 'strength' ? ' is-weighs' : '');
+                    wrap.title = part.title || '';
+                    var box = document.createElement('div');
+                    box.className = 'num fw-bold '
+                        + (points > 0 ? 'd-up' : (points < 0 ? 'd-dn' : 'd-0'));
+                    box.textContent = points > 0 ? '+' + points : String(points);
+                    wrap.appendChild(box);
+                    if (part.caption) {
+                        var caption = document.createElement('div');
+                        caption.className = 'ap-contrib-cap';
+                        caption.textContent = part.caption;
+                        wrap.appendChild(caption);
+                    }
+                    cell.appendChild(wrap);
+                });
             }
         );
     }
@@ -569,7 +624,9 @@ function boot() {
         if (row) {
             var map = row.closest ? row.closest('.ap-map') : null;
             var table = row.closest('table');
-            row.parentNode.removeChild(row);
+            var rows = row.parentNode;
+            rows.removeChild(row);
+            countNew(rows);
             /*
              * Back to the note the map started with. An empty table
              * with its headings still up says the map has columns; the
@@ -577,7 +634,9 @@ function boot() {
              * thing the analyst who just removed the last row needs
              * told.
              */
-            if (map && table && !table.querySelector('tbody tr')) {
+            if (map && table && !table.hasAttribute('data-ap-new-table')
+                && !table.querySelector('tbody tr[data-ap-key]')
+            ) {
                 table.hidden = true;
                 var note = map.querySelector('[data-ap-map-empty]');
                 if (note) {
@@ -588,43 +647,6 @@ function boot() {
             refresh();
         }
     });
-
-    /*
-     * A box the browser refuses sits in whatever pane it belongs to,
-     * and a closed pane is `display: none` — a control the browser
-     * cannot report on, so it blocks the save and says nothing at all.
-     * Opening the pane first is what turns a silent refusal back into
-     * the message beside the box.
-     *
-     * The first refusal only. The events arrive in tree order and the
-     * browser reports on the first of them, so opening a pane for each
-     * would leave the last one on screen and the reported box behind
-     * it. The flag clears on the next tick, which is after the whole
-     * pass.
-     */
-    var reported = false;
-    document.addEventListener('invalid', function (event) {
-        if (reported) {
-            return;
-        }
-        reported = true;
-        window.setTimeout(function () {
-            reported = false;
-        }, 0);
-        var fold = event.target.closest
-            ? event.target.closest('[data-ap-fold]')
-            : null;
-        if (fold) {
-            fold.open = true;
-        }
-        var pane = event.target.closest
-            ? event.target.closest('.wb-sec')
-            : null;
-        if (!pane || pane.classList.contains('is-open')) {
-            return;
-        }
-        open(pane.getAttribute('data-sec'));
-    }, true);
 
     /*
      * The control a value gets, decided the same way the server
@@ -694,17 +716,52 @@ function boot() {
             var title = document.createElement('span');
             title.className = 'wb-id';
             title.textContent = rowName;
-            var control = document.createElement('select');
-            control.className = 'form-select form-select-sm';
-            fill(control, options, null);
-            control.name = name + '[' + rowName + ']';
-            control.setAttribute('data-ap-field', '1');
-            control.setAttribute('data-ap-was', '');
+            var group = document.createElement('span');
+            group.className = 'mod-seg';
+            group.setAttribute('role', 'radiogroup');
+            group.setAttribute('aria-label', rowName);
+            options.forEach(function (option, index) {
+                group.appendChild(stateSegment(option, name + '[' + rowName + ']', index === 0));
+            });
             row.appendChild(title);
-            row.appendChild(control);
+            row.appendChild(group);
             box.appendChild(row);
         });
         return box;
+    }
+
+    // One state of a row, drawn as the server draws it in field.ctp.
+    function stateSegment(option, name, checked) {
+        var value = option && option.value !== undefined ? String(option.value) : String(option);
+        var label = document.createElement('label');
+        label.className = 'mod-seg-b t-' + (option.tone || 'custom');
+        label.title = option.label || value;
+        var input = document.createElement('input');
+        input.type = 'radio';
+        input.className = 'mod-seg-in';
+        input.name = name;
+        input.value = value;
+        input.checked = checked;
+        input.setAttribute('data-ap-field', '1');
+        input.setAttribute('data-ap-was', '');
+        var face = document.createElement('span');
+        face.className = 'mod-seg-face';
+        if (option.icon_class) {
+            var icon = document.createElement('i');
+            icon.className = option.icon_class;
+            icon.setAttribute('aria-hidden', 'true');
+            face.appendChild(icon);
+        }
+        var text = document.createElement('span');
+        text.className = 'mod-seg-t';
+        text.setAttribute('data-t', option.short || option.label || value);
+        var word = document.createElement('span');
+        word.textContent = text.getAttribute('data-t');
+        text.appendChild(word);
+        face.appendChild(text);
+        label.appendChild(input);
+        label.appendChild(face);
+        return label;
     }
 
     /*
@@ -783,26 +840,48 @@ function boot() {
          * buckets table is the one that comes first.
          */
         var map = add.closest ? add.closest('.ap-map') : null;
-        var table = map ? map.querySelector('table.wb-tbl') : null;
+        var table = map ? map.querySelector('table.wb-tbl:not([data-ap-new-table])') : null;
         var body = table ? table.querySelector('tbody') : null;
         if (!body) {
             return null;
         }
-        if (body.querySelector('tr[data-ap-key="' + cssEscape(key) + '"]')) {
+        if (map.querySelector('tr[data-ap-key="' + cssEscape(key) + '"]')) {
             return null;
+        }
+        // What the picker knows of the key: its name, icon and description.
+        var facts = null;
+        (add.apRows || []).some(function (known) {
+            facts = known.key === key ? known : null;
+            return facts !== null;
+        });
+        if (!label && facts) {
+            label = facts.label;
         }
         var row = document.createElement('tr');
         row.setAttribute('data-ap-key', key);
         var name = document.createElement('td');
         var title = document.createElement('div');
         title.className = 'fw-semibold';
-        title.textContent = label || key;
+        if (facts && facts.icon) {
+            var icon = document.createElement('i');
+            icon.className = facts.icon + ' ap-map-ico';
+            icon.setAttribute('aria-hidden', 'true');
+            title.appendChild(icon);
+        }
+        title.appendChild(document.createTextNode(label || key));
         name.appendChild(title);
         if (label && label !== key) {
             var sub = document.createElement('div');
             sub.className = 'wb-sub';
             sub.textContent = key;
             name.appendChild(sub);
+        }
+        if (facts && facts.desc) {
+            var about = document.createElement('div');
+            about.className = 'wb-sub ap-map-desc';
+            about.textContent = facts.desc;
+            name.appendChild(about);
+            row.title = facts.desc;
         }
         var value = document.createElement('td');
         var control = valueControl(add, prefix + '[' + key + ']', key);
@@ -822,12 +901,31 @@ function boot() {
         button.type = 'button';
         button.className = 'wb-drop';
         button.setAttribute('data-ap-drop', key);
-        button.innerHTML = '&times;';
+        button.innerHTML = '<i class="fa-solid fa-trash-can" aria-hidden="true"></i>';
         drop.appendChild(button);
         row.appendChild(name);
         row.appendChild(value);
         row.appendChild(drop);
-        body.appendChild(row);
+        row.classList.add('is-new');
+        /*
+         * A row nobody saved yet belongs to none of the groups: it waits
+         * beside the control that added it where the map has a place for
+         * that, and otherwise at the top under a heading of its own.
+         */
+        var fresh = map.querySelector('[data-ap-new-rows]');
+        if (fresh) {
+            fresh.appendChild(row);
+            countNew(fresh);
+        } else if (body.querySelector('tr.ap-map-grp:not(.ap-map-new)')) {
+            var added = body.querySelectorAll('tr.is-new');
+            var after = added.length
+                ? added[added.length - 1]
+                : newHeading(map, body, row.cells.length);
+            body.insertBefore(row, after.nextSibling);
+            countNew(body);
+        } else {
+            body.appendChild(row);
+        }
         /*
          * The table was folded away while the map was empty, and the
          * note beside it said so. The first row swaps them.
@@ -853,6 +951,42 @@ function boot() {
         mark();
         price();
         return control;
+    }
+
+    function newHeading(map, body, span) {
+        var heading = document.createElement('tr');
+        heading.className = 'wb-grp ap-map-grp ap-map-new';
+        var cell = document.createElement('td');
+        cell.colSpan = span;
+        cell.appendChild(document.createTextNode(
+            map.getAttribute('data-ap-new-label') || ''));
+        var count = document.createElement('span');
+        count.className = 'ap-map-grp-n';
+        cell.appendChild(count);
+        heading.appendChild(cell);
+        body.insertBefore(heading, body.firstChild);
+        return heading;
+    }
+
+    // The heading over the rows not saved yet counts them, and goes with the last.
+    function countNew(body) {
+        var wrap = body.closest ? body.closest('[data-ap-new-wrap]') : null;
+        if (wrap) {
+            var waiting = wrap.querySelectorAll('tr.is-new').length;
+            wrap.querySelector('[data-ap-new-n]').textContent = waiting;
+            wrap.hidden = waiting === 0;
+            return;
+        }
+        var heading = body.querySelector('tr.ap-map-new');
+        if (!heading) {
+            return;
+        }
+        var count = body.querySelectorAll('tr.is-new').length;
+        if (count === 0) {
+            body.removeChild(heading);
+            return;
+        }
+        heading.querySelector('.ap-map-grp-n').textContent = count;
     }
 
     /*
@@ -950,6 +1084,14 @@ function boot() {
     var lookup = null;
     var typing = null;
 
+    // A ranking's picker is a gallery: the samples its cards carry, or null.
+    function galleryOf(add) {
+        var order = add.hasAttribute('data-ap-order-pick') && add.closest
+            ? add.closest('.ap-order') : null;
+        return order
+            ? order.querySelector('template[data-ap-order-samples]') : null;
+    }
+
     function panel(add) {
         var box = add.closest ? add.closest('.ap-pick') : null;
         return box ? box.querySelector('.ap-pick-list') : null;
@@ -965,13 +1107,13 @@ function boot() {
     }
 
     function taken(add) {
-        var map = add.closest ? add.closest('.ap-map') : null;
+        var map = add.closest ? add.closest('.ap-map, .ap-order') : null;
         var keys = {};
         if (!map) {
             return keys;
         }
         Array.prototype.forEach.call(
-            map.querySelectorAll('tbody tr[data-ap-key]'),
+            map.querySelectorAll('tbody tr[data-ap-key], [data-ap-order-row]'),
             function (row) {
                 keys[row.getAttribute('data-ap-key')] = true;
             }
@@ -985,7 +1127,7 @@ function boot() {
      * only where the two differ enough to be worth printing both. A
      * warninglist is its own name, so it gets one line.
      */
-    function option(key, label, sub) {
+    function option(key, label, sub, desc) {
         var node = document.createElement('button');
         node.type = 'button';
         node.className = 'ap-pick-opt';
@@ -1002,6 +1144,14 @@ function boot() {
             line.textContent = sub;
             node.appendChild(line);
         }
+        // What the key is about, for a key that is only a short name.
+        if (desc) {
+            var about = document.createElement('span');
+            about.className = 'ap-pick-desc';
+            about.textContent = desc;
+            node.title = desc;
+            node.appendChild(about);
+        }
         return node;
     }
 
@@ -1010,14 +1160,31 @@ function boot() {
         if (!list) {
             return;
         }
+        var opening = list.hidden;
         var already = taken(add);
+        var store = galleryOf(add);
+        list.classList.toggle('is-gallery', store !== null);
         list.innerHTML = '';
         var drawn = 0;
+        // What picking does, said above the options when the box asks for it.
+        var head = add.getAttribute('data-ap-pick-head');
+        if (head) {
+            var heading = document.createElement('div');
+            heading.className = 'ap-pick-head';
+            heading.textContent = head;
+            list.appendChild(heading);
+        }
         rows.forEach(function (row) {
             if (!row || !row.key || already[row.key]) {
                 return;
             }
-            list.appendChild(option(row.key, row.label, row.sub));
+            var node = option(row.key, row.label, row.sub, row.desc);
+            var sample = store ? store.content.querySelector(
+                '[data-ap-sample-for="' + cssEscape(row.key) + '"]') : null;
+            if (sample) {
+                node.appendChild(sample.cloneNode(true));
+            }
+            list.appendChild(node);
             drawn += 1;
         });
         /*
@@ -1037,6 +1204,9 @@ function boot() {
                 add.getAttribute('data-ap-pick-unknown') || ''));
             drawn += 1;
         }
+        if (drawn === 0 && heading) {
+            list.removeChild(heading);
+        }
         if (drawn === 0) {
             var none = document.createElement('div');
             none.className = 'ap-pick-none';
@@ -1047,6 +1217,43 @@ function boot() {
         }
         list.hidden = false;
         add.setAttribute('aria-expanded', 'true');
+        if (store) {
+            fit(add, list, opening);
+        }
+    }
+
+    /*
+     * A gallery running off the screen: on opening, scroll as far as it
+     * needs without taking the box out of view; what still does not fit
+     * waits behind a note until the search narrows it.
+     */
+    function fit(add, list, opening) {
+        var under = function () {
+            return list.getBoundingClientRect().bottom + 8 - window.innerHeight;
+        };
+        if (opening && under() > 0) {
+            var nav = document.querySelector('nav.rc-nav');
+            var room = add.getBoundingClientRect().top - 8
+                - (nav ? nav.getBoundingClientRect().bottom : 0);
+            var by = Math.min(under(), Math.max(0, room));
+            if (by > 0) {
+                window.scrollBy({top: by, behavior: 'instant'});
+            }
+        }
+        var cards = list.querySelectorAll('.ap-pick-opt');
+        if (under() <= 0 || cards.length < 2) {
+            return;
+        }
+        var note = document.createElement('div');
+        note.className = 'ap-pick-more';
+        list.appendChild(note);
+        var hidden = 0;
+        for (var i = cards.length - 1; i > 0 && under() > 0; i--) {
+            cards[i].hidden = true;
+            hidden += 1;
+            note.textContent = (add.getAttribute('data-ap-pick-more')
+                || '%s').replace('%s', hidden);
+        }
     }
 
     function search(add) {
@@ -1099,26 +1306,60 @@ function boot() {
      * everything, which is the select this replaced.
      */
     function narrow(add) {
-        var rows = add.apRows || [];
+        var topic = topicOf(add);
+        var rows = (add.apRows || []).filter(function (row) {
+            return topic === '' || row.topics.indexOf(topic) !== -1;
+        });
         var words = add.value.trim().toLowerCase().split(/\s+/)
             .filter(function (word) {
                 return word !== '';
             });
-        return rows.filter(function (row) {
-            var haystack = row.key.toLowerCase();
+        var named = function (haystack) {
             return words.every(function (word) {
                 return haystack.indexOf(word) !== -1;
             });
+        };
+        // A description matches too, after the names that do.
+        var byName = [];
+        var byDesc = [];
+        rows.forEach(function (row) {
+            var name = (row.key + ' ' + (row.label || '')).toLowerCase();
+            if (named(name)) {
+                byName.push(row);
+            } else if (row.desc && named(name + ' ' + row.desc.toLowerCase())) {
+                byDesc.push(row);
+            }
         });
+        return byName.concat(byDesc);
     }
 
     function suggest(add) {
         if (add.hasAttribute('data-ap-add-url')) {
             search(add);
         } else {
-            offer(add, narrow(add), add.value.trim());
+            offer(add, narrow(add), add.value.trim() || topicOf(add));
         }
     }
+
+    // The subject picked beside the box, or '' for any.
+    function topicOf(add) {
+        var box = add.closest ? add.closest('.ap-pick') : null;
+        var select = box ? box.querySelector('[data-ap-pick-topic]') : null;
+        return select ? select.value : '';
+    }
+
+    document.addEventListener('change', function (event) {
+        var select = event.target;
+        if (!select.hasAttribute || !select.hasAttribute('data-ap-pick-topic')) {
+            return;
+        }
+        var add = select.closest('.ap-pick').querySelector('[data-ap-pick]');
+        if (document.activeElement === add) {
+            suggest(add);
+        } else {
+            add.focus();
+        }
+    });
 
     document.addEventListener('input', function (event) {
         var add = event.target;
@@ -1150,6 +1391,23 @@ function boot() {
          * server has nothing to show until there is something to ask.
          */
         if (!add.hasAttribute('data-ap-add-url') || add.value.trim() !== '') {
+            // A gallery covers the ranking it adds to, so it waits to be asked.
+            if (galleryOf(add) && add.value.trim() === '') {
+                return;
+            }
+            suggest(add);
+        }
+    });
+
+    document.addEventListener('click', function (event) {
+        var add = event.target;
+        if (!add.hasAttribute || !add.hasAttribute('data-ap-pick')
+            || !galleryOf(add)
+        ) {
+            return;
+        }
+        var list = panel(add);
+        if (list && list.hidden) {
             suggest(add);
         }
     });
@@ -1172,10 +1430,22 @@ function boot() {
         if (!add) {
             return;
         }
-        addRow(add, option.getAttribute('data-value'),
-            option.getAttribute('data-label'));
+        choose(add, option);
         close(add);
     });
+
+    // A pick is a row of a map, or a tile of a ranking, which draws its own.
+    function choose(add, option) {
+        var key = option.getAttribute('data-value');
+        var label = option.getAttribute('data-label');
+        if (add.hasAttribute('data-ap-order-pick')) {
+            add.dispatchEvent(new CustomEvent('ap-order-pick',
+                {detail: {key: key, label: label}}));
+            add.value = '';
+            return;
+        }
+        addRow(add, key, label);
+    }
 
     document.addEventListener('keydown', function (event) {
         var add = event.target;
@@ -1192,10 +1462,17 @@ function boot() {
             event.preventDefault();
         }
         var list = panel(add);
+        if (list && list.hidden && event.key === 'ArrowDown'
+            && galleryOf(add)
+        ) {
+            event.preventDefault();
+            suggest(add);
+            return;
+        }
         if (!list || list.hidden) {
             return;
         }
-        var options = list.querySelectorAll('.ap-pick-opt');
+        var options = list.querySelectorAll('.ap-pick-opt:not([hidden])');
         var active = list.querySelector('.ap-pick-opt.is-on');
         var index = Array.prototype.indexOf.call(options, active);
         if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
@@ -1218,8 +1495,7 @@ function boot() {
         } else if (event.key === 'Enter') {
             var pick = active || (options.length === 1 ? options[0] : null);
             if (pick) {
-                addRow(add, pick.getAttribute('data-value'),
-                    pick.getAttribute('data-label'));
+                choose(add, pick);
                 close(add);
             }
         } else if (event.key === 'Escape') {
@@ -1231,7 +1507,10 @@ function boot() {
         var add = event.target;
         if (add.hasAttribute && add.hasAttribute('data-ap-pick')) {
             window.setTimeout(function () {
-                close(add);
+                // Picking a subject leaves the box and comes back to it.
+                if (document.activeElement !== add) {
+                    close(add);
+                }
             }, 120);
         }
     });
@@ -1269,7 +1548,10 @@ function boot() {
             'class': true,
             'style': true,
             'data-ap-add-filter': true,
-            'data-ap-pick-placeholder': true
+            'data-ap-pick-placeholder': true,
+            'data-ap-pick-topics': true,
+            'data-ap-pick-topic-label': true,
+            'data-ap-pick-topic-any': true
         };
         Array.prototype.forEach.call(select.attributes, function (attr) {
             if (!scaffolding[attr.name]) {
@@ -1284,10 +1566,16 @@ function boot() {
          * the DOM would be a hundred names nobody reads.
          */
         box.apRows = [];
+        // An option may name its key: the name is shown, the key under it.
         Array.prototype.forEach.call(select.options, function (node) {
             var key = node.value.trim();
+            var label = node.textContent.trim();
             if (key !== '') {
-                box.apRows.push({key: key, label: key});
+                box.apRows.push({key: key, label: label || key,
+                    sub: label !== '' && label !== key ? key : '',
+                    desc: node.getAttribute('data-desc') || '',
+                    icon: node.getAttribute('data-icon') || '',
+                    topics: jsonAttr(node, 'data-topics') || []});
             }
         });
         var list = document.createElement('div');
@@ -1295,16 +1583,33 @@ function boot() {
         list.setAttribute('role', 'listbox');
         list.hidden = true;
         pick.appendChild(box);
+        var topics = jsonAttr(select, 'data-ap-pick-topics') || [];
+        if (topics.length) {
+            pick.classList.add('has-topics');
+            pick.appendChild(topicSelect(select, topics));
+        }
         pick.appendChild(list);
         select.parentNode.replaceChild(pick, select);
     }
 
-    Array.prototype.forEach.call(
-        document.querySelectorAll('select[data-ap-add-filter]'),
-        function (select) {
-            upgrade(select);
-        }
-    );
+    function topicSelect(from, topics) {
+        var select = document.createElement('select');
+        select.className = 'form-select form-select-sm ap-pick-topic';
+        select.setAttribute('data-ap-pick-topic', '');
+        select.setAttribute('aria-label', from.getAttribute('data-ap-pick-topic-label') || '');
+        select.appendChild(new Option(from.getAttribute('data-ap-pick-topic-any') || '', ''));
+        topics.forEach(function (topic) {
+            select.appendChild(new Option(topic, topic));
+        });
+        return select;
+    }
+
+    inits.push(function (root) {
+        Array.prototype.forEach.call(
+            root.querySelectorAll('select[data-ap-add-filter]'),
+            upgrade
+        );
+    });
 
     /* ------------------------------------------------------------ *
      * A bucket's types: chips in, chips out
@@ -1384,12 +1689,80 @@ function boot() {
      * fields instead of being one: without this script it would be a
      * control that silently does nothing.
      */
-    Array.prototype.forEach.call(
-        document.querySelectorAll('[data-ap-bulk-wrap]'),
-        function (wrap) { wrap.hidden = false; }
-    );
+    /*
+     * The row-wide segments read as pressed when every type holds that
+     * state, and otherwise say how the row is split; each type row is
+     * flagged once its choice is not the stored one.
+     */
+    function paintStates(box) {
+        var counts = {};
+        var kinds = 0;
+        var same = null;
+        Array.prototype.forEach.call(
+            box.querySelectorAll('.mod-row:not(.mod-bulk)'),
+            function (row) {
+                var checked = row.querySelector('.mod-seg-in:checked');
+                if (!checked) {
+                    return;
+                }
+                row.classList.toggle('is-edited',
+                    checked.value !== checked.getAttribute('data-ap-was'));
+                if (!(checked.value in counts)) {
+                    counts[checked.value] = 0;
+                    kinds++;
+                    same = checked.value;
+                }
+                counts[checked.value]++;
+            }
+        );
+        if (kinds !== 1) {
+            same = null;
+        }
+        var sum = box.querySelector('[data-ap-bulk-sum]');
+        if (sum) {
+            sum.textContent = '';
+        }
+        // The split is said in the segments' own order, one part per state held.
+        Array.prototype.forEach.call(
+            box.querySelectorAll('[data-ap-bulk]'),
+            function (button) {
+                var value = button.getAttribute('data-ap-bulk');
+                button.setAttribute('aria-pressed', value === same ? 'true' : 'false');
+                if (!sum || same !== null || !counts[value]) {
+                    return;
+                }
+                if (sum.childNodes.length) {
+                    sum.appendChild(document.createTextNode(' · '));
+                }
+                var part = document.createElement('span');
+                part.textContent = counts[value] + ' '
+                    + button.querySelector('.mod-seg-t').getAttribute('data-t');
+                sum.appendChild(part);
+            }
+        );
+    }
+
+    inits.push(function (root) {
+        Array.prototype.forEach.call(
+            root.querySelectorAll('[data-ap-bulk-wrap]'),
+            function (wrap) { wrap.hidden = false; }
+        );
+        Array.prototype.forEach.call(
+            root.querySelectorAll('.mod-states'),
+            paintStates
+        );
+    });
 
     document.addEventListener('change', function (event) {
+        var box = event.target.matches && event.target.matches('.mod-seg-in')
+            ? event.target.closest('.mod-states')
+            : null;
+        if (box) {
+            paintStates(box);
+        }
+    });
+
+    document.addEventListener('click', function (event) {
         var bulk = event.target.closest
             ? event.target.closest('[data-ap-bulk]')
             : null;
@@ -1400,21 +1773,27 @@ function boot() {
         if (!box) {
             return;
         }
-        var written = box.querySelectorAll('select[data-ap-field]');
-        Array.prototype.forEach.call(written, function (control) {
-            control.value = bulk.value;
-        });
-        /*
-         * Back to the dash, so the control reads as an action taken
-         * rather than as a state the row is now in — nothing stores
-         * what it was set to.
-         */
-        bulk.value = '';
+        var value = bulk.getAttribute('data-ap-bulk');
+        var written = [];
+        Array.prototype.forEach.call(
+            box.querySelectorAll('.mod-row:not(.mod-bulk) .mod-seg'),
+            function (group) {
+                Array.prototype.forEach.call(
+                    group.querySelectorAll('.mod-seg-in'),
+                    function (radio) {
+                        if (radio.value === value) {
+                            radio.checked = true;
+                            written.push(radio);
+                        }
+                    }
+                );
+            }
+        );
         /* A folded row that was just written to has something to show. */
         expand(box, true);
         /*
          * One synthetic `change` rather than a call to `mark()` here:
-         * the handler above already marks, re-prices and debounces the
+         * the change handlers already mark, re-price and debounce the
          * bench, and a second copy of that sequence is how the two
          * come to disagree. Dispatched once, from the last field
          * written, because the handler does not care which.
@@ -1445,16 +1824,18 @@ function boot() {
         button.setAttribute('aria-expanded', open ? 'true' : 'false');
     }
 
-    Array.prototype.forEach.call(
-        document.querySelectorAll('.mod-states[data-ap-collapse]'),
-        function (box) {
-            var button = box.querySelector('[data-ap-more]');
-            if (button) {
-                button.hidden = false;
+    inits.push(function (root) {
+        Array.prototype.forEach.call(
+            root.querySelectorAll('.mod-states[data-ap-collapse]'),
+            function (box) {
+                var button = box.querySelector('[data-ap-more]');
+                if (button) {
+                    button.hidden = false;
+                }
+                expand(box, false);
             }
-            expand(box, false);
-        }
-    );
+        );
+    });
 
     document.addEventListener('click', function (event) {
         var button = event.target.closest
@@ -1480,10 +1861,12 @@ function boot() {
      * row says under it — a module's description, so `geolocation`
      * finds `mmdb_lookup` without the reader knowing the name.
      */
-    Array.prototype.forEach.call(
-        document.querySelectorAll('[data-ap-rowfilter-wrap]'),
-        function (wrap) { wrap.hidden = false; }
-    );
+    inits.push(function (root) {
+        Array.prototype.forEach.call(
+            root.querySelectorAll('[data-ap-rowfilter-wrap]'),
+            function (wrap) { wrap.hidden = false; }
+        );
+    });
 
     document.addEventListener('input', function (event) {
         var box = event.target.closest
@@ -1493,7 +1876,7 @@ function boot() {
             return;
         }
         var map = box.closest('.ap-map');
-        var body = map ? map.querySelector('table.wb-tbl tbody') : null;
+        var body = map ? map.querySelector('table.wb-tbl:not([data-ap-new-table]) tbody') : null;
         if (!body) {
             return;
         }
@@ -1530,7 +1913,11 @@ function boot() {
      * its position, so moving a row is swapping two list items and
      * re-indexing. Nothing needs to know what a shape is.
      */
-    document.querySelectorAll('[data-ap-order]').forEach(function (box) {
+    inits.push(function (root) {
+        root.querySelectorAll('[data-ap-order]').forEach(initOrder);
+    });
+
+    function initOrder(box) {
         var list = box.querySelector('[data-ap-order-list]');
         var empty = box.querySelector('[data-ap-order-empty]');
         var capNote = box.querySelector('[data-ap-order-capnote]');
@@ -1540,6 +1927,9 @@ function boot() {
         if (!list) {
             return;
         }
+        // The unranked shapes' samples, which the picker shows: a pick
+        // takes its sample from here, a removal puts it back.
+        var store = box.querySelector('template[data-ap-order-samples]');
 
         function renumber() {
             var rows = list.querySelectorAll('[data-ap-order-row]');
@@ -1571,108 +1961,101 @@ function boot() {
             mark();
         }
 
+        // A tile moved by a drag or by the arrow keys is renumbered like one moved here.
+        new MutationObserver(renumber).observe(list, { childList: true });
+
         list.addEventListener('click', function (event) {
             var row = event.target.closest
                 ? event.target.closest('[data-ap-order-row]')
                 : null;
-            if (!row) {
-                return;
-            }
-            if (event.target.closest('[data-ap-order-up]')) {
-                var prev = row.previousElementSibling;
-                if (prev) {
-                    list.insertBefore(row, prev);
-                }
-            } else if (event.target.closest('[data-ap-order-down]')) {
-                var next = row.nextElementSibling;
-                if (next) {
-                    list.insertBefore(next, row);
-                }
-            } else if (event.target.closest('[data-ap-order-remove]')) {
-                var key = row.getAttribute('data-ap-key');
-                row.parentNode.removeChild(row);
-                /*
-                 * Back into the picker, so a row removed by mistake is
-                 * one choice away rather than a page reload away.
-                 */
-                if (pick && key) {
-                    var option = document.createElement('option');
-                    option.value = key;
-                    option.textContent = key
-                        .replace(/-/g, ' ')
-                        .replace(/^./, function (c) {
-                            return c.toUpperCase();
-                        });
-                    pick.appendChild(option);
-                }
-            } else {
+            if (!row || !event.target.closest('[data-ap-order-remove]')) {
                 return;
             }
             event.preventDefault();
-            renumber();
+            var sample = row.querySelector('[data-ap-sample-for]');
+            if (sample && store) {
+                store.content.appendChild(sample);
+            }
+            // The picker offers it again: it leaves out only the tiles on screen.
+            row.parentNode.removeChild(row);
         });
 
+        // A tile drawn like the server's, at the end of the ranking.
+        function tile(key, label, desc) {
+            var row = document.createElement('li');
+            row.className = 'ap-order-row is-new';
+            row.setAttribute('data-ap-order-row', '');
+            row.setAttribute('data-ap-key', key);
+            if (desc) {
+                row.title = desc;
+            }
+            var input = document.createElement('input');
+            input.type = 'hidden';
+            input.value = key;
+            input.setAttribute('data-ap-order-input', '');
+            var rank = document.createElement('span');
+            rank.className = 'ap-order-rank';
+            rank.setAttribute('data-ap-order-rank', '');
+            var body = document.createElement('span');
+            body.className = 'ap-order-body';
+            var title = document.createElement('span');
+            title.className = 'fw-semibold';
+            title.textContent = label;
+            body.appendChild(title);
+            if (desc) {
+                var about = document.createElement('span');
+                about.className = 'wb-sub';
+                about.textContent = desc;
+                body.appendChild(about);
+            }
+            var drop = document.createElement('button');
+            drop.type = 'button';
+            drop.className = 'wb-drop';
+            drop.setAttribute('data-ap-order-remove', '');
+            drop.title = box.getAttribute('data-ap-order-remove-label') || '';
+            drop.innerHTML = '<i class="fa-solid fa-trash-can" aria-hidden="true"></i>';
+            row.appendChild(input);
+            row.appendChild(rank);
+            row.appendChild(body);
+            row.appendChild(drop);
+            var held = store ? store.content.querySelector(
+                '[data-ap-sample-for="' + cssEscape(key) + '"]') : null;
+            if (held) {
+                row.appendChild(held);
+            }
+            return row;
+        }
+
+        // The search box the select was upgraded to hands over a pick, with its description.
         if (pick) {
-            pick.addEventListener('change', function () {
-                var key = pick.value;
-                if (!key) {
+            pick.addEventListener('ap-order-pick', function (event) {
+                var key = event.detail.key;
+                if (!key || list.querySelector('[data-ap-key="' + cssEscape(key) + '"]')) {
                     return;
                 }
-                var row = document.createElement('li');
-                row.className = 'ap-order-row';
-                row.setAttribute('data-ap-order-row', '');
-                row.setAttribute('data-ap-key', key);
-                var input = document.createElement('input');
-                input.type = 'hidden';
-                input.value = key;
-                input.setAttribute('data-ap-order-input', '');
-                var rank = document.createElement('span');
-                rank.className = 'ap-order-rank';
-                rank.setAttribute('data-ap-order-rank', '');
-                var bodyCell = document.createElement('span');
-                bodyCell.className = 'ap-order-body';
-                var title = document.createElement('span');
-                title.className = 'fw-semibold';
-                title.textContent = pick.options[pick.selectedIndex]
-                    .textContent;
-                bodyCell.appendChild(title);
-                var moves = document.createElement('span');
-                moves.className = 'ap-order-moves';
-                [['data-ap-order-up', '↑'],
-                    ['data-ap-order-down', '↓'],
-                    ['data-ap-order-remove', '×']
-                ].forEach(function (pair) {
-                    var button = document.createElement('button');
-                    button.type = 'button';
-                    button.className = 'btn btn-sm btn-link';
-                    button.setAttribute(pair[0], '');
-                    button.textContent = pair[1];
-                    moves.appendChild(button);
-                });
-                row.appendChild(input);
-                row.appendChild(rank);
-                row.appendChild(bodyCell);
-                row.appendChild(moves);
-                list.appendChild(row);
-                pick.remove(pick.selectedIndex);
-                pick.value = '';
-                renumber();
+                var known = (pick.apRows || []).filter(function (row) {
+                    return row.key === key;
+                })[0];
+                list.appendChild(tile(key, event.detail.label || key,
+                    known ? known.desc : ''));
             });
         }
 
         renumber();
-    });
+    }
 
-    window.analystProfileSave = function () {
-        if (!form) {
-            return;
-        }
-        if (form.requestSubmit) {
-            form.requestSubmit();
-        } else {
-            form.submit();
-        }
-    };
+    /*
+     * What the page's controls need once they are in the document. The
+     * view swaps a parameter's inputs in when it is edited, so it runs
+     * this again on what it inserted.
+     */
+    function initEditors(root) {
+        inits.forEach(function (init) {
+            init(root);
+        });
+    }
+    window.analystProfileInitEditors = initEditors;
+    initEditors(document);
 
     mark();
 }

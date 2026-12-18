@@ -639,7 +639,7 @@ abstract class AbstractGrammar
         $build = $this->stripOwnOptions($spec);
         if (isset($build['default'], self::QUOTED_AS[$build['type']])) {
             // The driver quotes a default under the column's own type.
-            $build['default'] = (object)array('type' => 'expression', 'value' => $this->value($build['default'], $build['type']));
+            $build['default'] = $this->db->expression($this->value($build['default'], $build['type']));
         }
         $original = $this->db->columns;
         $this->db->columns = $this->mergedColumns();

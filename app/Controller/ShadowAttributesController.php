@@ -19,6 +19,8 @@ class ShadowAttributesController extends AppController
     public function beforeFilter()
     {
         parent::beforeFilter();
+        // Overmind accepts inline via hand-built AJAX carrying X-CSRF-Token.
+        $this->_csrfTokenHeaderOnly(['accept', 'discard']);
         $this->set('title_for_layout', 'Proposals');
 
         // convert uuid to id if present in the url, and overwrite id field
@@ -72,14 +74,10 @@ class ShadowAttributesController extends AppController
 
         // If the old_id is set to anything but 0 then we're dealing with a proposed edit to an existing attribute
         if ($shadow['old_id'] != 0) {
-            // Find the live attribute by the shadow attribute's uuid, so we can begin editing it
-            $activeAttribute = $this->MispAttribute->find('first', [
-                'conditions' => ['Attribute.uuid' => $shadow['uuid']],
-                'contain' => ['Event'],
-            ]);
+            $activeAttribute = $this->ShadowAttribute->findTargetAttribute($shadow);
 
             // Send those away that shouldn't be able to edit this
-            if (!$this->__canModifyEvent($activeAttribute)) {
+            if (empty($activeAttribute) || !$this->__canModifyEvent($activeAttribute)) {
                 if ($this->_isRest()) {
                     return ['false' => true, 'errors' => 'Proposal not found or you are not authorised to accept it.'];
                 } else {
@@ -201,7 +199,7 @@ class ShadowAttributesController extends AppController
                     'fields' => array('id', 'event_id'),
             ));
             $this->set('event_id', $shadowAttribute['ShadowAttribute']['event_id']);
-            if ($this->theme === 'Overmind') {
+            if (!$this->_isRest()) {
                 $this->layout = false;
                 $this->render('ajax/proposalDiscardConfirmationForm');
             } else {
@@ -421,145 +419,6 @@ class ShadowAttributesController extends AppController
         $this->response->file($file->path, array('download' => true, 'name' => $filename . '.' . $fileExt));
     }
 
-    public function add_attachment($eventId = null)
-    {
-        $event = $this->ShadowAttribute->Event->fetchSimpleEvent($this->Auth->user(), $eventId);
-        if (empty($event)) {
-            throw new NotFoundException(__('Invalid Event'));
-        }
-        if ($this->request->is('post')) {
-            // Check if there were problems with the file upload
-            // only keep the last part of the filename, this should prevent directory attacks
-            $hashes = array('md5' => 'malware-sample', 'sha1' => 'filename|sha1', 'sha256' => 'filename|sha256');
-            $filename = basename($this->request->data['ShadowAttribute']['value']['name']);
-            $tmpfile = new File($this->request->data['ShadowAttribute']['value']['tmp_name']);
-            if ((isset($this->request->data['ShadowAttribute']['value']['error']) && $this->request->data['ShadowAttribute']['value']['error'] == 0) ||
-            (!empty($this->request->data['ShadowAttribute']['value']['tmp_name']) && $this->request->data['ShadowAttribute']['value']['tmp_name'] != 'none')
-            ) {
-                if (!is_uploaded_file($tmpfile->path)) {
-                    throw new InternalErrorException(__('PHP says file was not uploaded. Are you attacking me?'));
-                }
-            } else {
-                $this->Flash->error(__('There was a problem to upload the file.'));
-                $this->redirect(array('controller' => 'events', 'action' => 'view', $this->request->data['ShadowAttribute']['event_id']));
-            }
-
-            $fails = array();
-            $completeFail = false;
-
-            if ($this->request->data['ShadowAttribute']['malware']) {
-                // Use the route event validated above, never the request-body event_id —
-                // otherwise the proposal lands on (and is processed for) an event the
-                // caller was never authorised against (route-vs-body scope injection).
-                $result = $this->ShadowAttribute->Event->Attribute->handleMaliciousBase64($event['Event']['id'], $filename, base64_encode($tmpfile->read()), array_keys($hashes));
-                if (!$result['success']) {
-                    $this->Flash->error(__('There was a problem to upload the file.'), 'default', array(), 'error');
-                    $this->redirect(array('controller' => 'events', 'action' => 'view', $this->request->data['ShadowAttribute']['event_id']));
-                }
-                foreach ($hashes as $hash => $typeName) {
-                    if (!$result[$hash]) {
-                        continue;
-                    }
-                    $shadowAttribute = array(
-                            'ShadowAttribute' => array(
-                                    'value' => $filename . '|' . $result[$hash],
-                                    'category' => $this->request->data['ShadowAttribute']['category'],
-                                    'type' => $typeName,
-                                    'event_id' => $event['Event']['id'], // route-validated event, not body
-                                    'comment' => $this->request->data['ShadowAttribute']['comment'],
-                                    'to_ids' => 1,
-                                    'email' => $this->Auth->user('email'),
-                                    'org_id' => $this->Auth->user('org_id'),
-                                    'event_uuid' => $event['Event']['uuid'],
-                                    'event_org_id' => $event['Event']['orgc_id'],
-                            )
-                    );
-                    if ($hash == 'md5') {
-                        $shadowAttribute['ShadowAttribute']['data'] = $result['data'];
-                    }
-                    $this->ShadowAttribute->create();
-                    $r = $this->ShadowAttribute->save($shadowAttribute);
-                    if ($r == false) {
-                        $fails[] = array($typeName);
-                    }
-                    if (count($fails) == count($hashes)) {
-                        $completeFail = true;
-                    }
-                }
-            } else {
-                $shadowAttribute = array(
-                    'ShadowAttribute' => array(
-                        'value' => $filename,
-                        'category' => $this->request->data['ShadowAttribute']['category'],
-                        'type' => 'attachment',
-                        'event_id' => $event['Event']['id'], // route-validated event, not body
-                        'comment' => $this->request->data['ShadowAttribute']['comment'],
-                        'data' => base64_encode($tmpfile->read()),
-                        'to_ids' => 0,
-                        'email' => $this->Auth->user('email'),
-                        'org_id' => $this->Auth->user('org_id'),
-                        'event_uuid' => $event['Event']['uuid'],
-                        'event_org_id' => $event['Event']['orgc_id'],
-                    )
-                );
-                $this->ShadowAttribute->create();
-                $r = $this->ShadowAttribute->save($shadowAttribute);
-                if ($r == false) {
-                    $fails[] = array('attachment');
-                    $completeFail = true;
-                }
-            }
-            if (!$completeFail) {
-                if (empty($fails)) {
-                    $this->Flash->success(__('The attachment has been uploaded'));
-                } else {
-                    $this->Flash->success(__('The attachment has been uploaded, but some of the proposals could not be created. The failed proposals are: ' . implode(', ', $fails)));
-                }
-            } else {
-                $this->Flash->error(__('The attachment could not be saved, please contact your administrator.'));
-            }
-            $this->redirect(array('controller' => 'events', 'action' => 'view', $this->request->data['ShadowAttribute']['event_id']));
-        } else {
-            // set the event_id in the form
-            $this->request->data['ShadowAttribute']['event_id'] = $event['Event']['id'];
-        }
-
-        // just get them with attachments..
-        $selectedCategories = array();
-        foreach ($this->ShadowAttribute->categoryDefinitions as $category => $values) {
-            foreach ($values['types'] as $type) {
-                if ($this->ShadowAttribute->typeIsAttachment($type)) {
-                    $selectedCategories[] = $category;
-                    break;
-                }
-            }
-        }
-
-        // Create list of categories that should be marked as malware sample by default
-        $isMalwareSampleCategory = [];
-        foreach ($selectedCategories as $category) {
-            $possibleMalwareSample = false;
-            foreach ($this->ShadowAttribute->categoryDefinitions[$category]['types'] as $type) {
-                if ($this->ShadowAttribute->typeIsMalware($type)) {
-                    $possibleMalwareSample = true;
-                    break;
-                }
-            }
-            $isMalwareSampleCategory[$category] = $possibleMalwareSample;
-        }
-
-        $categories = $this->_arrayToValuesIndexArray($selectedCategories);
-        $this->set('categories', $categories);
-        $this->__common();
-        $this->set('attrDescriptions', $this->ShadowAttribute->fieldDescriptions);
-        $this->set('typeDefinitions', $this->ShadowAttribute->typeDefinitions);
-        $this->set('categoryDefinitions', $this->ShadowAttribute->categoryDefinitions);
-        $this->set('isMalwareSampleCategory', $isMalwareSampleCategory);
-        $this->set('mayModify', $this->__canModifyEvent($event));
-        $this->set('event', $event);
-        $this->set('title_for_layout', __('Propose attachment'));
-    }
-
     // Propose an edit to an attribute
     // Fields that can be used to edit an attribute when using the API:
     // type, category, value, comment, to_ids
@@ -669,9 +528,7 @@ class ShadowAttributesController extends AppController
                     throw new InternalErrorException(__('Could not save the proposal. Errors: %s', $message));
                 } else {
                     $this->Flash->error(__('The proposed Attribute could not be saved. Please, try again.'));
-                    if ($this->theme === 'Overmind') {
-                        $this->redirect(array('controller' => 'events', 'action' => 'view', $existingAttribute['Attribute']['event_id']));
-                    }
+                    $this->redirect(array('controller' => 'events', 'action' => 'view', $existingAttribute['Attribute']['event_id']));
                 }
             }
         } else {
@@ -681,14 +538,18 @@ class ShadowAttributesController extends AppController
             unset($this->request->data['ShadowAttribute']['id']);
         }
 
-        // combobox for types
-        $types = $this->ShadowAttribute->Attribute->getNonAttachmentTypes();
+        // combobox for types: an attachment keeps its own, the only one shown
+        if ($attachment) {
+            $types = [$existingAttribute['Attribute']['type'] => $existingAttribute['Attribute']['type']];
+        } else {
+            $types = $this->ShadowAttribute->Attribute->getNonAttachmentTypes();
+            $types = $this->_arrayToValuesIndexArray($types);
+        }
         if ($existingAttribute['Attribute']['object_id']) {
             $this->set('objectAttribute', true);
         } else {
             $this->set('objectAttribute', false);
         }
-        $types = $this->_arrayToValuesIndexArray($types);
         $this->set('types', $types);
         // combobox for categories
         $categories = $this->_arrayToValuesIndexArray(array_keys($this->ShadowAttribute->Attribute->categoryDefinitions));
@@ -714,7 +575,7 @@ class ShadowAttributesController extends AppController
         $this->set('attrDescriptions', $this->ShadowAttribute->fieldDescriptions);
         $this->set('typeDefinitions', $this->ShadowAttribute->typeDefinitions);
         $this->set('categoryDefinitions', $this->ShadowAttribute->Attribute->categoryDefinitions);
-        if ($this->request->is('ajax') || $this->theme === 'Overmind') {
+        if ($this->request->is('ajax') || !$this->_isRest()) {
             $this->layout = false;
         }
     }
@@ -958,8 +819,39 @@ class ShadowAttributesController extends AppController
                 unset($results[$k]['Attribute']);
             }
             $this->set('shadowAttributes', $results);
+            $this->set('proposalTargets', $this->__proposalTargets($results));
             $this->set('all', $all);
         }
+    }
+
+    /**
+     * The attributes the page's change and deletion proposals are about, as
+     * they stand now, by id. buildConditions() already keeps only proposals
+     * whose attribute the user may see.
+     *
+     * @param array $proposals
+     * @return array
+     */
+    private function __proposalTargets(array $proposals)
+    {
+        $ids = [];
+        foreach ($proposals as $proposal) {
+            if (!empty($proposal['ShadowAttribute']['old_id'])) {
+                $ids[(int)$proposal['ShadowAttribute']['old_id']] = true;
+            }
+        }
+        if (empty($ids)) {
+            return [];
+        }
+        $attributes = $this->ShadowAttribute->Attribute->find('all', [
+            'recursive' => -1,
+            'conditions' => ['Attribute.id' => array_keys($ids)],
+            'fields' => [
+                'Attribute.id', 'Attribute.category', 'Attribute.type', 'Attribute.value',
+                'Attribute.to_ids', 'Attribute.comment', 'Attribute.deleted',
+            ],
+        ]);
+        return array_column(array_column($attributes, 'Attribute'), null, 'id');
     }
 
     /**
@@ -996,19 +888,18 @@ class ShadowAttributesController extends AppController
 
         // get a json object with a list of proposal IDs to be discarded
         // check each of them and return a json object with the successful discards and the failed ones.
-        $ids = json_decode($this->request->data['ShadowAttribute']['ids_discard']);
+        $ids = $this->_jsonIdList($this->request->data['ShadowAttribute']['ids_discard'] ?? null);
         if (!$this->_isSiteAdmin()) {
-            $event = $this->ShadowAttribute->Event->find('first', array(
-                    'conditions' => array('id' => $id),
-                    'recursive' => -1,
-                    'fields' => array('id', 'orgc_id', 'user_id')
-            ));
+            $event = $this->ShadowAttribute->Event->fetchSimpleEvent($this->Auth->user(), $id, [
+                'fields' => ['Event.id', 'Event.orgc_id', 'Event.user_id'],
+            ]);
             if (!$event) {
                 return new CakeResponse(array('body'=> json_encode(array('false' => true, 'errors' => 'Invalid event.')), 'status' => 200, 'type' => 'json'));
             }
             if (!$this->__canModifyEvent($event)) {
                 return new CakeResponse(array('body'=> json_encode(array('false' => true, 'errors' => 'You don\'t have permission to do that.')), 'status'=>200, 'type' => 'json'));
             }
+            $id = $event['Event']['id'];
         }
 
         // find all attributes from the ID list that also match the provided event ID.
@@ -1040,19 +931,18 @@ class ShadowAttributesController extends AppController
 
         // get a json object with a list of proposal IDs to be accepted
         // check each of them and return a json object with the successful accepts and the failed ones.
-        $ids = json_decode($this->request->data['ShadowAttribute']['ids_accept']);
+        $ids = $this->_jsonIdList($this->request->data['ShadowAttribute']['ids_accept'] ?? null);
         if (!$this->_isSiteAdmin()) {
-            $event = $this->ShadowAttribute->Event->find('first', array(
-                    'conditions' => array('id' => $id),
-                    'recursive' => -1,
-                    'fields' => array('id', 'orgc_id', 'user_id')
-            ));
+            $event = $this->ShadowAttribute->Event->fetchSimpleEvent($this->Auth->user(), $id, [
+                'fields' => ['Event.id', 'Event.orgc_id', 'Event.user_id'],
+            ]);
             if (!$event) {
                 return new CakeResponse(array('body'=> json_encode(array('false' => true, 'errors' => 'Invalid event.')), 'status' => 200, 'type' => 'json'));
             }
             if (!$this->__canModifyEvent($event)) {
                 return new CakeResponse(array('body'=> json_encode(array('false' => true, 'errors' => 'You don\'t have permission to do that.')), 'status'=>200, 'type' => 'json'));
             }
+            $id = $event['Event']['id'];
         }
 
         // find all attributes from the ID list that also match the provided event ID.

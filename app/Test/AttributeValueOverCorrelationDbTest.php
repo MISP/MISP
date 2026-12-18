@@ -4,12 +4,12 @@
  * dictionary ids: a blocked value covers its case variants, the event view
  * flags every variant, the index shows the value as stored, occurrences count
  * the variants exactly and the top list counts each value once under the
- * lowest of its variants' ids. The tests create their own events, hide the
+ * lowest of its variants' ids. The tests create their own organisation, user and events, hide the
  * text columns from every attribute model and point the stored text away from
  * the dictionary, so a read left on them counts the wrong rows.
  *
  * Every test runs in a transaction that is rolled back, then deletes the
- * events, attributes, over-correlation and top-list rows and the dictionary
+ * organisation, events, attributes, over-correlation and top-list rows and the dictionary
  * values it created by id: the top-list test truncates its table, which
  * commits the transaction. That test aggregates every attribute of the
  * instance (about 30 s here). Skipped unless ATTRIBUTE_VALUE_DB_TESTS is set,
@@ -40,6 +40,9 @@ class AttributeValueOverCorrelationDbTest extends TestCase
     /** @var array name => event id */
     private $events = [];
 
+    /** @var DbFixture */
+    private $fixture;
+
     /** @var array name => attribute id */
     private $ids = [];
 
@@ -66,6 +69,7 @@ class AttributeValueOverCorrelationDbTest extends TestCase
             }
             require_once __DIR__ . '/OracleBootstrap.php';
             require_once __DIR__ . '/AttributeValueTextSupport.php';
+            require_once __DIR__ . '/DbFixtureSupport.php';
             App::uses('ClassRegistry', 'Utility');
             App::uses('CakeText', 'Utility');
             App::uses('AttributeValue', 'Model');
@@ -93,6 +97,7 @@ class AttributeValueOverCorrelationDbTest extends TestCase
         $logMax->setValue($this->db, 100000);
         $this->token = 'avoc' . bin2hex(random_bytes(4));
         $this->db->begin();
+        $this->fixture = new DbFixture();
         $this->createFixture();
         $this->db->fullDebug = true;
     }
@@ -115,6 +120,7 @@ class AttributeValueOverCorrelationDbTest extends TestCase
             $this->db->rollback();
         } finally {
             $this->deleteFixture();
+            $this->fixture->cleanup();
             ClassRegistry::init('OverCorrelatingValue')->cleanCache();
         }
     }
@@ -145,7 +151,6 @@ class AttributeValueOverCorrelationDbTest extends TestCase
         if (!empty($this->events)) {
             $events = implode(', ', array_map('intval', $this->events));
             $this->exec("DELETE FROM attributes WHERE event_id IN ($events)");
-            $this->exec("DELETE FROM events WHERE id IN ($events)");
         }
         if (!empty($this->newValues)) {
             $ids = array_column($this->exec(sprintf(
@@ -192,16 +197,9 @@ class AttributeValueOverCorrelationDbTest extends TestCase
     private function createFixture()
     {
         $t = $this->token;
+        $admin = $this->fixture->admin();
         foreach (['source' => 0, 'target' => 0, 'target2' => 0, 'disabled' => 1] as $name => $disabled) {
-            $uuid = CakeText::uuid();
-            $this->exec(sprintf(
-                "INSERT INTO events (org_id, orgc_id, user_id, date, info, uuid, analysis, distribution, sharing_group_id, threat_level_id, disable_correlation) VALUES (1, 1, 1, CURDATE(), 'AV-503 fixture %s %s', '%s', 0, 0, 0, 4, %d)",
-                $t,
-                $name,
-                $uuid,
-                $disabled
-            ));
-            $this->events[$name] = (int)$this->exec("SELECT id FROM events WHERE uuid = '$uuid'")[0]['id'];
+            $this->events[$name] = $this->fixture->event($admin, ['disable_correlation' => $disabled, 'info' => "fixture $t $name"])['id'];
         }
         $specs = [
             's_blocked' => ['source', 'text', "$t-Blocked"],

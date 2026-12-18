@@ -843,7 +843,9 @@ class ValueStatsTool
      * Ticks mark the next unit up from the grain (years over monthly bars,
      * months otherwise), never on the opening bucket, and labels are
      * thinned to about six and kept out of the last 8% of the bars so a
-     * left-aligned one does not hang off the edge.
+     * left-aligned one does not hang off the edge. Two years or less of
+     * monthly bars mark their months instead, on a calendar step so
+     * January, named with its year, always shows.
      *
      * @param array $histogram From `timeHistogram()`
      * @return array
@@ -851,6 +853,24 @@ class ValueStatsTool
     public static function timeScale(array $histogram)
     {
         $bars = $histogram['bars'];
+        $tail = count($bars)
+            - max(1, (int)ceil(count($bars) * 0.08));
+        if ($histogram['unit'] === ValueIntelligenceBuckets::MONTH && count($bars) <= 24) {
+            $marks = count($bars) - 1;
+            $step = $marks <= 8 ? 1 : ($marks <= 16 ? 2 : 3);
+            $scale = array();
+            foreach ($bars as $index => $bar) {
+                if ($index === 0) {
+                    continue;
+                }
+                $time = strtotime($bar['from']);
+                $month = (int)date('n', $time);
+                $scale[$index] = (($month - 1) % $step === 0 && $index < $tail)
+                    ? date($month === 1 ? 'M Y' : 'M', $time)
+                    : null;
+            }
+            return $scale;
+        }
         $annual = $histogram['unit'] === ValueIntelligenceBuckets::MONTH;
         $marks = array();
         $seen = null;
@@ -866,8 +886,6 @@ class ValueStatsTool
                 : date('M', strtotime($bar['from']));
         }
         $step = max(1, (int)ceil(count($marks) / 6));
-        $tail = count($bars)
-            - max(1, (int)ceil(count($bars) * 0.08));
         $nth = 0;
         $scale = array();
         foreach ($marks as $index => $label) {
@@ -1087,6 +1105,7 @@ class ValueStatsTool
         $blank = array('sighting' => 0, 'fp' => 0, 'expiration' => 0);
         $orgs = array();
         $orgKinds = array();
+        $orgIds = array();
         $last = null;
         $lastFp = null;
         foreach ($rows as $row) {
@@ -1100,6 +1119,10 @@ class ValueStatsTool
             $orgs[$org] = ($orgs[$org] ?? 0) + 1;
             if (!isset($orgKinds[$org])) {
                 $orgKinds[$org] = $blank;
+                // For the reporter's tile and link.
+                $orgIds[$org] = self::sightingHasOrg($row)
+                    ? (int)$row['Sighting']['org_id']
+                    : null;
             }
             $orgKinds[$org][$kind]++;
             $at = (int)$row['Sighting']['date_sighting'];
@@ -1113,8 +1136,11 @@ class ValueStatsTool
         arsort($orgs);
         $reporters = array();
         foreach ($orgs as $name => $count) {
-            $reporters[] = array('org' => $name, 'count' => $count)
-                + $orgKinds[$name];
+            $reporters[] = array(
+                'org' => $name,
+                'org_id' => $orgIds[$name],
+                'count' => $count,
+            ) + $orgKinds[$name];
         }
         return array(
             'total' => $counts['total'],
@@ -1807,7 +1833,7 @@ class ValueStatsTool
                 $segments[] = array(
                     'label' => $group['kind'],
                     'points' => $earned,
-                    'colour' => self::compositionColour($group['kind']),
+                    'colour' => self::familyColour($group['kind']),
                 );
             }
         }
@@ -1829,7 +1855,7 @@ class ValueStatsTool
      * @param string $kind
      * @return string A CSS variable reference, never a raw hex
      */
-    private static function compositionColour($kind)
+    public static function familyColour($kind)
     {
         switch ($kind) {
             case 'Reporting':

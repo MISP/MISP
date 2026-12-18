@@ -45,8 +45,7 @@ Arabic, Hebrew and Persian pages emit `dir="rtl"`; the other languages use
 `dir="ltr"`. Regional tags such as `he-IL` and `fa-IR` also receive the correct
 direction.
 `MispLanguage` shares display names and HTML language metadata between the
-settings selector and the default/dashboard layouts for Default, UiBeta and
-Overmind.
+settings selector and the default and dashboard layouts.
 
 ## Catalog compatibility
 
@@ -77,14 +76,14 @@ and other.
 
 All 21 language catalogs shipped in MISP 2.5 and the eleven new Finnish, Dutch,
 Estonian, Latvian, Lithuanian, Greek, Bulgarian, Slovak, Croatian, Hebrew and
-Persian catalogs cover the same 466 shared Overmind messages: navigation,
+Persian catalogs cover 469 shared messages. The scope includes navigation,
 sign-in, event browsing and statistics, sharing-group popovers, filters,
-pagination, bulk actions and side panels. The coverage list is maintained in
-`tools/i18n/overmind-core.json` and checked automatically.
+pagination, bulk actions, side panels, sync rules and the Pivot Explorer.
+`tools/i18n/overmind-core.json` defines the scope and the checker enforces it.
 The Sindarin catalog was added in 3.0 and is not part of that coverage contract.
 
-The eleven new catalogs contain only this shared UI scope; older catalogs also
-contain other application messages. Missing or untranslated messages outside
+The eleven new catalogs focus on the shared UI. Older catalogs also contain
+other application messages. Missing or untranslated messages outside
 the scope continue to fall back to English. Existing nonempty translations
 are retained except for repairs to placeholders, percentage escaping, metadata
 and newline formatting. The new wording is machine-assisted draft translation
@@ -131,9 +130,9 @@ The PHP smoke check uses the real framework without application configuration,
 a database or cache files. It checks catalog lookup for all language choices,
 shared messages, plural dispatch for counts 0–202 and selected larger values,
 English fallback, percentage formatting, HTML language/direction metadata and
-navbar encoding. It renders the document openings from all six theme/layout
-combinations to check language/direction attributes and retained Overmind rail
-and theme attributes. A fixture with quotes, a newline and a script terminator checks
+navbar encoding. It renders the document openings of the default and dashboard
+layouts to check language/direction attributes and the retained rail and
+bootstrap-theme attributes. A fixture with quotes, a newline and a script terminator checks
 inline script escaping. The optional output directory receives rendered scripts
 for JavaScript syntax checks:
 
@@ -180,9 +179,9 @@ before reviewing the template diff:
 ```sh
 mkdir -p work/i18n
 app/Console/cake i18n extract --paths "$PWD/app" \
-  --exclude Vendor,Lib/cakephp,Plugin,tmp,files \
+  --exclude Vendor,Lib/cakephp,tmp,files,Test \
   --output "$PWD/work/i18n" --extract-core no \
-  --ignore-model-validation --overwrite
+  --ignore-model-validation --merge no --overwrite
 ```
 
 Review additions against `app/Locale/default.pot` and update the shared coverage

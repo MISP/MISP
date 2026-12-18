@@ -31,13 +31,11 @@
  *   passive DNS account with username & password"*.
  *
  * Same shape, opposite answers. So membership is editorial and ships
- * as code, following `ModuleLocality` before it, and for the same stated
- * reason.
+ * as code.
  *
  * ## Silence is the safe direction here
  *
- * The opposite of `ModuleLocality`'s rule, because the risk runs the
- * other way. An unlisted module is assumed to work unconfigured, so an
+ * An unlisted module is assumed to work unconfigured, so an
  * incomplete roster's failure mode is *a module that fails on press
  * with no warning* — which is the status quo for every module, and
  * exactly what it was before this file existed. A roster that guessed

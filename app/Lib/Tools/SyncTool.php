@@ -17,6 +17,12 @@ class SyncTool
     {
         $params = ['compress' => true];
         if (!empty($server)) {
+            if ($model === 'Server' && isset($server['Server']['url'])) {
+                $error = self::syncUrlError($server['Server']['url']);
+                if ($error !== null) {
+                    throw new InvalidArgumentException($error);
+                }
+            }
             if (!empty($server[$model]['cert_file'])) {
                 $params['ssl_cafile'] = APP . "files" . DS . "certs" . DS . $server[$model]['cert_file'];
             }
@@ -42,12 +48,40 @@ class SyncTool
             }
         }
 
-        return $this->createHttpSocket($params);
+        return $this->withoutCurlRedirects($this->createHttpSocket($params));
+    }
+
+    /**
+     * Remote paths are appended to a sync server URL as text: a query, fragment,
+     * whitespace or control character in it would decide the path requested.
+     * @param mixed $url
+     * @return string|null Why the URL is refused, null if it is fine
+     */
+    public static function syncUrlError($url)
+    {
+        if (!is_string($url) || preg_match('/[?#\x00-\x20\x7f]/', $url)) {
+            return __('A sync server URL cannot contain a query string, a fragment, whitespace or control characters.');
+        }
+        return null;
     }
 
     public function setupHttpSocketFeed()
     {
-        return $this->createHttpSocket(['compress' => true]);
+        return $this->withoutCurlRedirects($this->createHttpSocket(['compress' => true]));
+    }
+
+    /**
+     * libcurl would follow redirects unseen. Sync stays on the configured URL
+     * and feeds vet every hop themselves, so neither lets curl do it.
+     * @param HttpSocketExtended $HttpSocket
+     * @return HttpSocketExtended
+     */
+    private function withoutCurlRedirects($HttpSocket)
+    {
+        if ($HttpSocket instanceof CurlClient) {
+            $HttpSocket->setFollowRedirects(false);
+        }
+        return $HttpSocket;
     }
 
     /**
@@ -129,6 +163,17 @@ class SyncTool
     public static function valueTargetsWithheld()
     {
         return self::requesterBelow30();
+    }
+
+    /**
+     * Another instance is not served the saved graphs and relationships an
+     * unpublished collection holds back.
+     *
+     * @return bool Whether a MISP instance is making the request
+     */
+    public static function requesterIsMisp()
+    {
+        return Configure::read('CurrentRequesterMispVersion') !== null;
     }
 
     /**

@@ -6,7 +6,8 @@
  * saves themselves send the dictionary nothing.
  *
  * Every test runs in a transaction that is rolled back, which still spends
- * auto-increment ids. Skipped unless ATTRIBUTE_VALUE_DB_TESTS is set, and it
+ * auto-increment ids. The admin, the event and the domain-ip object template
+ * are created inside it. Skipped unless ATTRIBUTE_VALUE_DB_TESTS is set, and it
  * boots the real application, so it must run on its own:
  *     ATTRIBUTE_VALUE_DB_TESTS=1 ./app/Vendor/bin/phpunit app/Test/AttributeValuePrePassDbTest.php
  */
@@ -32,6 +33,15 @@ class AttributeValuePrePassDbTest extends TestCase
     /** @var array */
     private $event;
 
+    /** @var DbFixture */
+    private $fixture;
+
+    /** @var array */
+    private $admin;
+
+    /** @var array */
+    private $template;
+
     protected function setUp(): void
     {
         if (!getenv('ATTRIBUTE_VALUE_DB_TESTS')) {
@@ -46,6 +56,7 @@ class AttributeValuePrePassDbTest extends TestCase
             App::uses('AttributeValue', 'Model');
             require_once __DIR__ . '/AttributeValuePrePassSupport.php';
             require_once __DIR__ . '/AttributeValueTextSupport.php';
+            require_once __DIR__ . '/DbFixtureSupport.php';
             AttributeValue::$strictConditions = true;
             self::$booted = true;
         }
@@ -58,10 +69,10 @@ class AttributeValuePrePassDbTest extends TestCase
         }
         $this->db->begin();
         $this->token = 'avprepass' . bin2hex(random_bytes(4));
-        $this->event = $this->attribute->Event->find('first', [
-            'recursive' => -1,
-            'order' => ['Event.id' => 'ASC'],
-        ]);
+        $this->fixture = new DbFixture();
+        $this->admin = $this->fixture->admin();
+        $this->event = ['Event' => $this->fixture->event($this->admin)];
+        $this->template = $this->createDomainIpTemplate();
         $this->recorder = new PrePassRecordingAttributeValue();
         $this->useDictionary($this->recorder);
     }
@@ -92,7 +103,7 @@ class AttributeValuePrePassDbTest extends TestCase
 
     private function user()
     {
-        return ClassRegistry::init('User')->getAuthUser(1);
+        return $this->admin;
     }
 
     private function create($type, $value)
@@ -186,18 +197,41 @@ class AttributeValuePrePassDbTest extends TestCase
         $this->assertSame(0, $this->recorder->primedCount());
     }
 
-    private function domainIpTemplate()
+    private function createDomainIpTemplate()
     {
-        return ClassRegistry::init('ObjectTemplate')->find('first', [
-            'recursive' => -1,
-            'conditions' => ['ObjectTemplate.name' => 'domain-ip'],
-            'order' => ['ObjectTemplate.version' => 'DESC'],
-        ])['ObjectTemplate'];
+        $templates = ClassRegistry::init('ObjectTemplate');
+        $elements = ClassRegistry::init('ObjectTemplateElement');
+        $templates->create();
+        $saved = $templates->save(['ObjectTemplate' => [
+            'user_id' => $this->admin['id'],
+            'org_id' => $this->admin['org_id'],
+            'uuid' => CakeText::uuid(),
+            'name' => 'domain-ip',
+            'meta-category' => 'network',
+            'description' => "domain-ip {$this->token}",
+            'version' => 1,
+            'requirements' => '{}',
+            'fixed' => 1,
+            'active' => 1,
+        ]], false);
+        $this->assertNotFalse($saved);
+        foreach (['domain' => 'domain', 'ip' => 'ip-dst'] as $relation => $type) {
+            $elements->create();
+            $elements->save(['ObjectTemplateElement' => [
+                'object_template_id' => $templates->id,
+                'object_relation' => $relation,
+                'type' => $type,
+                'ui-priority' => 0,
+                'categories' => '["Network activity"]',
+                'multiple' => 1,
+            ]], false);
+        }
+        return $saved['ObjectTemplate'];
     }
 
     public function testAddPrimesTheValuesItsSavesWrite()
     {
-        $template = $this->domainIpTemplate();
+        $template = $this->template;
         $data = ['Event' => [
             'info' => "pre-pass {$this->token}",
             'date' => date('Y-m-d'),
@@ -341,7 +375,7 @@ class AttributeValuePrePassDbTest extends TestCase
 
     public function testCaptureObjectPrimesItsAttributes()
     {
-        $template = $this->domainIpTemplate();
+        $template = $this->template;
 
         $this->attribute->Event->Object->captureObject([
             'name' => 'domain-ip',
@@ -424,14 +458,15 @@ class AttributeValuePrePassDbTest extends TestCase
     public function testPulledProposalsArePrimedPerPage()
     {
         App::uses('ServerSyncTool', 'Tools');
+        $event = $this->fixture->event($this->admin, ['distribution' => 1]);
         $org = $this->attribute->Event->Orgc->find('first', [
             'recursive' => -1,
-            'conditions' => ['Orgc.id' => $this->event['Event']['orgc_id']],
+            'conditions' => ['Orgc.id' => $event['orgc_id']],
         ])['Orgc'];
         $proposals = [];
         foreach (['198.51.100.79|53', '198.51.100.80|53', '198.51.100.81|8080'] as $i => $value) {
             $proposals[] = ['ShadowAttribute' => [
-                'event_uuid' => $this->event['Event']['uuid'],
+                'event_uuid' => $event['uuid'],
                 'uuid' => CakeText::uuid(),
                 'type' => 'ip-src|port',
                 'category' => 'Network activity',

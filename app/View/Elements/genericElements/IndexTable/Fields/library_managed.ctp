@@ -1,8 +1,7 @@
 <?php
 /*
  * IndexTable field element rendering the misp_default flag as a
- * coloured badge. Used by app/View/EventTemplates/index.ctp on the
- * default theme to surface library-managed rows. Renders nothing
+ * coloured badge, to surface library-managed rows. Renders nothing
  * when the flag is 0 (locally authored or operator-forked).
  */
 $flag = (int)Hash::get($row, $field['data_path']);

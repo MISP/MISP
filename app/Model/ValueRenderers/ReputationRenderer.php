@@ -37,6 +37,15 @@ class ReputationRenderer extends ValueRendererBase
         'reputation',
     );
 
+    public $vendors = array('AbuseIPDB', 'GreyNoise', 'CrowdSec');
+
+    // The last nine answer with the generic `reputation` template.
+    public $modules = array(
+        'abuseipdb', 'crowdsec', 'greynoise',
+        'btc_scam_check', 'dbl_spamhaus', 'extuno', 'netapi', 'rbl',
+        'spamcop', 'urlscan', 'vulners', 'xposedornot',
+    );
+
     public $compact = 'Values/Renderers/reputation_compact';
 
     public $full = 'Values/Renderers/reputation_full';
@@ -82,6 +91,19 @@ class ReputationRenderer extends ValueRendererBase
     {
         $address = $this->firstValue($object, array('ip-src', 'ip'));
         return $address === null ? array() : array($address);
+    }
+
+    public function sample()
+    {
+        return array('objects' => array(
+            $this->sampleObject('greynoise', 'greynoise-ip', array(
+                'classification' => 'malicious',
+            ), 300),
+            $this->sampleObject('abuseipdb', 'abuseipdb', array(
+                'abuse-confidence-score' => '92',
+                'is-public' => 'true',
+            ), 900),
+        ));
     }
 
     public function matches(array $objects, array $attributes)
@@ -134,6 +156,38 @@ class ReputationRenderer extends ValueRendererBase
             'split' => $threat > 0 && $benign > 0,
             'sources' => $this->sources($objects),
         );
+    }
+
+    /**
+     * A source with no opinion neither agrees nor disagrees.
+     */
+    public function agreement(array $prepared)
+    {
+        return $this->agreementOf(
+            __('Reading'),
+            self::readingsSaid((array)($prepared['verdicts'] ?? array()))
+        );
+    }
+
+    /**
+     * @param array $rows Verdicts or reports, each with `reading`, `module`
+     * @return array [reading, label, module]
+     */
+    public static function readingsSaid(array $rows)
+    {
+        $labels = array(
+            self::TOWARD_THREAT => __('a threat'),
+            self::TOWARD_BENIGN => __('benign'),
+        );
+        $said = array();
+        foreach ($rows as $row) {
+            $reading = $row['reading'] ?? null;
+            if (isset($labels[$reading])) {
+                $said[] = array($reading, $labels[$reading],
+                    $row['module'] ?? null);
+            }
+        }
+        return $said;
     }
 
     /**

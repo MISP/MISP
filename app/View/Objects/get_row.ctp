@@ -1,13 +1,12 @@
 <?php
-  echo $this->element(
+/*
+ * A single attribute row, fetched on its own.
+ */
+echo $this->element(
     'Objects/object_add_attributes',
-    array(
-      'element' => $element,
-      'k' => $k,
-      'appendValue' => '0'
-    )
-  );
-?>
-<script>
-  enableDisableObjectRows([<?php echo h($k); ?>]);
-</script>
+    [
+        'element'     => $element,
+        'k'           => $k,
+        'appendValue' => '0',
+    ]
+);

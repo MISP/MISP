@@ -5,7 +5,7 @@
  * 
  * Server::serverSettingsRead() only knows about *tabs* — and, for plugins, a
  * subGroup derived from the setting name. That leaves a tab such as Security
- * as one flat list of ~65 entries, which is what the legacy view renders.
+ * as one flat list of ~65 entries, which is what the classic view rendered.
  *
  * This class splits such a tab into sections so the UI can render one
  * accordion card per concern. A section carries:
@@ -174,12 +174,10 @@ class ServerSettingGroups
             array(
                 'id' => 'appearance',
                 'title' => 'Look & feel',
-                'description' => 'Themes, logos and the texts shown around the interface',
+                'description' => 'Custom CSS, logos and the texts shown around the interface',
                 'icon' => 'palette',
                 'accent' => '#6f42c1',
                 'settings' => array(
-                    'MISP.enable_themes',
-                    'MISP.default_theme',
                     'MISP.custom_css',
                     'MISP.title_text',
                     'MISP.footermidleft',
@@ -191,8 +189,6 @@ class ServerSettingGroups
                     'MISP.welcome_text_bottom',
                     'MISP.welcome_logo',
                     'MISP.welcome_logo2',
-                    'MISP.menu_custom_right_link',
-                    'MISP.menu_custom_right_link_html',
                     'MISP.terms_download',
                     'MISP.terms_file',
                 ),
@@ -204,8 +200,6 @@ class ServerSettingGroups
                 'icon' => 'eye',
                 'accent' => '#d63384',
                 'settings' => array(
-                    'MISP.full_tags_on_event_index',
-                    'MISP.collapse_attribute_in_object',
                     'MISP.showCorrelationsOnIndex',
                     'MISP.showProposalsCountOnIndex',
                     'MISP.showSightingsCountOnIndex',
@@ -340,6 +334,7 @@ class ServerSettingGroups
                 'settings' => array(
                     'MISP.log_client_ip',
                     'MISP.log_client_ip_header',
+                    'MISP.trusted_proxies',
                     'MISP.store_api_access_time',
                     'MISP.log_auth',
                     'MISP.log_skip_db_logs_completely',
@@ -369,7 +364,6 @@ class ServerSettingGroups
                     'MISP.event_index_pull_chunk_size',
                     'MISP.curl_request_timeout',
                     'MISP.disable_sighting_loading',
-                    'MISP.disable_event_locks',
                     'MISP.enable_automatic_garbage_collection',
                     'MISP.deadlock_avoidance',
                     'MISP.updateTimeThreshold',
@@ -454,7 +448,6 @@ class ServerSettingGroups
                 'icon' => 'key',
                 'accent' => '#198754',
                 'settings' => array(
-                    'Security.advanced_authkeys',
                     'Security.advanced_authkeys_validity',
                     'Security.mandate_ip_allowlist_advanced_authkeys',
                     'Security.api_key_quick_lookup',
@@ -467,6 +460,7 @@ class ServerSettingGroups
                     'Security.workflow_enable_arbitrary_urls',
                     'Security.eventreport_enable_arbitrary_urls',
                     'Security.eventreport_max_fetch_size',
+                    'Security.max_decompressed_size',
                 ),
             ),
             array(
@@ -559,6 +553,7 @@ class ServerSettingGroups
                 'settings' => array(
                     'Security.encryption_key',
                     'Security.min_tls_version',
+                    'Security.protected_event_require_exact_signature',
                 ),
             ),
         ),
@@ -627,7 +622,7 @@ class ServerSettingGroups
      */
     private static $subGroupTabs = array(
         'Plugin' => array(
-            'Enrichment', 'Import', 'Export', 'Cortex', 'Action', 'Workflow',
+            'Enrichment', 'Import', 'Export', 'Cortex', 'Action', 'Gathering', 'Workflow',
             'ZeroMQ', 'Kafka', 'ElasticSearch', 'S3', 'RPZ', 'Sightings',
             'CustomAuth', 'Geolocation', 'Benchmarking',
         ),
@@ -669,6 +664,12 @@ class ServerSettingGroups
             'description' => 'Modules a workflow can trigger to act on external systems',
             'icon' => 'bolt',
             'accent' => '#fd7e14',
+        ),
+        'Gathering' => array(
+            'title' => 'Gathering modules',
+            'description' => 'Modules collecting source data as standard MISP feeds',
+            'icon' => 'download',
+            'accent' => '#198754',
         ),
         'Workflow' => array(
             'title' => 'Workflows',
@@ -730,6 +731,9 @@ class ServerSettingGroups
             'icon' => 'gauge-high',
             'accent' => '#d63384',
         ),
+        'ValueIntelligence' => array(
+            'icon' => 'misp-icon misp-icon-value-intelligence misp-simple',
+        ),
     );
 
     /**
@@ -747,7 +751,7 @@ class ServerSettingGroups
      *
      * @var array
      */
-    private static $moduleFamilies = array('Enrichment', 'Import', 'Export', 'Action');
+    private static $moduleFamilies = array('Enrichment', 'Import', 'Export', 'Action', 'Gathering');
 
     /**
      * The settings the Overview lists as Essentials, with the label shown
@@ -769,7 +773,6 @@ class ServerSettingGroups
             'MISP.background_jobs' => __('Background jobs'),
             'MISP.default_event_distribution' => __('Default event distribution'),
             'MISP.language' => __('Interface language'),
-            'Security.advanced_authkeys' => __('Advanced auth keys'),
             'Security.password_policy_length' => __('Minimum password length'),
             'GnuPG.email' => __('Signing key e-mail'),
             'Plugin.Enrichment_services_enable' => __('Enrichment services'),
@@ -1277,15 +1280,26 @@ class ServerSettingGroups
      */
     private static function subGroupStyle($subGroup)
     {
-        if (isset(self::$subGroupStyles[$subGroup])) {
-            return self::$subGroupStyles[$subGroup];
-        }
-        return array(
+        $fallback = array(
             'title' => $subGroup,
             'description' => __('Settings of the %s plugin', $subGroup),
             'icon' => 'puzzle-piece',
             'accent' => '#6c757d',
         );
+        if (isset(self::$subGroupStyles[$subGroup])) {
+            return array_merge($fallback, self::$subGroupStyles[$subGroup]);
+        }
+        return $fallback;
+    }
+
+    /**
+     * @param string $icon A Font Awesome name, or a full class list
+     *                     (misp-icon …) when it holds a space.
+     * @return string
+     */
+    public static function iconClass($icon)
+    {
+        return strpos($icon, ' ') === false ? 'fas fa-' . $icon : $icon;
     }
 
     /**

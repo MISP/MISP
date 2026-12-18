@@ -201,30 +201,27 @@ html[data-misp-mode] .ov-view-tabs .ov-tab-count {
   background: var(--fathom-margin);
 }
 
-// ---------- login: a chart sheet with its compass rose ----------
+// ---------- sign-in: a chart sheet with its compass rose ----------
 
-html[data-misp-mode] body[data-controller="users"][data-action="login"],
-html[data-misp-mode] body[data-controller="users"][data-action="register"],
-html[data-misp-mode] body[data-controller="users"][data-action="forgot"] {
-  background:
-    url($fathom-rose-svg) center / min(1040px, 135vh) no-repeat,
-    url($fathom-contours-svg) left -12vw bottom -30vh / min(1100px, 120vh) no-repeat,
-    linear-gradient(rgba($fathom-navy, .05) 1px, transparent 1px) 0 0 / 144px 144px,
-    linear-gradient(90deg, rgba($fathom-navy, .05) 1px, transparent 1px) 0 0 / 144px 144px,
-    $fathom-paper;
+html[data-misp-mode] .oml {
+  background-image:
+    url($fathom-rose-svg),
+    url($fathom-contours-svg),
+    linear-gradient(rgba($fathom-navy, .05) 1px, transparent 1px),
+    linear-gradient(90deg, rgba($fathom-navy, .05) 1px, transparent 1px);
+  background-position: center, left -12vw bottom -30vh, 0 0, 0 0;
+  background-size: min(1040px, 135vh), min(1100px, 120vh), 144px 144px, 144px 144px;
+  background-repeat: no-repeat, no-repeat, repeat, repeat;
 }
 
 // The title block: a ruled box inside the double neatline
-html[data-misp-mode] body[data-action="login"] .card,
-html[data-misp-mode] body[data-action="register"] .card,
-html[data-misp-mode] body[data-action="forgot"] .card {
-  border: 1px solid $fathom-ink;
+html[data-misp-mode] .oml-panel {
   border-radius: 0;
   outline: 3px solid $fathom-ink;
   outline-offset: 5px;
 }
 
-html[data-misp-mode] body[data-action="login"] .card h4 {
+html[data-misp-mode] .oml-title {
   font-style: italic;
   font-size: 1.6rem;
 }

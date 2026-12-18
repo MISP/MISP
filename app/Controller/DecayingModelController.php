@@ -87,7 +87,7 @@ class DecayingModelController extends AppController
             }
             $this->redirect(array('action' => 'index'));
         } else {
-            if ($this->theme === 'Overmind' && $this->request->is('ajax')) {
+            if (!$this->_isRest() && $this->request->is('ajax')) {
                 $this->layout = false;
             }
         }
@@ -115,7 +115,7 @@ class DecayingModelController extends AppController
             $decaying_model['Organisation'] = $org['Organisation'];
         }
         $decaying_model['DecayingModel']['isEditable'] = $this->DecayingModel->isEditableByCurrentUser($this->Auth->user(), $decaying_model);
-        // Let the themed view colour the assigned attribute-type chips by their default category
+        // Let the view colour the assigned attribute-type chips by their default category
         $this->loadModel('MispAttribute');
         $this->set('categoryDefinitions', $this->MispAttribute->categoryDefinitions);
         $this->set('typeDefinitions', $this->MispAttribute->typeDefinitions);
@@ -276,7 +276,7 @@ class DecayingModelController extends AppController
                 $formulas[$formulaName] = $formulaName;
             }
             $this->set('available_formulas', $formulas);
-            if ($this->theme === 'Overmind' && $this->request->is('ajax')) {
+            if (!$this->_isRest() && $this->request->is('ajax')) {
                 $this->layout = false;
             }
         }
@@ -348,7 +348,7 @@ class DecayingModelController extends AppController
                 $formulas[$formulaName] = $formulaName;
             }
             $this->set('available_formulas', $formulas);
-            if ($this->theme === 'Overmind' && $this->request->is('ajax')) {
+            if (!$this->_isRest() && $this->request->is('ajax')) {
                 $this->layout = false;
             }
             $this->render('add');
@@ -470,15 +470,14 @@ class DecayingModelController extends AppController
                     $response = array('data' => $model, 'action' => 'enable');
                     return $this->RestResponse->viewData($response, 'application/json');
                 } elseif ($this->_isRest()) {
-                    $response = array('errors' => $array(__('Error while enabling decaying model')), 'action' => 'enable');
-                    return $this->RestResponse->viewData($response, 'application/json');
+                    return $this->RestResponse->failResponse($id, __('Error while enabling decaying model'));
                 }
                 $this->Flash->error(__('Error while enabling decaying model'));
             }
             $this->redirect(array('action' => 'index'));
         } else {
             $this->set('model', $decaying_model['DecayingModel']);
-            if ($this->theme === 'Overmind' && $this->request->is('ajax')) {
+            if (!$this->_isRest() && $this->request->is('ajax')) {
                 $this->layout = false;
             }
             $this->render('ajax/enable_form');
@@ -518,15 +517,14 @@ class DecayingModelController extends AppController
                     $response = array('data' => $model, 'action' => 'disable');
                     return $this->RestResponse->viewData($response, 'application/json');
                 } elseif ($this->_isRest()) {
-                    $response = array('errors' => $array(__('Error while enabling decaying model')), 'action' => 'disable');
-                    return $this->RestResponse->viewData($response, 'application/json');
+                    return $this->RestResponse->failResponse($id, __('Error while disabling decaying model'));
                 }
                 $this->Flash->error(__('Error while disabling decaying model'));
             }
             $this->redirect(array('action' => 'index'));
         } else {
             $this->set('model', $decaying_model['DecayingModel']);
-            if ($this->theme === 'Overmind' && $this->request->is('ajax')) {
+            if (!$this->_isRest() && $this->request->is('ajax')) {
                 $this->layout = false;
             }
             $this->render('ajax/disable_form');

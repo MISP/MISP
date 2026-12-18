@@ -49,30 +49,7 @@
     }
 
     function afterFragment(el) {
-        var inventory = el.querySelector('.eo-inventory');
-        if (inventory) {
-            fillNarrower(
-                parseInt(inventory.getAttribute('data-eo-narrower-count'), 10) || 0,
-                inventory.getAttribute('data-eo-narrower-tab') || 'objects'
-            );
-        }
         document.dispatchEvent(new CustomEvent('misp:overview-fragment', { detail: { el: el } }));
-    }
-
-    function fillNarrower(count, tab) {
-        var link = document.querySelector('[data-eo-narrower]');
-        if (!link) return;
-        link.setAttribute('data-eo-narrower-tab', tab);
-        if (!count) {
-            link.classList.add('d-none');
-            return;
-        }
-        var label = count === 1 ? link.getAttribute('data-eo-label-one') : link.getAttribute('data-eo-label-many');
-        link.textContent = fmt(label, [count]);
-        var icon = document.createElement('i');
-        icon.className = 'fas fa-filter me-1';
-        link.prepend(icon);
-        link.classList.remove('d-none');
     }
 
     // Hovering a group row, one of its types or a bar segment marks that group.
@@ -111,6 +88,60 @@
         card.querySelectorAll('.eo-rows .eo-tech-group').forEach(function (group) {
             group.classList.toggle('d-none', q !== '' && !group.querySelector('li:not(.d-none)'));
         });
+    }
+
+    // A group whose name matches keeps all its types.
+    function onFilterTypes(e) {
+        var input = e.target.closest && e.target.closest('[data-eo-type-filter]');
+        if (!input) return;
+        var q = input.value.trim().toLowerCase();
+        var card = input.closest('.eo-inventory');
+        var shownGroups = 0;
+        card.querySelectorAll('.eo-group').forEach(function (group) {
+            var whole = q === '' || group.querySelector('.eo-group-name').textContent.toLowerCase().indexOf(q) !== -1;
+            var shown = 0;
+            group.querySelectorAll('.eo-type, .eo-rule').forEach(function (el) {
+                var key = el.getAttribute('data-eo-filter-types') || el.getAttribute('data-eo-filter-object') || el.textContent;
+                var hit = whole || key.toLowerCase().indexOf(q) !== -1;
+                el.classList.toggle('d-none', !hit);
+                shown += hit ? 1 : 0;
+            });
+            var visible = whole || shown > 0;
+            group.classList.toggle('d-none', !visible);
+            shownGroups += visible && !group.matches('.eo-group-objects') ? 1 : 0;
+        });
+        var none = card.querySelector('[data-eo-type-none]');
+        if (none) none.classList.toggle('d-none', shownGroups > 0);
+    }
+
+    // Entries past the thread's peek stay reachable while a filter is on.
+    function onFilterAssessment(e) {
+        var input = e.target.closest && e.target.closest('[data-eo-assessment-filter]');
+        if (!input) return;
+        var q = input.value.trim().toLowerCase();
+        var card = input.closest('.eo-assessment');
+        var expand = card.querySelector('[data-adr-expand]');
+        var open = !!expand && expand.getAttribute('aria-expanded') === 'true';
+        var shown = 0;
+        card.querySelectorAll('[data-ad-entry]').forEach(function (el) {
+            var hit = q === '' || el.textContent.toLowerCase().indexOf(q) !== -1;
+            el.classList.toggle('d-none', !hit);
+            if (el.classList.contains('adr-more')) el.hidden = q === '' ? !open : !hit;
+            shown += hit ? 1 : 0;
+        });
+        card.querySelectorAll('.adr-foot').forEach(function (foot) {
+            foot.classList.toggle('d-none', q !== '');
+        });
+        var none = card.querySelector('[data-eo-assessment-none]');
+        if (none) none.classList.toggle('d-none', shown > 0);
+    }
+
+    // The onboarding tour asks for an anchor in a closed card menu.
+    function onReveal(e) {
+        var menu = e.target.closest && e.target.closest('.eo-context .dropdown');
+        if (menu && window.bootstrap) {
+            bootstrap.Dropdown.getOrCreateInstance(menu.querySelector('[data-bs-toggle="dropdown"]')).show();
+        }
     }
 
     function reloadCards() {
@@ -171,16 +202,17 @@
             openFiltered(tagFilter.getAttribute('data-eo-filter-tab') || 'attributes', { tags: tagFilter.getAttribute('data-eo-filter-tags') });
             return;
         }
+        var objectFilter = e.target.closest('[data-eo-filter-object]');
+        if (objectFilter) {
+            e.preventDefault();
+            var name = objectFilter.getAttribute('data-eo-filter-object');
+            openFiltered('objects', name ? { name: name } : {});
+            return;
+        }
         var filter = e.target.closest('[data-eo-filter-types]');
         if (filter) {
             e.preventDefault();
             openFiltered(filter.getAttribute('data-eo-filter-tab') || 'objects', { type: filter.getAttribute('data-eo-filter-types') });
-            return;
-        }
-        var narrower = e.target.closest('[data-eo-narrower]');
-        if (narrower) {
-            e.preventDefault();
-            openFiltered(narrower.getAttribute('data-eo-narrower-tab') || 'objects', { narrower: 1 });
             return;
         }
         var rollup = e.target.closest('[data-eo-rollup]');
@@ -322,6 +354,25 @@
         return out;
     }
 
+    // Pivotick lays a graph out in its container's size: one in a tab not
+    // shown waits until it has one. Measured a frame later, once the page
+    // has opened the tab its address names.
+    function whenSized(el, fn) {
+        requestAnimationFrame(function () {
+            if (el.offsetWidth > 0 || typeof ResizeObserver !== 'function') {
+                fn();
+                return;
+            }
+            var watcher = new ResizeObserver(function () {
+                if (el.offsetWidth > 0) {
+                    watcher.disconnect();
+                    fn();
+                }
+            });
+            watcher.observe(el);
+        });
+    }
+
     function initGraph() {
         var card = document.getElementById('eo-graph-card');
         if (!card) return;
@@ -345,6 +396,7 @@
         var savedHandle = null;
         var savedToken = 0;
         var pick = card.querySelector('[data-eo-graph-pick]');
+        var open = card.querySelector('[data-eo-graph-open]');
         var strip = card.parentElement.querySelector('[data-eo-graph-strip]');
         var reportCol = document.querySelector('[data-eo-col="report"]');
         var structureEmpty = card.getAttribute('data-eo-structure-empty') === '1';
@@ -392,10 +444,44 @@
             Object.keys(canvases).forEach(function (k) { canvases[k].classList.toggle('d-none', k !== mode); });
             showInstead();
             sub.textContent = mode === 'saved' && saved
-                ? fmt(card.getAttribute('data-eo-text-saved'), [saved.name || saved.uuid])
+                ? fmt(card.getAttribute('data-eo-text-saved'), [saved.name || saved.uuid, (saved.Orgc && saved.Orgc.name) || ''])
+                    + ' · ' + nodeCount(saved.node_count || 0)
                     + (savedCount > 1 ? ' · ' + fmt(card.getAttribute('data-eo-text-saved-count'), [savedCount]) : '')
                 : structureSub;
+            sub.title = sub.textContent;
             if (mode === 'saved') mountSaved();
+            pointOpen();
+        }
+
+        // Opens the graph shown here in this page's Pivot Explorer tab.
+        function pointOpen() {
+            if (!open) return;
+            var url = new URL(window.location.href);
+            if (mode === 'saved' && saved) {
+                url.searchParams.set('graph', saved.uuid);
+                open.title = fmt(open.getAttribute('data-eo-title-saved'), [saved.name || saved.uuid]);
+            } else {
+                url.searchParams.delete('graph');
+                open.title = open.getAttribute('data-eo-title-structure');
+            }
+            url.hash = 'tab-pivot-explorer';
+            open.href = url.toString();
+            open.setAttribute('aria-label', open.title);
+        }
+
+        if (open) {
+            open.addEventListener('click', function (e) {
+                if (e.button !== 0 || e.ctrlKey || e.metaKey || e.shiftKey || e.altKey) return;
+                e.preventDefault();
+                var uuid = mode === 'saved' && saved ? saved.uuid : null;
+                if (window.MispEventPivot) window.MispEventPivot.open(uuid);
+                else showTab('pivot-explorer');
+            });
+        }
+        pointOpen();
+
+        function nodeCount(n) {
+            return fmt(card.getAttribute(n === 1 ? 'data-eo-text-node-one' : 'data-eo-text-node-count'), [n]);
         }
 
         function mountSaved() {
@@ -430,11 +516,17 @@
                 var name = document.createElement('span');
                 name.className = 'eo-graph-pick-name';
                 name.textContent = g.name || g.uuid;
+                var org = document.createElement('span');
+                org.className = 'eo-graph-pick-org';
+                org.textContent = (g.Orgc && g.Orgc.name) || '';
+                var label = document.createElement('span');
+                label.className = 'eo-graph-pick-label';
+                label.append(name, org);
                 var size = document.createElement('span');
                 size.className = 'badge rounded-pill text-bg-secondary';
                 size.textContent = String(g.node_count || 0);
-                size.title = fmt(card.getAttribute('data-eo-text-node-count'), [g.node_count || 0]);
-                item.append(mark, name, size);
+                size.title = nodeCount(g.node_count || 0);
+                item.append(mark, label, size);
                 item.addEventListener('click', function () {
                     saved = g;
                     fillPick(graphs);
@@ -452,8 +544,10 @@
             });
         });
 
+        // An event held in memory brings its graph along.
+        var inline = card.getAttribute('data-eo-graph-data');
         if (structureEmpty) showBlank();
-        else fetchJson(card.getAttribute('data-eo-graph-url')).then(function (res) {
+        else (inline ? Promise.resolve(readJson(inline, '{}')) : fetchJson(card.getAttribute('data-eo-graph-url'))).then(function (res) {
             if (!res.graph) {
                 if (res.total > 0) say(fmt(card.getAttribute('data-eo-text-summary'), [res.total]));
                 else noStructure();
@@ -461,12 +555,25 @@
             }
             var objects = res.graph.Event.Object || [];
             var refs = objects.reduce(function (n, o) { return n + (o.ObjectReference || []).length; }, 0);
+            // Analyst relationships come on both ends, outbound and inbound.
+            var relationships = {};
+            var collect = function (record) {
+                (record.Relationship || []).concat(record.RelationshipInbound || []).forEach(function (rel) {
+                    if (rel.uuid) relationships[rel.uuid] = true;
+                });
+            };
+            (res.graph.Event.Attribute || []).forEach(collect);
+            objects.forEach(function (o) {
+                collect(o);
+                (o.Attribute || []).forEach(collect);
+            });
+            refs += Object.keys(relationships).length;
             if (!refs) {
                 noStructure();
                 return;
             }
             structureSub = fmt(card.getAttribute('data-eo-text-counts'), [objects.length, refs]);
-            if (!saved) sub.textContent = structureSub;
+            if (!saved) sub.textContent = sub.title = structureSub;
             if (!window.MispPivotExplorer || typeof window.Pivotick !== 'function') {
                 say(card.getAttribute('data-eo-text-failed'));
                 return;
@@ -484,16 +591,18 @@
                 afterMount: function () {}
             });
             card.eoExplorer = explorer;
-            explorer.init();
+            whenSized(canvases.structure, function () { explorer.init(); });
         }, function () { say(card.getAttribute('data-eo-text-failed')); });
 
         var uuid = card.getAttribute('data-eo-event-uuid');
         if (uuid) {
-            fetchJson(base() + '/workspaces/forTarget/Event/' + encodeURIComponent(uuid) + '.json').then(function (res) {
-                var graphs = (res && res.Workspace) || [];
+            fetchJson(base() + '/analyst_graphs/forTarget/Event/' + encodeURIComponent(uuid) + '.json').then(function (res) {
+                var graphs = (res && res.Graph) || [];
                 if (!graphs.length) return;
-                var drawn = graphs.filter(function (g) { return (g.node_count || 0) > 0; });
-                saved = drawn[0] || graphs[0];
+                // The organisation's own, else the event creator's; anyone
+                // else's stays in the picker.
+                var picked = graphs.filter(function (g) { return res.pick && g.uuid === res.pick; })[0] || null;
+                saved = picked || graphs[0];
                 var button = card.querySelector('[data-eo-graph-mode="saved"]');
                 button.disabled = false;
                 button.title = button.getAttribute('data-eo-title-ready');
@@ -505,8 +614,7 @@
                     card.querySelector('[data-eo-graph-caret]').classList.remove('d-none');
                     fillPick(graphs);
                 }
-                // An empty saved graph stays one click away rather than hiding the structure.
-                if (drawn.length) {
+                if (picked) {
                     savedDrawn = true;
                     layout();
                     select('saved');
@@ -543,7 +651,7 @@
             container.dataset.ifpOrigin = unfilteredUrl(container);
         });
         reopenTab();
-        if (!document.querySelector('.eo-band')) return;
+        if (!document.querySelector('.eo-card')) return;
         document.querySelectorAll('#eo-context-card, #eo-inventory-card, #eo-object-views')
             .forEach(loadFragment);
         document.querySelectorAll('[data-eo-fragment-lazy]').forEach(function (el) {
@@ -556,6 +664,9 @@
         });
         document.addEventListener('click', onClick);
         document.addEventListener('input', onFilterLabels);
+        document.addEventListener('input', onFilterTypes);
+        document.addEventListener('input', onFilterAssessment);
+        document.addEventListener('onboarding:reveal', onReveal);
         document.addEventListener('mouseover', onHover);
         document.addEventListener('mouseout', onLeave);
         document.addEventListener('misp:attributes-changed', reloadCards);

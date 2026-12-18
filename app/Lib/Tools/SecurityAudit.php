@@ -105,9 +105,6 @@ class SecurityAudit
             $output['Browser'][] = ['error', __('Setting session cookies as not secure is never a good idea.')];
         }
 
-        if (empty(Configure::read('Security.advanced_authkeys'))) {
-            $output['Auth Key'][] = ['warning', __('Consider enabling Advanced Auth Keys, they provide increased security by only storing the API key hashes.')];
-        }
         if (Configure::read('Security.allow_unsafe_apikey_named_param')) {
             $output['Auth Key'][] = ['error', __('It is possible to pass API keys via the URL, meaning that the keys can be logged by proxies.')];
         }
@@ -130,7 +127,7 @@ class SecurityAudit
         if (empty(Configure::read('MISP.log_user_ips'))) {
             $output['Logging'][] = ['warning', __('Logging client IP in Redis is disabled. Logging IP addresses can help investigate potential security breaches.')];
         }
-        if (Configure::read('MISP.log_user_ips') && Configure::read('Security.advanced_authkeys') && empty(Configure::read('MISP.log_user_ips_authkeys'))) {
+        if (Configure::read('MISP.log_user_ips') && empty(Configure::read('MISP.log_user_ips_authkeys'))) {
             $output['Logging'][] = [
                 'hint',
                 __('You can enable the logging of advanced authkeys by setting `MISP.log_user_ips_authkeys` to `true`.'),

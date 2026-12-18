@@ -81,6 +81,42 @@ class Regexp extends AppModel
         return $finalArray;
     }
 
+    /**
+     * The entries of an index page that repeat an earlier one (same
+     * expression, replacement and type): RegexpBehavior runs the entries in
+     * id order, so only the first of them does anything.
+     *
+     * @param array $rows rows as the index finds them
+     * @return array id => id of the first such entry
+     */
+    public function duplicates(array $rows)
+    {
+        $patterns = array_values(array_unique(array_filter(array_map(function ($row) {
+            return (string)($row['Regexp']['regexp'] ?? '');
+        }, $rows), 'strlen')));
+        if (empty($patterns)) {
+            return [];
+        }
+        $entries = $this->find('all', [
+            'recursive' => -1,
+            'fields' => ['Regexp.id', 'Regexp.regexp', 'Regexp.replacement', 'Regexp.type'],
+            'conditions' => ['Regexp.regexp' => $patterns],
+            'order' => ['Regexp.id' => 'ASC'],
+        ]);
+        $first = [];
+        $duplicates = [];
+        foreach ($entries as $entry) {
+            $e = $entry['Regexp'];
+            $key = json_encode([$e['regexp'], $e['replacement'], $e['type']]);
+            if (isset($first[$key])) {
+                $duplicates[(int)$e['id']] = $first[$key];
+            } else {
+                $first[$key] = (int)$e['id'];
+            }
+        }
+        return $duplicates;
+    }
+
     public function replaceSpecific($string, $allRegexp = null, $type)
     {
         $orig = $string;

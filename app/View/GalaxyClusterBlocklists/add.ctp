@@ -1,70 +1,40 @@
 <?php
-    $fieldDesc = array();
-    $fieldDesc['uuids'] = __('Enter a single or a list of UUIDs');
-    $fieldDesc['cluster_orgc'] = __('(Optional) The organisation that the event is associated with');
-    $fieldDesc['cluster_info'] = __('(Optional) The cluster value that you would like to block');
-    $fieldDesc['comment'] = __('(Optional) Any comments you would like to add regarding this (or these) entries');
-    echo $this->element('genericElements/Form/genericForm', array(
-        'form' => $this->Form,
-        'data' => array(
-            'model' => 'GalaxyClusterBlocklist',
-            'title' => $action == 'add' ? __('Add block entry for Galaxy Cluster') : __('Edit block entry for Galaxy Cluster'),
-            'fields' => array(
-                array(
-                    'disabled' => $action != 'add' ? 'disabled' : '',
-                    'field' => 'uuids',
-                    'class' => 'span6',
-                    'label' => __('Cluster UUID'),
-                    'type' => 'textarea',
-                    'default' => isset($blockEntry['GalaxyClusterBlocklist']['cluster_uuid']) ? $blockEntry['GalaxyClusterBlocklist']['cluster_uuid'] : '',
-                    'picker' => array(
-                        'text' => __('Pick target cluster'),
-                        'function' => 'pickerTarget',
-                    ),
-                ),
-                array(
-                    'field' => 'cluster_orgc',
-                    'label' => __('Creating organisation'),
-                    'class' => 'span6',
-                    'type' => 'text',
-                    'default' => isset($blockEntry['GalaxyClusterBlocklist']['cluster_orgc']) ? $blockEntry['GalaxyClusterBlocklist']['cluster_orgc'] : ''
-                ),
-                array(
-                    'field' => 'cluster_info',
-                    'label' => __('Cluster value'),
-                    'class' => 'span6',
-                    'type' => 'text',
-                    'default' => isset($blockEntry['GalaxyClusterBlocklist']['cluster_info']) ? $blockEntry['GalaxyClusterBlocklist']['cluster_info'] : ''
-                ),
-                array(
-                    'field' => 'comment',
-                    'label' => __('Comment'),
-                    'class' => 'span6',
-                    'type' => 'text',
-                    'default' => isset($blockEntry['GalaxyClusterBlocklist']['comment']) ? $blockEntry['GalaxyClusterBlocklist']['comment'] : ''
-                ),
-            ),
-            'submit' => array(
-                'ajaxSubmit' => ''
-            )
-        ),
-        'fieldDesc' => $fieldDesc
-    ));
-    echo $this->element('/genericElements/SideMenu/side_menu', array('menuList' => 'galaxies', 'menuItem' => 'index_blocklist'));
-?>
+$isEdit = $this->request->params['action'] === 'edit';
+$entry = ($isEdit && !empty($blockEntry['GalaxyClusterBlocklist']))
+    ? $blockEntry['GalaxyClusterBlocklist']
+    : [];
 
-<script type="text/javascript">
-    function pickerTarget() {
-        $(this).data('popover-no-submit', true);
-        $(this).data('popover-callback-function', setTargetUUIDAfterSelect);
-        var target_id = 0;
-        var target_type = 'galaxyClusterRelation';
-        var noGalaxyMatrix = 1;
-        popoverPopup(this, target_id + '/' + target_type + '/' + noGalaxyMatrix, 'galaxies', 'selectGalaxyNamespace');
-    }
-    function setTargetUUIDAfterSelect(selected, additionalData) {
-        selectedUUID = additionalData.itemOptions[selected].uuid;
-        $('#GalaxyClusterBlocklistUuids').val(selectedUUID);
-    }
-</script>
-<?php echo $this->Js->writeBuffer(); // Write cached scripts
+echo $this->element('genericElementsBS5/Modals/blocklist_form', [
+    'model' => 'GalaxyClusterBlocklist',
+    'isEdit' => $isEdit,
+    'eyebrow' => __('Galaxy Cluster Blocklist'),
+    'title' => $isEdit ? __('Edit Blocked Cluster') : __('Block Galaxy Clusters'),
+    'description' => __('A blocklisted cluster is never created on this instance, not even through synchronisation.'),
+    'icon' => 'misp-icon misp-icon-galaxy misp-simple',
+    'uuidLabel' => __('Cluster UUIDs'),
+    'uuidValue' => $entry['cluster_uuid'] ?? '',
+    'entryId' => $entry['id'] ?? null,
+    'fields' => [
+        [
+            'field' => 'cluster_orgc',
+            'label' => __('Creating organisation'),
+            'placeholder' => __('The organisation this cluster belongs to'),
+            'value' => $entry['cluster_orgc'] ?? '',
+        ],
+        [
+            'field' => 'cluster_info',
+            'label' => __('Cluster value'),
+            'placeholder' => __('The value to block'),
+            'value' => $entry['cluster_info'] ?? '',
+            'hint' => __('Best left empty when adding a list of UUIDs — it describes one entry, not all of them.'),
+        ],
+        [
+            'field' => 'comment',
+            'label' => __('Comment'),
+            'type' => 'textarea',
+            'rows' => 2,
+            'placeholder' => __('Why this cluster is blocked'),
+            'value' => $entry['comment'] ?? '',
+        ],
+    ],
+]);

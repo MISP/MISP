@@ -73,12 +73,15 @@ class ApacheAuthenticate extends BaseAuthenticate
         ldap_set_option($ldapconn, LDAP_OPT_PROTOCOL_VERSION, Configure::read('ApacheSecureAuth.ldapProtocol'));
         ldap_set_option($ldapconn, LDAP_OPT_REFERRALS, Configure::read('ApacheSecureAuth.ldapAllowReferrals') ?? true);
 
-        if (Configure::read('ApacheSecureAuth.starttls') == true) {
-            # Default is false, sine STARTTLS support is a new feature
-            # Ignored on ldaps://, but can trigger problems for orgs
-            # using unencrypted LDAP. Loose comparison allows users to
-            # use # true / 1 / etc.
-            ldap_start_tls($ldapconn);
+        // Loose comparison: true / 1 / etc. ldaps:// already runs TLS.
+        if (
+            Configure::read('ApacheSecureAuth.starttls') == true &&
+            stripos(ltrim((string)Configure::read('ApacheSecureAuth.ldapServer')), 'ldaps://') !== 0
+        ) {
+            // A refused StartTLS leaves the connection in clear: never bind on it
+            if (!ldap_start_tls($ldapconn)) {
+                die("LDAP StartTLS failed");
+            }
         }
 
         if ($ldapconn) {
@@ -162,7 +165,6 @@ class ApacheAuthenticate extends BaseAuthenticate
                 'org_id' => $org_id,
                 'password' => '',
                 'confirm_password' => '',
-                'authkey' => $userModel->generateAuthKey(),
                 'nids_sid' => 4000000,
                 'newsread' => 0,
                 'role_id' => $roleId,
@@ -180,11 +182,17 @@ class ApacheAuthenticate extends BaseAuthenticate
                 $user['email'] = $mispUsername;
                 $user['org_id'] = $org_id;
                 $user['role_id'] = $roleId;
-                # Reenable user in case it has been disabled
-                $user['disabled'] = 0;
+                $disabled = !empty($user['disabled']);
+                if ($disabled && Configure::read('ApacheSecureAuth.unblock')) {
+                    $user['disabled'] = 0;
+                }
             }
 
             $userModel->save($user, false);
+
+            if (!empty($disabled) && !Configure::read('ApacheSecureAuth.unblock')) {
+                return false;
+            }
         }
 
         return $this->_findUser(

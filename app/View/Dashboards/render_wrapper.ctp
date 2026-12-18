@@ -7,10 +7,7 @@
  *             wrapper.ctp: { widget, instance_id, config, schema,
  *             placeholder, alias, position: {x, y, w, h} }
  *
- * The wrapper element resolves through Cake's themed view path —
- * Themed/<Theme>/Elements/dashboard/widget/wrapper.ctp wins when a
- * theme is active, default Elements/dashboard/widget/wrapper.ctp
- * otherwise. The body container ships as a "Loading…" placeholder;
+ * The body container ships as a "Loading…" placeholder;
  * the client's `_renderWidget` POST fills it via /dashboards/
  * renderWidget right after `Grid.addTile` lands.
  */

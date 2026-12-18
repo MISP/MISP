@@ -1,4 +1,4 @@
 <?php
 echo $this->element('eventTemplates/builder/shell', [
-    'data' => isset($data) ? $data : null,
+    'data' => $data ?? null,
 ]);

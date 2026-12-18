@@ -36,10 +36,8 @@ class OrgBlocklistsController extends AppController
         if ($this->_isRest()) {
             return $response;
         }
-        if ($this->theme === 'Overmind') {
-            $this->layout = false;
-            $this->render('add');
-        }
+        $this->layout = false;
+        $this->render('add');
     }
 
     public function edit($id)
@@ -48,10 +46,8 @@ class OrgBlocklistsController extends AppController
         if ($this->_isRest()) {
             return $response;
         }
-        if ($this->theme === 'Overmind') {
-            $this->layout = false;
-            $this->render('add');
-        }
+        $this->layout = false;
+        $this->render('add');
     }
 
     public function delete($id)

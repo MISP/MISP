@@ -1,174 +1,201 @@
 <?php
-$fullTitle = [
-    'local' => [
-        'main' => __('Local organisations'),
-        'extra' => __(', both local and remote'),
+
+$headerTitle =  __("Instance's Organisations");
+$headerDescription = __('Organisations known to this instance, both local members and remote entities referenced in sharing groups.');
+
+$headerActions = [];
+if ($isSiteAdmin) {
+    $headerActions[] = [
+        'type' => 'modal',
+        'label' => __('Merge organisations'),
+        'icon' => 'code-merge',
+        'class' => 'btn btn-outline-danger',
+        'url' => $baseurl . '/admin/organisations/merge'
+    ];
+    $headerActions[] = [
+        'type' => 'modal',
+        'label' => __('Add organisation'),
+        'icon' => 'plus',
+        'url' => $baseurl . '/admin/organisations/add'
+    ];
+}
+
+$this->set('headerTitle', $headerTitle);
+$this->set('headerDescription', $headerDescription);
+$this->set('headerActions', $headerActions);
+
+$op = $this->OrgProfile;
+$canListUsers = function (array $org) use ($isSiteAdmin, $me) {
+    return !empty($isSiteAdmin) || (
+        !empty($me['Role']['perm_admin'])
+        && isset($org['id'])
+        && $org['id'] == ($me['org_id'] ?? null)
+    );
+};
+
+$fields = [
+    [
+        'element' => 'checkbox',
+        'data_path' => 'Organisation.id',
+        'card_section' => 'selector',
     ],
-    'external' => [
-        'main' => __('Known remote organisations'),
-        'extra' => __(' on other instances'),
+    [
+        'name' => __('ID'),
+        'sort' => 'Organisation.id',
+        'data_path' => 'Organisation.id',
+        'element' => 'id',
+        'url' => $baseurl . '/organisations/view/%id%',
+        'display_in' => ['table'],
     ],
-    'all' => [
-        'main' => __('All organisations'),
-        'extra' => __(' having a presence on this instance'),
-    ]
+    [
+        'name' => __('Name'),
+        'sort' => 'Organisation.name',
+        'data_path' => 'Organisation',
+        'element' => 'organisation',
+        'show_description' => true,
+        'display_in' => ['table'],
+    ],
+    [
+        'name' => __('Users'),
+        'sort' => 'user_count',
+        'element' => 'custom',
+        'function' => function (array $row) use ($op, $baseurl, $canListUsers) {
+            $org = $row['Organisation'];
+            $url = $canListUsers($org) ? $baseurl . '/admin/users/index/searchorg:' . $org['id'] : null;
+            return $op->users($org, $url);
+        },
+        'display_in' => ['table'],
+    ],
+    [
+        'name' => __('Type'),
+        'sort' => 'Organisation.type',
+        'data_path' => 'Organisation.type',
+        'element' => 'type',
+        'display_in' => ['table'],
+    ],
+    [
+        'name' => __('Sector'),
+        'sort' => 'Organisation.sector',
+        'data_path' => 'Organisation.sector',
+        'element' => 'labeled_text',
+        'icon' => 'industry',
+        'display_in' => ['table'],
+    ],
+    [
+        'name' => __('Nationality'),
+        'sort' => 'Organisation.nationality',
+        'element' => 'custom',
+        'function' => function (array $row) use ($op) {
+            $country = $op->country($row['Organisation']);
+            return $country === '' ? '<span class="text-muted">&mdash;</span>' : $country;
+        },
+        'display_in' => ['table'],
+    ],
+    [
+        'name' => __('Local'),
+        'sort' => 'Organisation.local',
+        'element' => 'custom',
+        'function' => function (array $row) use ($op) {
+            return $op->state($row['Organisation']);
+        },
+        'display_in' => ['table'],
+    ],
+    [
+        'name' => __('Email restrictions'),
+        'sort' => 'Organisation.restricted_to_domain',
+        'element' => 'custom',
+        'function' => function (array $row) use ($op) {
+            return $op->domains($row['Organisation']);
+        },
+        'display_in' => ['table'],
+    ],
+    [
+        'name' => __('Actions'),
+        'element' => 'row_actions',
+        'data_path' => 'Organisation.id',
+        'card_section' => 'extra',
+        'actions' => array_values(array_filter([
+            [
+                'type' => 'navigate',
+                'label' => __('View'),
+                'icon' => 'eye',
+                'url' => $baseurl . '/organisations/view/%id%',
+            ],
+            $isSiteAdmin ? [
+                'type' => 'modal',
+                'label' => __('Edit'),
+                'icon' => 'pen-to-square',
+                'url' => $baseurl . '/admin/organisations/edit/%id%',
+            ] : null,
+            $isSiteAdmin ? [
+                'type' => 'modal',
+                'label' => __('Delete'),
+                'icon' => 'trash',
+                'size' => 'md',
+                'url' => $baseurl . '/admin/organisations/deleteSelection/%id%',
+                'class' => 'text-danger',
+            ] : null,
+        ])),
+    ],
 ];
 
-echo '<div class="index">';
-echo $this->element('/genericElements/IndexTable/index_table', [
-    'data' => [
-        'data' => $orgs,
-        'top_bar' => [
+
+$scaffoldFilterBar = [
+    'children' => [
+        [
+            'type' => 'search',
+            'mode' => 'legacy',
+            'name' => 'searchall',
+            'placeholder' => __('Enter value to search'),
+        ],
+        [
+            'type' => 'more_filters',
+            'label' => __('More filters'),
             'children' => [
                 [
-                    'children' => [
-                        [
-                            'text' => __('Add'),
-                            'fa-icon' => 'plus',
-                            'url' => $baseurl . '/admin/organisations/add',
-                            'requirement' => $isSiteAdmin,
-                        ]
-                    ]
+                    'type' => 'dropdown',
+                    'name' => 'scope',
+                    'label' => __('Local'),
+                    'options' => [
+                        'local'    => __('Local organisations'),
+                        'external' => __('Known remote organisations'),
+                        'all'      => __('All organisations'),
+                    ],
                 ],
-                [
-                    'children' => [
-                        [
-                            'text' => $fullTitle['local']['main'],
-                            'active' => $scope === 'local',
-                            'url' => $baseurl . '/organisations/index/scope:local'
-                        ],
-                        [
-                            'text' => $fullTitle['external']['main'],
-                            'active' => $scope === 'external',
-                            'url' => $baseurl . '/organisations/index/scope:external'
-                        ],
-                        [
-                            'text' => $fullTitle['all']['main'],
-                            'active' => $scope === 'all',
-                            'url' => $baseurl . '/organisations/index/scope:all'
-                        ],
-                    ]
-                ],
-                [
-                    'type' => 'search',
-                    'button' => __('Filter'),
-                    'placeholder' => __('Enter value to search'),
-                    'cancel' => array(
-                        'fa-icon' => 'times',
-                        'title' => __('Remove filters'),
-                        'onClick' => 'cancelSearch',
-                    )
-                ]
-            ],
+            ]
         ],
-        'title' => $fullTitle[$scope]['main'] . $fullTitle[$scope]['extra'],
-        'primary_id_path' => 'Organisation.id',
-        'fields' => [
-            [
-                'name' => __('ID'),
-                'sort' => 'id',
-                'class' => 'short',
-                'data_path' => 'Organisation.id',
-                'element' => 'links',
-                'url' => $baseurl . '/organisations/view/%s'
+    ],
+];
+
+if ($isSiteAdmin) {
+    $scaffoldFilterBar['delete'] = '/deleteSelection';
+    $scaffoldFilterBar['delete_url'] = '/admin/organisations/deleteSelection';
+}
+
+echo $this->OrgGrade->config($orgGrading ?? null);
+echo $this->element('genericElements/assetLoader', [
+    'css' => ['index-cards', 'organisations-index'],
+    'js' => ['events-index-cards'],
+]);
+
+// The events index's cards and grid (index-cards.css) hang off .dk-index
+echo '<div class="dk-index ogk-index">';
+echo $this->element('genericElementsBS5/IndexTable/scaffold', [
+    'scaffold_data' => [
+        'data' => [
+            'data' => $data,
+            'card_element' => 'Organisations/index_card',
+            'card_params' => [
+                'meOrgId' => $me['org_id'] ?? null,
+                'canListUsers' => $canListUsers,
+                'showUuid' => $isSiteAdmin,
             ],
-            [
-                'name' => __('Name'),
-                'sort' => 'name',
-                'data_path' => 'Organisation',
-                'element' => 'org'
-            ],
-            [
-                'name' => __('UUID'),
-                'sort' => 'uuid',
-                'data_path' => 'Organisation.uuid',
-                'class' => 'quickSelect',
-                'requirements' => $isSiteAdmin
-            ],
-            [
-                'name' => __('Description'),
-                'data_path' => 'Organisation.description',
-            ],
-            [
-                'name' => __('Nationality'),
-                'sort' => 'Organisation.nationality',
-                'data_path' => 'Organisation',
-                'class' => 'short',
-                'element' => 'country',
-            ],
-            [
-                'name' => __('Sector'),
-                'sort' => 'Organisation.sector',
-                'data_path' => 'Organisation.sector',
-            ],
-            [
-                'name' => __('Type'),
-                'sort' => 'Organisation.type',
-                'data_path' => 'Organisation.type',
-            ],
-            [
-                'name' => __('Contacts'),
-                'data_path' => 'Organisation.contacts',
-            ],
-            [
-                'name' => __('Added by'),
-                'sort' => 'created_by_email',
-                'data_path' => 'Organisation.created_by_email',
-                'requirement' => $isSiteAdmin
-            ],
-            [
-                'name' => __('Local'),
-                'sort' => 'local',
-                'element' => 'boolean',
-                'data_path' => 'Organisation.local',
-                'colors' => true,
-            ],
-            [
-                'name' => __('Users'),
-                'sort' => 'user_count',
-                'data_path' => 'Organisation.user_count',
-            ],
-            [
-                'name' => __('Email restrictions'),
-                'sort' => 'restricted_to_domain',
-                'data_path' => 'Organisation.restricted_to_domain',
-                'array_implode_glue' => "\n",
-            ],
-        ],
-        'actions' => [
-            [
-                'url' => $baseurl . '/organisations/view',
-                'url_params_data_paths' => [
-                    'Organisation.id'
-                ],
-                'icon' => 'eye',
-                'title' => __('View'),
-                'dbclickAction' => true,
-            ],
-            [
-                'url' => $baseurl . '/admin/organisations/edit',
-                'url_params_data_paths' => [
-                    'Organisation.id'
-                ],
-                'icon' => 'edit',
-                'title' => __('Edit'),
-                'requirement' => $isSiteAdmin
-            ],
-            [
-                'title' => __('Delete'),
-                'icon' => 'trash',
-                'url' => $baseurl . '/admin/organisations/delete',
-                'url_params_data_paths' => array('Organisation.id'),
-                'postLink' => true,
-                'postLinkConfirm' => __('Are you sure you want to delete the Organisation?'),
-                'requirement' => $isSiteAdmin
-            ],
+            'primary_id_path' => 'Organisation.id',
+            'row_dblclick_url' => $baseurl . '/organisations/view/%id%',
+            'filter_bar' => $scaffoldFilterBar,
+            'fields' => $fields,
         ]
-    ]
+    ],
+    'item_url' => '/organisations'
 ]);
 echo '</div>';
-if ($isSiteAdmin) {
-    echo $this->element('/genericElements/SideMenu/side_menu', array('menuList' => 'admin', 'menuItem' => 'indexOrg'));
-} else {
-    echo $this->element('/genericElements/SideMenu/side_menu', array('menuList' => 'globalActions', 'menuItem' => 'indexOrg'));
-}

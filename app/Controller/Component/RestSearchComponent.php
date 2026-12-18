@@ -4,6 +4,9 @@ App::uses('Component', 'Controller');
 
 class RestSearchComponent extends Component
 {
+    // Scopes whose model applies the offset filter: list one only once it does, the header claims it
+    const OFFSET_SCOPES = ['Attribute', 'Event', 'Object', 'GalaxyCluster', 'EventReport', 'Note', 'Opinion', 'Relationship', 'Collection', 'Tag', 'Organisation'];
+
     //This array determines the order for ordered_url_params, as a result it is not advised to remove or change existing values
     public $paramArray = array(
         'Attribute' => [
@@ -78,7 +81,8 @@ class RestSearchComponent extends Component
             'ttl',
             'hash_type',
             'escape_formulas_literal',
-            'attribute_created'
+            'attribute_created',
+            'query'
         ],
         'Event' => [
             'returnFormat',
@@ -165,7 +169,8 @@ class RestSearchComponent extends Component
             'galaxy.*',
             'attackGalaxy',
             'hash_type',
-            'escape_formulas_literal'
+            'escape_formulas_literal',
+            'query'
         ],
         'Object' => [
             'returnFormat',
@@ -201,7 +206,9 @@ class RestSearchComponent extends Component
             'includeSightingdb',
             'object_name',
             'object_template_uuid',
-            'object_template_version'
+            'object_template_version',
+            'order',
+            'query'
         ],
         'Sighting' => [
             'context',
@@ -240,9 +247,94 @@ class RestSearchComponent extends Component
             'order',
             'elements',
             'value',
-            'type'
+            'type',
+            'returnFormat',
+            'query'
+        ],
+        'EventReport' => [
+            'page',
+            'limit',
+            'order',
+            'returnFormat',
+            'query'
+        ],
+        'Note' => [
+            'page',
+            'limit',
+            'order',
+            'returnFormat',
+            'query'
+        ],
+        'Opinion' => [
+            'page',
+            'limit',
+            'order',
+            'returnFormat',
+            'query'
+        ],
+        'Relationship' => [
+            'page',
+            'limit',
+            'order',
+            'returnFormat',
+            'query'
+        ],
+        'Collection' => [
+            'page',
+            'limit',
+            'order',
+            'returnFormat',
+            'query'
+        ],
+        'Tag' => [
+            'page',
+            'limit',
+            'order',
+            'returnFormat',
+            'query'
+        ],
+        'Organisation' => [
+            'page',
+            'limit',
+            'order',
+            'returnFormat',
+            'query'
         ],
     );
+
+    /**
+     * Checks the offset filter, run once the role's limit has replaced a missing one. The offset
+     * stays in $filters, cast, only where the model applies it: not next to page, not for a count.
+     *
+     * @param array $filters
+     * @param string $scope
+     * @param string $returnFormat
+     * @return int|null the offset applied, for X-Result-Offset
+     * @throws BadRequestException
+     */
+    public function offset(array &$filters, $scope, $returnFormat)
+    {
+        if (!isset($filters['offset'])) {
+            return null;
+        }
+        $offset = $filters['offset'];
+        unset($filters['offset']);
+        if (isset($filters['page'])) {
+            return null;
+        }
+        if (!(is_int($offset) && $offset >= 0) && !(is_string($offset) && ctype_digit($offset))) {
+            throw new BadRequestException(__('The offset must be a non-negative integer.'));
+        }
+        // the models' own cast: a limit of "abc" is no limit
+        if ((int)($filters['limit'] ?? 0) <= 0) {
+            throw new BadRequestException(__('The offset needs a limit.'));
+        }
+        if ($returnFormat === 'count' || !in_array($scope, self::OFFSET_SCOPES, true)) {
+            return null;
+        }
+        $filters['offset'] = (int)$offset;
+        return $filters['offset'];
+    }
 
     public function getFilename($filters, $scope, $responseType)
     {

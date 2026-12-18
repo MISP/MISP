@@ -7,7 +7,12 @@ App::uses('LazyRailCards', 'Tools/RailCards');
  */
 class ObjectTemplateRailCards extends LazyRailCards
 {
-    const TYPE_LIMIT = 8;
+    const USAGE_LIMIT = 10;
+    // Attribute fill is counted on the latest objects only: one template can
+    // back millions of them
+    const USAGE_SAMPLE = 1000;
+
+    private $elements = [];
 
     protected function railCardUrl()
     {
@@ -17,13 +22,13 @@ class ObjectTemplateRailCards extends LazyRailCards
     protected function lazyCards()
     {
         return [
-            'template-usage' => ['usage', __('Usage'), 'fas fa-chart-simple', 'usage'],
+            'template-usage' => ['list', __('Most used'), 'fas fa-ranking-star', 'usage'],
         ];
     }
 
     /**
-     * Objects the user can see that were built from any version of the
-     * template, split by whether they follow the installed version.
+     * The template's attributes filled on the most objects the user can see
+     * (ObjectTemplates/Rail/usage), and those objects by template version.
      *
      * @param array $user
      * @param array $template
@@ -43,8 +48,16 @@ class ObjectTemplateRailCards extends LazyRailCards
         $query = [
             'recursive' => -1,
             'conditions' => $conditions,
-            'contain' => empty($acl) ? [] : ['Event'],
         ];
+        if (!empty($acl)) {
+            // A join, not contain: contain adds Event.id to the grouped selects
+            $query['joins'] = [[
+                'table' => 'events',
+                'alias' => 'Event',
+                'type' => 'INNER',
+                'conditions' => ['Event.id = Object.event_id'],
+            ]];
+        }
         $byVersion = $Object->find('all', $query + [
             'fields' => ['Object.template_version', 'COUNT(Object.id) AS object_count'],
             'group' => ['Object.template_version'],
@@ -67,112 +80,169 @@ class ObjectTemplateRailCards extends LazyRailCards
             }
         }
         $total = $current + $older + $newer;
-        $events = (int)($totals[0]['event_count'] ?? 0);
-        $split = [
+        $versions = [
             ['label' => __('Installed version (v%s)', $installed), 'count' => $current, 'tone' => 'ok'],
-            ['label' => __('Older versions'), 'count' => $older, 'tone' => $older ? 'warn' : null],
+            ['label' => __('Older versions'), 'count' => $older, 'tone' => 'warn'],
+            ['label' => __('Newer than installed'), 'count' => $newer, 'tone' => 'info'],
         ];
-        if ($newer) {
-            $split[] = ['label' => __('Newer than installed'), 'count' => $newer, 'tone' => 'info'];
+
+        $elements = $this->elements((int)$template['ObjectTemplate']['id']);
+        $sample = [];
+        $filled = [];
+        if ($total) {
+            $sample = array_map('intval', array_column(array_column($Object->find('all', $query + [
+                'fields' => ['Object.id'],
+                'order' => ['Object.id' => 'DESC'],
+                'limit' => self::USAGE_SAMPLE,
+            ]), 'Object'), 'id'));
+            $filled = $this->filledRelations($user, $sample);
         }
+        $rows = [];
+        foreach ($elements as $element) {
+            $relation = $element['object_relation'];
+            if (!empty($filled[$relation])) {
+                $rows[] = [
+                    'relation' => $relation,
+                    'type' => $element['type'],
+                    'description' => (string)$element['description'],
+                    'count' => $filled[$relation],
+                ];
+            }
+        }
+        usort($rows, function ($a, $b) {
+            return $b['count'] <=> $a['count'];
+        });
+
         list(, $title, $icon) = $this->head('template-usage');
-        return RailCard::usage(
+        return RailCard::element(
             'template-usage',
             $title,
             $icon,
+            'ObjectTemplates/Rail/usage',
             [
-                'count' => $total,
-                'label' => __n('object', 'objects', $total),
-                'context' => $total ? __n('in %s event', 'in %s events', $events, $events) : null,
+                'attributes' => count($elements),
+                'inUse' => count($rows),
+                'objects' => $total,
+                'sampled' => count($sample),
+                'events' => (int)($totals[0]['event_count'] ?? 0),
+                'rows' => array_slice($rows, 0, self::USAGE_LIMIT),
+                'versions' => $versions,
+                'last' => RailCard::last($totals[0]['last_ts'] ?? null, __('Last used')),
             ],
-            $total ? $split : [],
-            RailCard::last($totals[0]['last_ts'] ?? null, __('Last used')),
+            $total === 0,
             ['empty' => __('No object uses this template yet.'), 'lazy' => true]
         );
     }
 
     /**
+     * How many of the objects each relation is filled on, counting only the
+     * attributes the user can see.
+     *
+     * @param array $user
+     * @param int[] $objectIds objects the user can see
+     * @return array relation => object count
+     */
+    private function filledRelations(array $user, array $objectIds)
+    {
+        if (empty($objectIds)) {
+            return [];
+        }
+        $Attribute = ClassRegistry::init('MispAttribute');
+        $query = [
+            'recursive' => -1,
+            'conditions' => [
+                'Attribute.object_id' => $objectIds,
+                'Attribute.deleted' => 0,
+            ],
+            'fields' => ['Attribute.object_relation', 'COUNT(DISTINCT Attribute.object_id) AS object_count'],
+            'group' => ['Attribute.object_relation'],
+            'order' => [],
+        ];
+        $acl = $Attribute->buildConditions($user);
+        if (!empty($acl)) {
+            $query['conditions']['AND'][] = $acl;
+            $query['joins'] = [
+                [
+                    'table' => 'events',
+                    'alias' => 'Event',
+                    'type' => 'INNER',
+                    'conditions' => ['Event.id = Attribute.event_id'],
+                ],
+                [
+                    'table' => 'objects',
+                    'alias' => 'Object',
+                    'type' => 'INNER',
+                    'conditions' => ['Object.id = Attribute.object_id'],
+                ],
+            ];
+        }
+        $filled = [];
+        foreach ($Attribute->find('all', $query) as $row) {
+            $filled[$row['Attribute']['object_relation']] = (int)$row[0]['object_count'];
+        }
+        return $filled;
+    }
+
+    /**
+     * The template's attributes (ObjectTemplates/Rail/composition): how many
+     * an object needs, their types, and each of them, the ones it needs first.
+     *
      * @param array $template
      * @return array
      */
-    public function inventory(array $template)
+    public function composition(array $template)
     {
-        $elements = ClassRegistry::init('ObjectTemplateElement')->find('all', [
-            'recursive' => -1,
-            'conditions' => ['ObjectTemplateElement.object_template_id' => $template['ObjectTemplate']['id']],
-            'fields' => ['object_relation', 'type', 'multiple', 'disable_correlation'],
-        ]);
         $requirements = $template['ObjectTemplate']['requirements'] ?? [];
         $required = array_flip((array)($requirements['required'] ?? []));
         $oneOf = array_flip((array)($requirements['requiredOneOf'] ?? []));
+        $order = ['required' => 0, 'oneof' => 1, 'optional' => 2];
 
-        $types = [];
         $need = ['required' => 0, 'oneof' => 0, 'optional' => 0];
-        $multiple = $noCorrelation = $flagged = 0;
-        foreach ($elements as $element) {
-            $e = $element['ObjectTemplateElement'];
-            $types[$e['type']] = ($types[$e['type']] ?? 0) + 1;
-            if (isset($required[$e['object_relation']])) {
-                $need['required']++;
-            } else if (isset($oneOf[$e['object_relation']])) {
-                $need['oneof']++;
+        $types = [];
+        $multiple = $noCorrelation = 0;
+        $rows = [];
+        foreach ($this->elements((int)$template['ObjectTemplate']['id']) as $i => $e) {
+            $relation = $e['object_relation'];
+            if (isset($required[$relation])) {
+                $level = 'required';
+            } else if (isset($oneOf[$relation])) {
+                $level = 'oneof';
             } else {
-                $need['optional']++;
+                $level = 'optional';
             }
+            $need[$level]++;
+            $types[$e['type']] = ($types[$e['type']] ?? 0) + 1;
             $multiple += $e['multiple'] ? 1 : 0;
             $noCorrelation += $e['disable_correlation'] ? 1 : 0;
-            $flagged += $e['multiple'] || $e['disable_correlation'] ? 1 : 0;
-        }
-        arsort($types);
-        $typeFacets = [];
-        foreach (array_slice($types, 0, self::TYPE_LIMIT, true) as $type => $count) {
-            $typeFacets[] = ['label' => (string)$type, 'count' => $count, 'filter' => ['type' => (string)$type]];
-        }
-        $needLabels = [
-            'required' => __('Required'),
-            'oneof' => __('At least one of'),
-            'optional' => __('Optional'),
-        ];
-        $needFacets = [];
-        foreach ($need as $key => $count) {
-            if ($count) {
-                $needFacets[] = ['label' => $needLabels[$key], 'count' => $count, 'filter' => ['requirement' => $key]];
-            }
-        }
-        $flagFacets = [];
-        if ($multiple) {
-            $flagFacets[] = ['label' => __('Repeatable'), 'count' => $multiple, 'filter' => ['multiple' => true]];
-        }
-        if ($noCorrelation) {
-            $flagFacets[] = ['label' => __('No correlation'), 'count' => $noCorrelation, 'filter' => ['disable_correlation' => true]];
-        }
-        $total = count($elements);
-        $groups = [
-            [
-                'key' => 'requirement', 'label' => __('Requirement'), 'icon' => 'fas fa-list-check',
-                'count' => $total, 'partition' => true, 'facets' => $needFacets,
-            ],
-            [
-                'key' => 'type',
-                'label' => __n('%s attribute type', '%s attribute types', count($types), count($types)),
-                'icon' => 'misp-icon misp-icon-attribute misp-simple', 'color' => 'type',
-                'count' => $total, 'partition' => true, 'facets' => $typeFacets,
-                'more' => max(0, count($types) - self::TYPE_LIMIT),
-            ],
-        ];
-        if (!empty($flagFacets)) {
-            $groups[] = [
-                'key' => 'flags', 'label' => __('Flagged'), 'icon' => 'fas fa-flag',
-                'count' => $flagged, 'facets' => $flagFacets,
+            $rows[] = [
+                'relation' => $relation,
+                'type' => $e['type'],
+                'description' => (string)$e['description'],
+                'need' => $level,
+                'multiple' => (bool)$e['multiple'],
+                'noCorrelation' => (bool)$e['disable_correlation'],
+                'rank' => [$order[$level], $i],
             ];
         }
-        return RailCard::inventory(
-            'template-inventory',
-            __('Inventory'),
-            'fas fa-boxes-stacked',
-            ['count' => $total, 'label' => __n('attribute', 'attributes', $total)],
-            $total ? $groups : [],
-            false,
+        usort($rows, function ($a, $b) {
+            return $a['rank'] <=> $b['rank'];
+        });
+        arsort($types);
+        $total = count($rows);
+        return RailCard::element(
+            'template-composition',
+            __('Composition'),
+            'fas fa-cubes',
+            'ObjectTemplates/Rail/composition',
+            [
+                'total' => $total,
+                'need' => $need,
+                'types' => $types,
+                'multiple' => $multiple,
+                'noCorrelation' => $noCorrelation,
+                'elements' => $rows,
+            ],
+            $total === 0,
             [
                 'link' => ['label' => __('Elements'), 'href' => '#tab-elements'],
                 'empty' => __('This template defines no attributes.'),
@@ -181,81 +251,21 @@ class ObjectTemplateRailCards extends LazyRailCards
     }
 
     /**
-     * Every version of the template kept on the instance, newest first.
+     * The template's attributes in the order its form offers them.
      *
-     * @param array $template
+     * @param int $templateId
      * @return array
      */
-    public function versions(array $template)
+    private function elements($templateId)
     {
-        $versions = ClassRegistry::init('ObjectTemplate')->find('all', [
-            'recursive' => -1,
-            'conditions' => ['ObjectTemplate.uuid' => $template['ObjectTemplate']['uuid']],
-            'fields' => ['id', 'version', 'active'],
-            'order' => ['ObjectTemplate.version' => 'DESC'],
-        ]);
-        $rows = [];
-        foreach ($versions as $version) {
-            $v = $version['ObjectTemplate'];
-            $isThis = (int)$v['id'] === (int)$template['ObjectTemplate']['id'];
-            $rows[] = [
-                'label' => __('Version %s', $v['version']),
-                'href' => $isThis ? null : '/objectTemplates/view/' . $v['id'],
-                'icon' => 'fas fa-code-branch',
-                'badge' => $v['active'] ? ['label' => __('Active'), 'tone' => 'ok'] : null,
-                'tone' => $isThis ? 'info' : null,
-            ];
+        if (!isset($this->elements[$templateId])) {
+            $this->elements[$templateId] = array_column(ClassRegistry::init('ObjectTemplateElement')->find('all', [
+                'recursive' => -1,
+                'conditions' => ['ObjectTemplateElement.object_template_id' => $templateId],
+                'fields' => ['object_relation', 'type', 'multiple', 'disable_correlation', 'description', 'ui-priority'],
+                'order' => ['ObjectTemplateElement.ui-priority DESC', 'ObjectTemplateElement.object_relation'],
+            ]), 'ObjectTemplateElement');
         }
-        return RailCard::rows('template-versions', __('Versions'), 'fas fa-code-branch', $rows, null, [
-            'empty' => __('Only this version is installed.'),
-        ]);
-    }
-
-    /**
-     * Event templates the user can see that need this template.
-     *
-     * @param array $user
-     * @param array $template
-     * @return array
-     */
-    public function requiredBy(array $user, array $template)
-    {
-        $Dependency = ClassRegistry::init('EventTemplateObjectDependency');
-        $conditions = ['EventTemplateObjectDependency.object_template_uuid' => $template['ObjectTemplate']['uuid']];
-        if (empty($user['Role']['perm_site_admin'])) {
-            $conditions['OR'] = [
-                'EventTemplate.org_id' => (int)$user['org_id'],
-                'EventTemplate.distribution' => 1,
-            ];
-        }
-        $dependencies = $Dependency->find('all', [
-            'recursive' => -1,
-            'conditions' => $conditions,
-            'fields' => ['EventTemplateObjectDependency.minimum_version', 'EventTemplate.id', 'EventTemplate.name'],
-            'joins' => [[
-                'table' => 'event_templates',
-                'alias' => 'EventTemplate',
-                'type' => 'INNER',
-                'conditions' => ['EventTemplate.id = EventTemplateObjectDependency.event_template_id'],
-            ]],
-            'order' => ['EventTemplate.name' => 'ASC'],
-        ]);
-        $installed = (int)$template['ObjectTemplate']['version'];
-        $rows = [];
-        foreach ($dependencies as $dependency) {
-            $minimum = (int)$dependency['EventTemplateObjectDependency']['minimum_version'];
-            $tooOld = $minimum > $installed;
-            $rows[] = [
-                'label' => $dependency['EventTemplate']['name'],
-                'href' => '/event_templates/view/' . $dependency['EventTemplate']['id'],
-                'icon' => 'fas fa-layer-group',
-                'meta' => [__('needs v%s or later', $minimum)],
-                'tone' => $tooOld ? 'warn' : null,
-                'badge' => $tooOld ? ['label' => __('Update needed'), 'tone' => 'warn'] : null,
-            ];
-        }
-        return RailCard::rows('template-required-by', __('Required by'), 'fas fa-layer-group', $rows, null, [
-            'empty' => __('No event template depends on it.'),
-        ]);
+        return $this->elements[$templateId];
     }
 }

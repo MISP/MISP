@@ -41,7 +41,7 @@ class EventBlocklistsController extends AppController
                 'event_orgc' => $this->params['named']['searchall']
             );
         }
-        $this->set('passedArgs', json_encode($passedArgs));
+        $this->set('passedArgs', JsonTool::encodeForScript($passedArgs));
         $this->set('passedArgsArray', $passedArgsArray);
         return $this->BlockList->index($this->_isRest(), $params);
     }
@@ -52,10 +52,8 @@ class EventBlocklistsController extends AppController
         if ($this->_isRest()) {
             return $response;
         }
-        if ($this->theme === 'Overmind') {
-            $this->layout = false;
-            $this->render('add');
-        }
+        $this->layout = false;
+        $this->render('add');
     }
 
     public function edit($id)
@@ -64,10 +62,8 @@ class EventBlocklistsController extends AppController
         if ($this->_isRest()) {
             return $response;
         }
-        if ($this->theme === 'Overmind') {
-            $this->layout = false;
-            $this->render('add');
-        }
+        $this->layout = false;
+        $this->render('add');
     }
 
     public function delete($id)

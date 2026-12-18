@@ -24,6 +24,13 @@ class FileVerdictRenderer extends ValueRendererBase
         'google-threat-intelligence-report',
     );
 
+    public $vendors = array('VirusTotal', 'Google Threat Intelligence');
+
+    public $modules = array(
+        'google_threat_intelligence', 'urlhaus', 'virustotal',
+        'virustotal_public',
+    );
+
     public $compact = 'Values/Renderers/file_verdict_compact';
 
     public $full = 'Values/Renderers/file_verdict_full';
@@ -51,6 +58,17 @@ class FileVerdictRenderer extends ValueRendererBase
         return array_merge(parent::subjectWords(), array(
             'one' => __('report'),
             'many' => __('reports'),
+        ));
+    }
+
+    public function sample()
+    {
+        return array('objects' => array(
+            $this->sampleObject('virustotal', 'virustotal-report', array(
+                'detection-ratio' => '54/72',
+                'first-submission' => date('c', time() - 40 * 86400),
+                'last-submission' => date('c', time() - 2 * 86400),
+            )),
         ));
     }
 
@@ -85,6 +103,16 @@ class FileVerdictRenderer extends ValueRendererBase
             'reports' => $reports,
             'headline' => empty($reports) ? null : $reports[0],
             'sources' => $this->sources($objects),
+        );
+    }
+
+    public function agreement(array $prepared)
+    {
+        return $this->agreementOf(
+            __('Reading'),
+            ReputationRenderer::readingsSaid(
+                (array)($prepared['reports'] ?? array())
+            )
         );
     }
 

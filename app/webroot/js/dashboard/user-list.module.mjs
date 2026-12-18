@@ -12,11 +12,9 @@
 //      settings panel) via a GET, then POST it. On success the source
 //      widget is re-rendered from authoritative server data.
 //
-// Theme-independent by construction: it depends only on the dashboard's
-// own panel markup + the board's `misp-board:widget-rendered` /
-// `misp-board:render-widget` events — never on either theme's modal JS
-// (the default theme's jQuery `genericPopover` and Overmind's `openModal`
-// are mutually incompatible; see DD-08 / DD-10).
+// Independent of any global modal by construction: it depends only on the
+// dashboard's own panel markup + the board's `misp-board:widget-rendered` /
+// `misp-board:render-widget` events.
 //
 // CSRF: the GET form carries a fresh BetterSecurity token (Form->create);
 // the POST submits the form's FormData (token included) back to the same

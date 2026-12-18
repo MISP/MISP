@@ -1,70 +1,104 @@
-<div class = "index">
-    <h2><?php echo __('Statistics');?></h2>
-    <?php
-        echo $this->element('Users/statisticsMenu');
-    ?>
-    <p style="margin-bottom: 40px;"><?php echo sprintf(__('A heatmap showing the usage of %s.'), h($galaxyName));?></p>
-
-    <div style="height: 80px;">
-        <div class="input select">
-            <label>Galaxy</label>
-            <select id="galaxyMatrixPicker" data-toggle="chosen">
-                <?php foreach ($matrixGalaxies as $k => $galaxy): ?>
-                    <option value="<?php echo h($galaxy['Galaxy']['id']); ?>" <?php echo $galaxy['Galaxy']['id'] == $galaxyId ? 'selected' : ''; ?> ><?php echo h($galaxy['Galaxy']['name']); ?></option>
-                <?php endforeach; ?>
-            </select>
-        </div>
-        <div class="input select">
-            <label>Organisation</label>
-            <select id="organisationPicker" data-toggle="chosen">
-                <?php foreach ($organisations as $id => $name): ?>
-                    <option value="<?= $id ?>" <?= $id == $picked_organisation_id ? 'selected' : ''; ?> ><?= h($name) ?></option>
-                <?php endforeach; ?>
-            </select>
-        </div>
-        <div style="display: inline-block;">
-            <label>Dates</label>
-            <input id="dateFrom" class="datepicker" placeholder="from" value="<?php echo isset($dateFrom) ? h($dateFrom) : ''; ?>">
-            <i class="fas fa-arrow-right"></i>
-            <input id="dateTo" class="datepicker" placeholder="to" value="<?php echo isset($dateTo) ? h($dateTo) : ''; ?>">
-        </div>
-        <button id="btnSubmit" class="btn btn-primary"><?php echo __('Submit') ?></button>
-    </div>
-
-    <div id="attackmatrix_div" style="position: relative; border: solid 1px;" class="statistics_attack_matrix">
-        <?php
-            echo $this->element('view_galaxy_matrix');
-        ?>
+<?php
+/**
+ * Statistics galaxy matrix tab: a matrix galaxy's techniques shaded by the
+ * events carrying them, on Overmind's matrix.
+ *
+ * $matrix             EventMatrixTool::usage() with the statistics counts
+ * $matrixGalaxies     the matrix galaxies the user can pick
+ * $organisations      id => name, 0 for all of them
+ * $pickedOrganisation $dateFrom $dateTo  the filters applied
+ * $matrixUrl          this tab with its filters, which the matrix reloads its tabs from
+ */
+$texts = [
+    'onEvent' => __('On an event'),
+    'eventOne' => __('On 1 event'),
+    'eventMany' => __('On %s events'),
+    'subOf' => __('Sub-technique of %s'),
+    'throughOne' => __('Through 1 sub-technique'),
+    'throughMany' => __('Through %s sub-techniques'),
+    'open' => __('Open the technique'),
+    'openSub' => __('Open %s'),
+    'close' => __('Close'),
+    'failed' => __('Could not load the matrix.'),
+];
+$galaxyId = (int)$matrix['galaxy']['id'];
+$uid = 'stats-matrix-' . mt_rand();
+$filtered = $pickedOrganisation !== 0 || $dateFrom !== '' || $dateTo !== '';
+?>
+<div class="card shadow-sm mb-3" id="<?= h($uid) ?>">
+    <div class="card-body">
+        <form class="row g-2 align-items-end" data-matrix-filters>
+            <div class="col-md-4">
+                <label class="form-label small mb-1" for="<?= h($uid) ?>-galaxy"><?= __('Galaxy') ?></label>
+                <select class="form-select form-select-sm" id="<?= h($uid) ?>-galaxy" name="galaxy_id">
+                    <?php foreach ($matrixGalaxies as $galaxy): ?>
+                    <option value="<?= (int)$galaxy['Galaxy']['id'] ?>"<?= (int)$galaxy['Galaxy']['id'] === $galaxyId ? ' selected' : '' ?>><?= h($galaxy['Galaxy']['name']) ?></option>
+                    <?php endforeach; ?>
+                </select>
+            </div>
+            <div class="col-md-3">
+                <label class="form-label small mb-1" for="<?= h($uid) ?>-org"><?= __('Creator organisation') ?></label>
+                <select class="form-select form-select-sm" id="<?= h($uid) ?>-org" name="organisation">
+                    <?php foreach ($organisations as $id => $name): ?>
+                    <option value="<?= (int)$id ?>"<?= (int)$id === $pickedOrganisation ? ' selected' : '' ?>><?= h($name) ?></option>
+                    <?php endforeach; ?>
+                </select>
+            </div>
+            <div class="col-6 col-md-2">
+                <label class="form-label small mb-1" for="<?= h($uid) ?>-from"><?= __('From') ?></label>
+                <input type="date" class="form-control form-control-sm" id="<?= h($uid) ?>-from" name="dateFrom" value="<?= h($dateFrom) ?>">
+            </div>
+            <div class="col-6 col-md-2">
+                <label class="form-label small mb-1" for="<?= h($uid) ?>-to"><?= __('To') ?></label>
+                <input type="date" class="form-control form-control-sm" id="<?= h($uid) ?>-to" name="dateTo" value="<?= h($dateTo) ?>">
+            </div>
+            <div class="col-md-1">
+                <button type="submit" class="btn btn-primary btn-sm w-100"><?= __('Apply') ?></button>
+            </div>
+        </form>
+        <p class="small text-body-secondary mt-2 mb-0">
+            <?= $filtered
+                ? __('Counting the events you can see that match the filters.')
+                : __('Counting every event on this instance that carries the technique, on the event or on one of its attributes.') ?>
+        </p>
     </div>
 </div>
-
+<div class="card shadow-sm mb-3 mx-inline" data-mx-inline
+     data-url="<?= h($matrixUrl) ?>"
+     data-mx-text="<?= h(json_encode($texts)) ?>">
+    <div class="mx-inline-head">
+        <div class="mx-modal-legend">
+            <span><?= __('Fewer events') ?></span>
+            <?php foreach ([12, 28, 44, 60] as $shade): ?>
+            <span class="mx-sw" style="background: color-mix(in srgb, var(--bs-galaxy) <?= $shade ?>%, var(--bs-body-bg));"></span>
+            <?php endforeach; ?>
+            <span><?= __('More events') ?></span>
+        </div>
+        <div class="form-check form-switch mx-modal-unused">
+            <input class="form-check-input" type="checkbox" role="switch" id="<?= h($uid) ?>-unused" data-mx-hide-unused>
+            <label class="form-check-label" for="<?= h($uid) ?>-unused"><?= __('Hide unused columns') ?></label>
+        </div>
+    </div>
+    <div data-mx-inline-body>
+        <?= $this->element('GalaxyMatrix/full', [
+            'matrix' => $matrix,
+            'lightIcon' => 'misp-icon misp-icon-attribute misp-simple',
+            'heat' => true,
+        ]) ?>
+    </div>
+</div>
 <script>
-$(document).ready(function() {
-    $('#btnSubmit').click(function() {
-        var value = $('#galaxyMatrixPicker').val();
-        var organisation = $('#organisationPicker').val();
-        var dateFrom = $('#dateFrom').val();
-        var dateTo = $('#dateTo').val();
-        var eventTagsOnAttributes = $('#eventTagsOnAttributes').is(':checked');
-        var url = '<?php echo $baseurl; ?>/users/statistics/galaxyMatrix/galaxy_id:' + value
-        if (organisation) {
-            url += '/' + 'organisation:' + organisation;
-        }
-        if (dateFrom) {
-            url += '/' + 'dateFrom:' + dateFrom;
-        }
-        if (dateTo) {
-            url += '/' + 'dateTo:' + dateTo;
-        }
-        $(this).text('').append('<i class="fas fa-spinner fa-spin"></i>')
-        window.location = url;
+(function () {
+    var card = document.getElementById(<?= json_encode($uid) ?>);
+    card.querySelector('[data-matrix-filters]').addEventListener('submit', function (event) {
+        event.preventDefault();
+        var url = <?= json_encode($baseurl . '/users/statistics/galaxyMatrix') ?>;
+        new FormData(event.target).forEach(function (value, name) {
+            if (value !== '' && !(name === 'organisation' && value === '0')) {
+                url += '/' + name + ':' + encodeURIComponent(value);
+            }
+        });
+        reloadAjaxTabIndex(card.closest('.ajax-tab-content'), url);
     });
-
-    $('[data-toggle="chosen"]').chosen();
-
-})
+})();
 </script>
-
-<?php
-    echo $this->element('/genericElements/SideMenu/side_menu', array('menuList' => 'globalActions', 'menuItem' => 'statistics'));
-?>

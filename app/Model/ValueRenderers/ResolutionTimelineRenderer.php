@@ -32,6 +32,24 @@ class ResolutionTimelineRenderer extends ValueRendererBase
         'dns-record',
     );
 
+    public $modules = array(
+        'anyrun_lookup', 'apivoid', 'cape_sandbox', 'certat_passivedns',
+        'circl_passivedns', 'dns', 'dnsdumpster', 'dnslytics', 'dnstwist',
+        'domaintools_history', 'domaintools_iris_enrich',
+        'domaintools_iris_investigate', 'domaintools_iris_pivot',
+        'domaintools_reverse', 'domaintools_reverse_whois_report',
+        'email_security_check', 'farsight_passivedns',
+        'google_threat_intelligence', 'hostio', 'hunt_io', 'ipgeolocation',
+        'ipinfo', 'ivre', 'joesandbox_query', 'kaspersky', 'lastline_query',
+        'maltiverse', 'microsoft_threat_intelligence', 'mnemonic_pdns', 'modat',
+        'nerd', 'netlas', 'offensive_agency_lookup', 'onyphe', 'onyphe_full',
+        'otilabs', 'ptrclassify', 'pulsedive', 'reversedns',
+        'reversinglabs_spectra_analyze', 'robtex', 'securitytrails', 'shodan',
+        'sophoslabs_intelix', 'tweetfeed', 'urlscan', 'validin', 'virustotal',
+        'virustotal_public', 'vmware_nsx', 'whisper', 'xforceexchange', 'yeti',
+        'zetalytics',
+    );
+
     public $compact = 'Values/Renderers/resolution_timeline_compact';
 
     public $full = 'Values/Renderers/resolution_timeline_full';
@@ -60,6 +78,30 @@ class ResolutionTimelineRenderer extends ValueRendererBase
     {
         $this->description = __('What a name resolved to over time,'
             . ' or the set of what it resolves to now.');
+    }
+
+    public function sample()
+    {
+        $day = 86400;
+        $rows = array(
+            array('A', '203.0.113.10', 420, 2, '1840'),
+            array('A', '198.51.100.24', 900, 430, '312'),
+            array('AAAA', '2001:db8::10', 200, 2, '97'),
+        );
+        $objects = array();
+        foreach ($rows as $row) {
+            list($type, $data, $first, $last, $count) = $row;
+            $objects[] = $this->sampleObject('circl_passivedns',
+                'passive-dns', array(
+                    'rrname' => 'www.example.com',
+                    'rrtype' => $type,
+                    'rdata' => $data,
+                    'time_first' => date('Y-m-d', time() - $first * $day),
+                    'time_last' => date('Y-m-d', time() - $last * $day),
+                    'count' => $count,
+                ));
+        }
+        return array('objects' => $objects);
     }
 
     public function matches(array $objects, array $attributes)

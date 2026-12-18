@@ -7,13 +7,7 @@ if (!class_exists('App')) {
         }
     }
 }
-if (!function_exists('__')) {
-    function __($singular, $args = null)
-    {
-        $arguments = array_slice(func_get_args(), 1);
-        return empty($arguments) ? $singular : vsprintf($singular, $arguments);
-    }
-}
+require_once __DIR__ . '/TranslationStubs.php';
 require_once __DIR__ . '/../Lib/Tools/WarninglistCategory.php';
 require_once __DIR__ . '/../Lib/Tools/ValueIntelligence/ValueExclusionTool.php';
 require_once __DIR__ . '/../Model/ValueSignals/ValueSignalBase.php';
@@ -43,6 +37,42 @@ class AnalystProfileHelpTest extends TestCase
         }
         ksort($configs);
         return $configs;
+    }
+
+    public function tunedByKind()
+    {
+        $cases = array();
+        foreach (self::configs('ValueSignals', 'ValueSignalBase')
+            as $id => $c
+        ) {
+            if (!empty($c['tuning_by_kind'])) {
+                $cases[$id] = array($id, $c['tuning_by_kind'],
+                    array_keys($c['config_schema']));
+            }
+        }
+        return $cases;
+    }
+
+    /**
+     * A tuning table names its settings by key, so a renamed setting has
+     * to fail here rather than draw `{key}` in the editor.
+     *
+     * @dataProvider tunedByKind
+     */
+    public function testTuningByKindNamesItsOwnSettings($id, array $layout,
+        array $keys
+    ) {
+        $this->assertNotEmpty($layout['kinds']);
+        foreach ($layout['kinds'] as $kind) {
+            $this->assertContains($kind['window'], $keys,
+                "$id: {$kind['id']}'s window");
+            preg_match_all('/\{([a-z0-9_]+)\}/',
+                (string)($kind['reads'] ?? ''), $named);
+            foreach ($named[1] as $key) {
+                $this->assertContains($key, $keys,
+                    "$id: {$kind['id']} reads {{$key}}");
+            }
+        }
     }
 
     public function signals()

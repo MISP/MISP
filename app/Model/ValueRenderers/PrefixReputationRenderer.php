@@ -22,6 +22,10 @@ class PrefixReputationRenderer extends ValueRendererBase
 
     public $templates = array('bgp-ranking', 'bgp-hijack');
 
+    public $modules = array(
+        'bgpranking',
+    );
+
     public $compact = 'Values/Renderers/prefix_reputation_compact';
 
     public $full = 'Values/Renderers/prefix_reputation_full';
@@ -36,6 +40,18 @@ class PrefixReputationRenderer extends ValueRendererBase
             . ' has been announced by somebody else.');
         $this->producer_note = __('No module wraps a prefix ranking'
             . ' service yet.');
+    }
+
+    public function sample()
+    {
+        return array('objects' => array(
+            $this->sampleObject(null, 'bgp-ranking', array(
+                'position' => '412',
+                'ranking' => '0.00042',
+                'address-family' => 'ipv4',
+                'date' => date('Y-m-d', time() - 86400),
+            )),
+        ));
     }
 
     public function matches(array $objects, array $attributes)

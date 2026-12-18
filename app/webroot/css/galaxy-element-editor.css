@@ -1,0 +1,535 @@
+/*
+ * Galaxy cluster elements editor (Overmind modal, GalaxyElements/edit.ctp).
+ */
+
+.gee {
+  --gee-accent: var(--bs-galaxy, #8B5CF6);
+  display: flex;
+  flex-direction: column;
+  gap: .9rem;
+  min-width: 0;
+}
+
+/* ── Top bar: summary, filter, view switch ──────────────────── */
+
+.gee-bar {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: .5rem .75rem;
+}
+.gee-summary {
+  flex: 1 1 auto;
+  min-width: 8rem;
+  font-size: .8rem;
+  font-variant-numeric: tabular-nums;
+  color: var(--bs-secondary-color);
+}
+.gee-filter {
+  display: flex;
+  align-items: center;
+  gap: .45rem;
+  flex: 0 1 14rem;
+  min-width: 9rem;
+  height: 30px;
+  margin: 0;
+  padding: 0 .6rem;
+  border: 1px solid var(--bs-border-color);
+  border-radius: var(--bs-border-radius-sm);
+  background: var(--bs-body-bg);
+  color: var(--bs-secondary-color);
+  font-size: .75rem;
+}
+.gee-filter[hidden] { display: none; }
+.gee-filter:focus-within {
+  border-color: color-mix(in srgb, var(--gee-accent) 55%, var(--bs-border-color));
+  box-shadow: 0 0 0 .2rem color-mix(in srgb, var(--gee-accent) 16%, transparent);
+}
+.gee-filter input {
+  flex: 1 1 auto;
+  min-width: 0;
+  border: 0;
+  outline: 0;
+  background: transparent;
+  font-size: .8125rem;
+  color: var(--bs-body-color);
+}
+.gee.is-json .gee-filter { display: none; }
+
+.gee-views {
+  display: inline-flex;
+  flex: none;
+  padding: 2px;
+  border: 1px solid var(--bs-border-color-translucent);
+  border-radius: .5rem;
+  background: var(--bs-tertiary-bg);
+}
+.gee-view {
+  display: inline-flex;
+  align-items: center;
+  gap: .4rem;
+  padding: .22rem .7rem;
+  border: 0;
+  border-radius: .375rem;
+  background: transparent;
+  font-size: .78rem;
+  font-weight: 500;
+  color: var(--bs-secondary-color);
+  transition: background-color .12s, color .12s;
+}
+.gee-view:hover { color: var(--bs-emphasis-color); }
+.gee-view.active {
+  background: var(--bs-body-bg);
+  color: var(--bs-emphasis-color);
+  box-shadow: 0 1px 2px rgba(0, 0, 0, .1), 0 0 0 1px var(--bs-border-color-translucent);
+}
+.gee-view.active i { color: var(--gee-accent); }
+.gee-view:focus-visible {
+  outline: 2px solid color-mix(in srgb, var(--gee-accent) 60%, transparent);
+  outline-offset: 1px;
+}
+
+.gee-pane {
+  display: flex;
+  flex-direction: column;
+  gap: .9rem;
+  min-width: 0;
+}
+.gee-pane[hidden] { display: none; }
+
+/* ── Add composer ───────────────────────────────────────────── */
+
+.gee-add {
+  padding: .75rem;
+  border: 1px solid color-mix(in srgb, var(--gee-accent) 22%, var(--bs-border-color-translucent));
+  border-radius: .6rem;
+  background: color-mix(in srgb, var(--gee-accent) 5%, var(--bs-body-bg));
+}
+.gee-add-row {
+  display: grid;
+  grid-template-columns: minmax(10rem, 15rem) minmax(0, 1fr) auto;
+  gap: .5rem;
+  align-items: stretch;
+}
+.gee-add-value {
+  min-width: 0;
+  height: 34px;
+  padding: 0 .7rem;
+  border: 1px solid var(--bs-border-color);
+  border-radius: var(--bs-border-radius);
+  background: var(--bs-body-bg);
+  font-size: .875rem;
+  color: var(--bs-body-color);
+}
+.gee-add-value:focus {
+  outline: 0;
+  border-color: color-mix(in srgb, var(--gee-accent) 55%, var(--bs-border-color));
+  box-shadow: 0 0 0 .2rem color-mix(in srgb, var(--gee-accent) 16%, transparent);
+}
+.gee-add-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: .4rem;
+  height: 34px;
+  padding: 0 .9rem;
+  border: 0;
+  background: var(--gee-accent);
+  color: #fff;
+  font-weight: 600;
+}
+.gee-add-btn:hover,
+.gee-add-btn:focus-visible {
+  background: color-mix(in srgb, var(--gee-accent) 86%, #000);
+  color: #fff;
+}
+.gee-add-hint {
+  margin-top: .45rem;
+  font-size: .72rem;
+  color: var(--bs-secondary-color);
+}
+.gee-add-error {
+  margin-top: .45rem;
+  font-size: .75rem;
+  font-weight: 500;
+  color: var(--bs-danger-text-emphasis);
+}
+.gee-add-error[hidden] { display: none; }
+
+/* The key picker (TomSelect) at the value field's height */
+.gee-key-picker { min-width: 0; }
+.gee-add .gee-key-picker .ts-control {
+  height: 34px;
+  min-height: 34px;
+  padding: 0 2rem 0 .65rem;
+  align-items: center;
+  overflow: hidden;
+  border-color: var(--bs-border-color);
+  border-radius: var(--bs-border-radius);
+  background-color: var(--bs-body-bg);
+  font-size: .875rem;
+  flex-wrap: nowrap;
+}
+.gee-add .gee-key-picker .ts-control > .item {
+  min-width: 0;
+  max-width: 100%;
+  overflow: hidden;
+}
+.gee-key-picker.focus .ts-control {
+  border-color: color-mix(in srgb, var(--gee-accent) 55%, var(--bs-border-color));
+  box-shadow: 0 0 0 .2rem color-mix(in srgb, var(--gee-accent) 16%, transparent);
+}
+.gee-key-picker .ts-control > input { font-size: .875rem; min-width: 4rem; }
+.gee-item {
+  display: block;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  padding: 0;
+  background: none;
+  font-size: .8rem;
+  font-weight: 600;
+  color: var(--bs-emphasis-color);
+}
+.gee-key-picker .ts-dropdown {
+  min-width: min(28rem, 80vw);
+  border-radius: var(--bs-border-radius);
+  box-shadow: 0 .5rem 1.25rem rgba(0, 0, 0, .14);
+}
+.gee-key-picker .ts-dropdown-content { max-height: 16rem; }
+.gee-opt {
+  display: flex;
+  align-items: baseline;
+  gap: .5rem;
+  min-width: 0;
+}
+.gee-opt code {
+  flex: 0 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  padding: 0;
+  background: none;
+  font-size: .78rem;
+  font-weight: 600;
+  color: var(--bs-emphasis-color);
+}
+.gee-opt-l {
+  min-width: 0;
+  overflow: hidden;
+  font-size: .75rem;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  color: var(--bs-secondary-color);
+}
+.gee-opt-m {
+  flex: none;
+  margin-left: auto;
+  font-size: .7rem;
+  font-variant-numeric: tabular-nums;
+  color: var(--bs-secondary-color);
+}
+.gee-opt.create { gap: .45rem; font-size: .8rem; color: var(--bs-emphasis-color); }
+.gee-opt.create i { font-size: .7rem; color: var(--gee-accent); }
+.ts-dropdown .active .gee-opt-m,
+.ts-dropdown .active .gee-opt-l { color: inherit; opacity: .8; }
+
+/* ── Key groups ─────────────────────────────────────────────── */
+
+.gee-groups {
+  display: flex;
+  flex-direction: column;
+  gap: .65rem;
+  max-height: min(50vh, 32rem);
+  margin: 0 -.25rem;
+  padding: 0 .25rem .1rem;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+.gee-groups:empty { display: none; }
+
+.gee-group {
+  flex: none;
+  border: 1px solid var(--bs-border-color-translucent);
+  border-radius: .6rem;
+  background: var(--bs-body-bg);
+}
+.gee-group-h {
+  display: flex;
+  align-items: center;
+  gap: .5rem;
+  min-height: 2.25rem;
+  padding: .3rem .4rem .3rem .75rem;
+  border-bottom: 1px solid var(--bs-border-color-translucent);
+  border-radius: .6rem .6rem 0 0;
+  background: var(--bs-tertiary-bg);
+}
+.gee-key {
+  display: inline-flex;
+  align-items: baseline;
+  gap: .5rem;
+  min-width: 0;
+  overflow: hidden;
+}
+.gee-key code {
+  flex: none;
+  max-width: 22rem;
+  overflow: hidden;
+  padding: 0;
+  background: none;
+  font-size: .78rem;
+  font-weight: 600;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  color: var(--bs-emphasis-color);
+}
+.gee-label {
+  overflow: hidden;
+  font-size: .75rem;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  color: var(--bs-secondary-color);
+}
+.gee-n {
+  flex: none;
+  padding: 0 .4rem;
+  border-radius: 999px;
+  background: var(--bs-secondary-bg);
+  font-size: .7rem;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  color: var(--bs-secondary-color);
+}
+.gee-tools {
+  display: inline-flex;
+  flex: none;
+  gap: .1rem;
+  margin-left: auto;
+}
+.gee-tool {
+  display: inline-flex;
+  align-items: center;
+  gap: .3rem;
+  height: 26px;
+  padding: 0 .5rem;
+  border: 0;
+  border-radius: .35rem;
+  background: transparent;
+  font-size: .75rem;
+  font-weight: 500;
+  color: var(--bs-secondary-color);
+}
+.gee-tool.gee-icon { width: 26px; padding: 0; justify-content: center; }
+.gee-tool:hover,
+.gee-tool:focus-visible {
+  background: var(--bs-secondary-bg);
+  color: var(--bs-emphasis-color);
+}
+.gee-tool.gee-danger:hover,
+.gee-tool.gee-danger:focus-visible {
+  background: var(--bs-danger-bg-subtle);
+  color: var(--bs-danger-text-emphasis);
+}
+.gee-tool i { font-size: .72rem; }
+
+.gee-rename {
+  width: min(100%, 20rem);
+  height: 26px;
+  padding: 0 .45rem;
+  border: 1px solid color-mix(in srgb, var(--gee-accent) 55%, var(--bs-border-color));
+  border-radius: .35rem;
+  outline: 0;
+  box-shadow: 0 0 0 .2rem color-mix(in srgb, var(--gee-accent) 16%, transparent);
+  background: var(--bs-body-bg);
+  font-family: var(--bs-font-monospace);
+  font-size: .78rem;
+  font-weight: 600;
+  color: var(--bs-emphasis-color);
+}
+
+.gee-group.is-removed .gee-group-h { background: var(--bs-body-bg); }
+.gee-group.is-removed .gee-key code,
+.gee-group.is-removed .gee-label { text-decoration: line-through; opacity: .65; }
+
+/* ── Value rows ─────────────────────────────────────────────── */
+
+.gee-rows { padding: .25rem 0; }
+.gee-row {
+  position: relative;
+  display: flex;
+  align-items: flex-start;
+  gap: .35rem;
+  padding: .08rem .4rem .08rem .7rem;
+}
+.gee-mark {
+  position: absolute;
+  top: .3rem;
+  bottom: .3rem;
+  left: .3rem;
+  width: 3px;
+  border-radius: 2px;
+  background: transparent;
+}
+.gee-val {
+  flex: 1 1 auto;
+  min-width: 0;
+  min-height: calc(1.4em + .6rem + 2px);
+  margin: 0;
+  padding: .3rem .45rem;
+  overflow: hidden;
+  border: 1px solid transparent;
+  border-radius: .35rem;
+  background: transparent;
+  font-size: .84rem;
+  line-height: 1.4;
+  color: var(--bs-body-color);
+  resize: none;
+  field-sizing: content;
+  overflow-wrap: anywhere;
+  transition: background-color .12s, border-color .12s;
+}
+.gee-row:hover .gee-val { background: var(--bs-tertiary-bg); }
+.gee-val:focus {
+  outline: 0;
+  border-color: color-mix(in srgb, var(--gee-accent) 55%, var(--bs-border-color));
+  box-shadow: 0 0 0 .2rem color-mix(in srgb, var(--gee-accent) 14%, transparent);
+  background: var(--bs-body-bg) !important;
+}
+
+.gee-flag {
+  flex: none;
+  align-self: center;
+  padding: .05rem .4rem;
+  border-radius: 999px;
+  font-size: .62rem;
+  font-weight: 700;
+  letter-spacing: .05em;
+  text-transform: uppercase;
+  cursor: default;
+}
+.gee-flag:empty { display: none; }
+
+.gee-x {
+  flex: none;
+  display: inline-flex;
+  align-self: center;
+  align-items: center;
+  justify-content: center;
+  width: 26px;
+  height: 26px;
+  border: 0;
+  border-radius: .35rem;
+  background: transparent;
+  color: var(--bs-secondary-color);
+  opacity: 0;
+  transition: opacity .12s, background-color .12s, color .12s;
+}
+.gee-row:hover .gee-x,
+.gee-row:focus-within .gee-x,
+.gee-x:focus-visible { opacity: 1; }
+@media (hover: none) {
+  .gee-x { opacity: 1; }
+}
+.gee-x:hover,
+.gee-x:focus-visible {
+  background: var(--bs-danger-bg-subtle);
+  color: var(--bs-danger-text-emphasis);
+}
+
+.gee-row[data-state="new"] .gee-mark { background: var(--bs-success); }
+.gee-row[data-state="new"] .gee-flag {
+  background: var(--bs-success-bg-subtle);
+  color: var(--bs-success-text-emphasis);
+}
+.gee-row[data-state="edited"] .gee-mark { background: var(--bs-warning); }
+.gee-row[data-state="edited"] .gee-flag {
+  background: var(--bs-warning-bg-subtle);
+  color: var(--bs-warning-text-emphasis);
+}
+.gee-row[data-state="removed"] .gee-mark,
+.gee-row[data-state="emptied"] .gee-mark { background: var(--bs-danger); }
+.gee-row[data-state="removed"] .gee-flag,
+.gee-row[data-state="emptied"] .gee-flag {
+  background: var(--bs-danger-bg-subtle);
+  color: var(--bs-danger-text-emphasis);
+}
+.gee-row[data-state="removed"] .gee-val {
+  text-decoration: line-through;
+  color: var(--bs-secondary-color);
+  cursor: default;
+}
+.gee-row[data-state="removed"]:hover .gee-val { background: transparent; }
+.gee-row[data-state="removed"] .gee-x { opacity: 1; }
+.gee-row[data-state="removed"] .gee-x:hover,
+.gee-row[data-state="removed"] .gee-x:focus-visible {
+  background: var(--bs-secondary-bg);
+  color: var(--bs-emphasis-color);
+}
+.gee-row[data-state="dup"] .gee-flag {
+  background: var(--bs-secondary-bg);
+  color: var(--bs-secondary-color);
+}
+.gee-row[data-state="dup"] .gee-val { color: var(--bs-secondary-color); }
+
+@keyframes gee-flash {
+  0%, 35% { background: color-mix(in srgb, var(--gee-accent) 16%, transparent); }
+  100% { background: transparent; }
+}
+.gee-row.is-flash { animation: gee-flash 1.3s ease-out; border-radius: .35rem; }
+@media (prefers-reduced-motion: reduce) {
+  .gee-row.is-flash { animation: none; }
+}
+
+.gee-empty {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: .4rem;
+  padding: 1.75rem 1rem;
+  border: 1px dashed var(--bs-border-color);
+  border-radius: .6rem;
+  font-size: .85rem;
+  color: var(--bs-secondary-color);
+}
+.gee-empty[hidden] { display: none; }
+.gee-empty i { font-size: 1.3rem; opacity: .45; }
+
+/* ── Footer: what changed ───────────────────────────────────── */
+
+.gee-changes {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: .3rem;
+}
+.gee-c {
+  display: inline-flex;
+  align-items: center;
+  gap: .35rem;
+  padding: .1rem .5rem;
+  border-radius: 999px;
+  font-size: .72rem;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+.gee-c-none { padding-left: 0; font-weight: 500; color: var(--bs-secondary-color); }
+.gee-c-none i { opacity: .6; }
+.gee-c-add { background: var(--bs-success-bg-subtle); color: var(--bs-success-text-emphasis); }
+.gee-c-del { background: var(--bs-danger-bg-subtle); color: var(--bs-danger-text-emphasis); }
+.gee-c-edit { background: var(--bs-warning-bg-subtle); color: var(--bs-warning-text-emphasis); }
+.gee-note {
+  display: inline-flex;
+  align-items: center;
+  gap: .35rem;
+  margin-left: .75rem;
+  font-size: .72rem;
+  color: var(--bs-secondary-color);
+}
+.gee-note i { opacity: .6; }
+[data-gee-save].is-busy { pointer-events: none; opacity: .7; }
+
+@media (max-width: 575.98px) {
+  .gee-add-row { grid-template-columns: minmax(0, 1fr) auto; }
+  .gee-add-key { grid-column: 1 / -1; }
+  .gee-note { display: none; }
+}

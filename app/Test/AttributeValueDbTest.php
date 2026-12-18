@@ -35,6 +35,7 @@ class AttributeValueDbTest extends TestCase
                 $this->markTestSkipped('Needs its own process: run this file alone.');
             }
             require_once __DIR__ . '/OracleBootstrap.php';
+            require_once __DIR__ . '/DbFixtureSupport.php';
             App::uses('ClassRegistry', 'Utility');
             App::uses('AttributeValue', 'Model');
             AttributeValue::$strictConditions = true;
@@ -161,9 +162,25 @@ class AttributeValueDbTest extends TestCase
 
     public function testAttachValuesGivesBackTheText()
     {
+        $fixture = new DbFixture();
+        $event = $fixture->event($fixture->admin());
         $Attribute = ClassRegistry::init(['class' => 'MispAttribute', 'alias' => 'Attribute']);
-        foreach (['value2_id IS NOT NULL', 'value2_id IS NULL'] as $where) {
-            $id = (int)$this->scalar("SELECT id FROM attributes WHERE $where AND deleted = 0 ORDER BY id LIMIT 1");
+        $t = $this->token;
+        foreach ([["$t-a", "$t-b"], ["$t-c", null]] as $n => $parts) {
+            $ids = $this->model->internMany(array_filter($parts, 'is_string'));
+            $Attribute->create();
+            $Attribute->save(['Attribute' => [
+                'event_id' => $event['id'],
+                'uuid' => CakeText::uuid(),
+                'type' => 'text',
+                'category' => 'Other',
+                'value1_id' => $ids[$parts[0]],
+                'value2_id' => $parts[1] === null ? null : $ids[$parts[1]],
+                'sharing_group_id' => 0,
+                'distribution' => 0,
+                'timestamp' => time(),
+            ]], ['validate' => false, 'callbacks' => false, 'atomic' => false]);
+            $id = (int)$Attribute->id;
             $rows = $Attribute->find('all', [
                 'conditions' => ['Attribute.id' => $id],
                 'fields' => ['Attribute.id', 'Attribute.value1_id', 'Attribute.value2_id'],

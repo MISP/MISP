@@ -26,6 +26,9 @@ class EventOverviewTool
 
     const GROUPS = array('Network', 'File', 'Host', 'Email', 'Detection rules', 'Other');
 
+    /** Types whose rules the inventory names. */
+    const RULE_TYPES = array('snort', 'yara', 'sigma', 'suricata', 'zeek', 'bro', 'kusto-query');
+
     /** @var Model */
     private $Attribute;
 
@@ -156,7 +159,7 @@ class EventOverviewTool
     public function inventory(array $user, array $event, $reference = null)
     {
         $scope = $this->scope($user, $event);
-        $kind = 'inventory-v3';
+        $kind = 'inventory-v4';
         if ($reference !== null) {
             $kind .= sprintf(':n%d-%d', (int)$reference['distribution'], (int)($reference['sharing_group_id'] ?? 0));
         }
@@ -273,6 +276,75 @@ class EventOverviewTool
             false
         );
 
+        return self::tally(array_map([$this, 'flatRow'], $rows), $reference) + [
+            'objects' => $this->objectCounts($user, (int)$event['id']),
+            'detection_rules' => $this->detectionRules($user, (int)$event['id']),
+        ];
+    }
+
+    /**
+     * inventory() of an event held in memory only, such as a feed's, read
+     * from its MISP-format body.
+     *
+     * @param array $event Event row carrying Attribute and Object
+     * @return array
+     */
+    public static function inventoryOf(array $event)
+    {
+        $rows = [];
+        $byName = [];
+        $rules = [];
+        $add = function (array $attribute, $object) use (&$rows, &$rules) {
+            if (!empty($attribute['deleted'])) {
+                return;
+            }
+            $ad = (int)($attribute['distribution'] ?? 5);
+            $od = $object === null ? 5 : (int)($object['distribution'] ?? 5);
+            $row = [
+                'type' => (string)($attribute['type'] ?? ''),
+                'to_ids' => empty($attribute['to_ids']) ? 0 : 1,
+                'loose' => $object === null ? 1 : 0,
+                'ad' => $ad,
+                'asg' => $ad === 4 ? (int)($attribute['sharing_group_id'] ?? 0) : 0,
+                'od' => $od,
+                'osg' => $od === 4 ? (int)($object['sharing_group_id'] ?? 0) : 0,
+            ];
+            $key = implode('|', $row);
+            $rows[$key] = $rows[$key] ?? $row + ['n' => 0];
+            $rows[$key]['n']++;
+            if (count($rules) < 5 && in_array($row['type'], self::RULE_TYPES, true)) {
+                $rules[] = [
+                    'type' => $row['type'],
+                    'name' => self::ruleName($row['type'], (string)($attribute['value'] ?? ''), (string)($attribute['comment'] ?? '')),
+                    'object' => $object === null ? null : $object['name'],
+                ];
+            }
+        };
+        foreach ($event['Attribute'] ?? [] as $attribute) {
+            $add($attribute, null);
+        }
+        foreach ($event['Object'] ?? [] as $object) {
+            if (!empty($object['deleted'])) {
+                continue;
+            }
+            $byName[$object['name']] = ($byName[$object['name']] ?? 0) + 1;
+            foreach ($object['Attribute'] ?? [] as $attribute) {
+                $add($attribute, $object);
+            }
+        }
+        arsort($byName);
+        return self::tally(array_values($rows), $event) + [
+            'objects' => ['total' => array_sum($byName), 'by_name' => $byName],
+            'detection_rules' => $rules,
+        ];
+    }
+
+    /**
+     * Counts by group and type out of rows of type, to_ids, loose, the
+     * attribute's and its object's distribution and sharing group, and n.
+     */
+    private static function tally(array $rows, array $reference)
+    {
         $eventDist = (int)$reference['distribution'];
         $eventSg = (int)($reference['sharing_group_id'] ?? 0);
         $groups = [];
@@ -280,8 +352,7 @@ class EventOverviewTool
             $groups[$name] = ['group' => $name, 'total' => 0, 'ids' => 0, 'in_objects' => 0, 'types' => []];
         }
         $total = $ids = $narrower = $narrowerInObjects = 0;
-        foreach ($rows as $row) {
-            $r = $this->flatRow($row);
+        foreach ($rows as $r) {
             $loose = (int)$r['loose'] === 1;
             $n = (int)$r['n'];
             $isIds = !empty($r['to_ids']);
@@ -324,8 +395,6 @@ class EventOverviewTool
             'narrower' => $narrower,
             'narrower_in_objects' => $narrowerInObjects,
             'groups' => $groups,
-            'objects' => $this->objectCounts($user, (int)$event['id']),
-            'detection_rules' => $this->detectionRules($user, (int)$event['id']),
         ];
     }
 
@@ -395,7 +464,7 @@ class EventOverviewTool
             "SELECT $a.type, $a.value1_id, $a.comment,"
             . " CASE WHEN $a.object_id = 0 THEN 1 ELSE 0 END AS loose, $o.name AS object_name"
             . $this->attributesFrom($user)
-            . " AND $a.type IN ('snort', 'yara', 'sigma', 'suricata', 'zeek', 'bro', 'kusto-query')"
+            . " AND $a.type IN ('" . implode("', '", self::RULE_TYPES) . "')"
             . " ORDER BY $a.id LIMIT 5",
             [$eventId],
             false
@@ -423,18 +492,21 @@ class EventOverviewTool
     {
         $patterns = [
             '/\bmsg\s*:\s*"([^"]+)"/i',
-            '/^\s*(?:private\s+|global\s+)*rule\s+([A-Za-z0-9_]+)/m',
+            '/\brule\s+([A-Za-z_]\w*)\s*[:{]/',
             '/^\s*title\s*:\s*(.+)$/mi',
         ];
         foreach ($patterns as $pattern) {
             if (preg_match($pattern, $value, $m)) {
-                return trim($m[1], " \t\"'");
+                return self::oneLine(trim($m[1], " \t\"'"));
             }
         }
-        if (trim($comment) !== '') {
-            return trim($comment);
-        }
-        return mb_substr(trim(preg_replace('/\s+/', ' ', $value)), 0, 80);
+        return self::oneLine(trim($comment) !== '' ? $comment : $value);
+    }
+
+    private static function oneLine($text)
+    {
+        $text = trim(preg_replace('/\s+/u', ' ', $text));
+        return mb_strimwidth($text, 0, 80, '…');
     }
 
     /**
@@ -587,6 +659,128 @@ class EventOverviewTool
     }
 
     /**
+     * @param array $user
+     * @param array $eventIds
+     * @return bool whether an analyst relationship the user can see has an end
+     *         in one of the events
+     */
+    public function hasRelationships(array $user, array $eventIds)
+    {
+        return !empty($this->relationshipEnds($user, $eventIds, 1));
+    }
+
+    /**
+     * The live attributes and objects of the events that an analyst
+     * relationship the user can see starts or ends on.
+     *
+     * Driven by the join on uuid, so the event's elements are never listed:
+     * the planner walks either the event's rows or the relationships, and
+     * both are indexed on the uuid they meet on.
+     *
+     * @param array $user
+     * @param array $eventIds
+     * @param int $limit 0 for all of them
+     * @return array 'Attribute' => [id => object id, 0 when loose], 'Object' => [id => true]
+     */
+    private function relationshipEnds(array $user, array $eventIds, $limit = 0)
+    {
+        $ends = ['Attribute' => [], 'Object' => []];
+        if (empty($eventIds)) {
+            return $ends;
+        }
+        $Relationship = ClassRegistry::init('Relationship');
+        $db = $Relationship->getDataSource();
+        $r = $db->name('Relationship');
+        $relationshipAcl = $db->conditions(
+            $Relationship->analystDataConditions($user), true, false, $Relationship
+        );
+        $in = implode(', ', array_map('intval', $eventIds));
+        list($a, $o, $e) = $this->aliases();
+        $found = 0;
+        foreach (['object_uuid', 'related_object_uuid'] as $end) {
+            foreach (['Attribute', 'Object'] as $model) {
+                if ($model === 'Object') {
+                    $sql = "SELECT DISTINCT $o.id FROM relationships $r"
+                        . " JOIN objects $o ON $o.uuid = $r.$end"
+                        . " JOIN events $e ON $e.id = $o.event_id"
+                        . " WHERE $o.event_id IN ($in) AND $o.deleted = FALSE"
+                        . ' AND ' . $this->aclSql($user, 'Object');
+                } else {
+                    $sql = "SELECT DISTINCT $a.id, $a.object_id FROM relationships $r"
+                        . " JOIN attributes $a ON $a.uuid = $r.$end"
+                        . " JOIN events $e ON $e.id = $a.event_id"
+                        . " LEFT JOIN objects $o ON $o.id = $a.object_id"
+                        . " WHERE $a.event_id IN ($in) AND $a.deleted = FALSE"
+                        . " AND ($a.object_id = 0 OR $o.deleted = FALSE)"
+                        . ' AND ' . $this->aclSql($user, 'Attribute');
+                }
+                $sql .= ' AND ' . $relationshipAcl;
+                if ($limit) {
+                    $sql .= ' LIMIT ' . (int)$limit;
+                }
+                foreach ($this->Attribute->query($sql, [], false) as $row) {
+                    $row = $this->flatRow($row);
+                    $ends[$model][(int)$row['id']] = $model === 'Object' ? true : (int)$row['object_id'];
+                    $found++;
+                }
+                if ($limit && $found >= $limit) {
+                    return $ends;
+                }
+            }
+        }
+        return $ends;
+    }
+
+    /**
+     * Relationship and RelationshipInbound on each drawn record, as the event
+     * payload carries them, for the records an analyst relationship touches.
+     *
+     * @param array $user
+     * @param array $records event-level attributes, then objects with theirs
+     * @param array $touched uuid => true
+     * @return array the records, decorated
+     */
+    private function attachRelationships(array $user, array $records, array $touched)
+    {
+        if (empty($touched)) {
+            return $records;
+        }
+        $Relationship = ClassRegistry::init('Relationship');
+        $uuids = array_keys($touched);
+        $outbound = [];
+        $inbound = [];
+        foreach (array_chunk($uuids, 500) as $chunk) {
+            $outbound += $Relationship->fetchForUuids($chunk, $user);
+            foreach (['Attribute', 'Object'] as $type) {
+                foreach ($Relationship->getInboundRelationshipsForUuids($user, $type, $chunk) as $uuid => $rows) {
+                    $inbound[$uuid] = array_merge($inbound[$uuid] ?? [], $rows);
+                }
+            }
+        }
+        $decorate = function (array $record) use ($outbound, $inbound) {
+            $uuid = $record['uuid'] ?? null;
+            if (!empty($outbound[$uuid]['Relationship'])) {
+                $record['Relationship'] = $outbound[$uuid]['Relationship'];
+            }
+            if (!empty($inbound[$uuid])) {
+                $record['RelationshipInbound'] = $inbound[$uuid];
+            }
+            return $record;
+        };
+        foreach ($records['Attribute'] as $i => $attribute) {
+            $records['Attribute'][$i] = $decorate($attribute);
+        }
+        foreach ($records['Object'] as $i => $object) {
+            $object = $decorate($object);
+            foreach ($object['Attribute'] as $j => $attribute) {
+                $object['Attribute'][$j] = $decorate($attribute);
+            }
+            $records['Object'][$i] = $object;
+        }
+        return $records;
+    }
+
+    /**
      * The event's referencing objects and the attributes they reference,
      * shaped as the Pivot Explorer's builder reads an event, or a summary
      * when there are too many to draw.
@@ -633,19 +827,24 @@ class EventOverviewTool
                 $ids[(int)$ref['referenced_id']] = true;
             }
         }
+        $relationshipEnds = $this->relationshipEnds($user, (array)$eventId);
+        $ids += $relationshipEnds['Object'];
         if (count($ids) > self::GRAPH_LIMIT) {
             return ['graph' => null, 'total' => count($ids), 'limit' => self::GRAPH_LIMIT];
         }
 
         // A referenced attribute brings in its object, or stands alone.
         $standaloneIds = [];
-        foreach ($this->readableIds($user, 'Attribute', array_keys($attributeIds), (array)$eventId) as $id => $objectId) {
+        $readableAttributes = $this->readableIds($user, 'Attribute', array_keys($attributeIds), (array)$eventId)
+            + $relationshipEnds['Attribute'];
+        foreach ($readableAttributes as $id => $objectId) {
             if ($objectId) {
                 $ids[$objectId] = true;
             } else {
-                $standaloneIds[] = $id;
+                $standaloneIds[$id] = true;
             }
         }
+        $standaloneIds = array_keys($standaloneIds);
         $total = count($ids) + count($standaloneIds);
         if ($total === 0 || $total > self::GRAPH_LIMIT) {
             return ['graph' => null, 'total' => $total, 'limit' => self::GRAPH_LIMIT];
@@ -702,9 +901,30 @@ class EventOverviewTool
             $shaped[] = $row;
         }
 
+        $touched = [];
+        foreach ($standalone as $attribute) {
+            if (isset($relationshipEnds['Attribute'][(int)$attribute['id']])) {
+                $touched[$attribute['uuid']] = true;
+            }
+        }
+        foreach ($shaped as $object) {
+            if (isset($relationshipEnds['Object'][(int)$object['id']])) {
+                $touched[$object['uuid']] = true;
+            }
+            foreach ($object['Attribute'] as $attribute) {
+                if (isset($relationshipEnds['Attribute'][(int)$attribute['id']])) {
+                    $touched[$attribute['uuid']] = true;
+                }
+            }
+        }
+        $records = $this->attachRelationships($user, [
+            'Attribute' => array_map([$this, 'graphAttribute'], $standalone),
+            'Object' => $shaped,
+        ], $touched);
+
         $payload = $event;
-        $payload['Event']['Attribute'] = array_map([$this, 'graphAttribute'], $standalone);
-        $payload['Event']['Object'] = $shaped;
+        $payload['Event']['Attribute'] = $records['Attribute'];
+        $payload['Event']['Object'] = $records['Object'];
         $payload['Event']['Orgc'] = $event['Orgc'] ?? [];
         $payload['Event']['Org'] = $event['Org'] ?? [];
         return ['graph' => $payload, 'total' => $total, 'limit' => self::GRAPH_LIMIT];

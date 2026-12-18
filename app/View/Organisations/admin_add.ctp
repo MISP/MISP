@@ -1,91 +1,240 @@
 <?php
-$modelForForm = 'Organisation';
-echo $this->element('genericElements/Form/genericForm', [
-    'form' => $this->Form,
-    'formOptions' => [
-        'enctype' => 'multipart/form-data',
-    ],
-    'data' => [
-        'model' => $modelForForm,
-        'title' => __('%s Organisation', Inflector::Humanize($action)),
-        'fields' => [
-            sprintf('<h4>%s</h4>', __('Mandatory Fields')),
-            [
-                'default' => true,
-                'type' => 'checkbox',
-                'field' => 'local',
-                'label' => __('Local organisation'),
-                'description' => __('If the organisation should have access to this instance, make sure that the Local organisation setting is checked. If you would only like to add a known external organisation for inclusion in sharing groups, uncheck the Local organisation setting.')
-            ],
-            [
-                'field' => 'name',
-                'label' => __('Organisation Identifier'),
-                'placeholder' => __('Brief organisation identifier'),
-                'class' => 'input-xxlarge',
-            ],
-            [
-                'field' => 'uuid',
-                'label' => __('UUID'),
-                'placeholder' => __('Paste UUID or click generate'),
-                'stayInLine' => true,
-                'class' => 'input-xxlarge'
-            ],
-            sprintf('<span class="btn btn-inverse" role="button" tabindex="0" aria-label="%s" title="%s" style="margin-top:25px;margin-left: -132px;border-top-left-radius: 0;border-bottom-left-radius: 0;" onClick="generateOrgUUID();">%s</span>', __('Generate UUID'), __('Generate a new UUID for the organisation'), __('Generate UUID')),
-            sprintf('<h4>%s</h4>', __('Optional Fields')),
-            [
-                'field' => 'description',
-                'type' => 'textarea',
-                'label' => __('A brief description of the organisation'),
-                'placeholder' => __('A description of the organisation that is purely informational.'),
-                'class' => 'input-xxlarge',
-            ],
-            [
-                'field' => 'restricted_to_domain',
-                'type' => 'textarea',
-                'label' => __('Bind user accounts to domains (line separated)'),
-                'placeholder' => __('Enter a (list of) domain name(s) to enforce when creating users.'),
-                'class' => 'input-xxlarge',
-            ],
-            [
-                'type' => 'file',
-                'field' => 'logo',
-                'error' => array('escape' => false),
-                'label' => __('Logo (48×48 %s)', Configure::read('Security.enable_svg_logos')? 'PNG or SVG' : 'PNG'),
-            ],
-            [
-                'field' => 'nationality',
-                'options' => $countries,
-                'class' => 'span4',
-                'stayInLine' => 1,
-                'type' => 'dropdown'
-            ],
-            [
-                'field' => 'sector',
-                'placeholder' => __('For example "financial".'),
-                'class' => 'span3',
-            ],
-            [
-                'field' => 'type',
-                'label' => __('Type of organisation'),
-                'placeholder' => __('Freetext description of the org.'),
-                'class' => 'input-xxlarge',
-            ],
-            [
-                'field' => 'contacts',
-                'type' => 'textarea',
-                'label' => __('Contact details'),
-                'placeholder' => __('You can add some contact details for the organisation here, if applicable.'),
-                'class' => 'input-xxlarge',
-            ],
-        ],
-        'submit' => [
-            'action' => $this->request->params['action']
-        ]
-    ]
-]);
+$edit = $this->request->params['action'] === 'admin_edit';
+$orgData = $this->request->data['Organisation'] ?? [];
+$svgAllowed = (bool)Configure::read('Security.enable_svg_logos');
+$isLocal = $edit ? !empty($orgData['local']) : true;
 
-echo $this->element('/genericElements/SideMenu/side_menu', [
-    'menuList' => 'admin',
-    'menuItem' => $action === 'add' ? 'addOrg' : 'editOrg',
-    'orgId' => $action === 'edit' ? $orgId : 0,
+echo $this->Form->create('Organisation', [
+    'type' => 'file',
+    'class' => 'needs-validation',
+    'novalidate' => true,
 ]);
+?>
+
+<?= $this->element('genericElementsBS5/Forms/modal_header', [
+    'eyebrow' => __('Organisations'),
+    'title' => $edit ? __('Edit Organisation') : __('Add Organisation'),
+    'description' => $edit
+        ? __('Update the identity, classification and access rules of this organisation.')
+        : __('Register a member organisation of this instance, or a known external entity for use in sharing groups.'),
+    'icon' => 'misp-icon misp-icon-organisation misp-simple',
+    'isEdit' => $edit,
+]) ?>
+
+<div class="container-fluid px-4 py-4">
+
+    <?php if (!empty($duplicate_org)): ?>
+        <div class="alert alert-warning d-flex align-items-center gap-2 mb-4" role="alert">
+            <i class="fas fa-triangle-exclamation"></i>
+            <div class="flex-grow-1" style="font-size:.85rem;">
+                <?= __('An organisation with this UUID already exists.') ?>
+            </div>
+            <a href="<?= $baseurl ?>/organisations/view/<?= h($duplicate_org) ?>"
+               class="btn btn-sm btn-outline-primary text-nowrap" target="_blank" rel="noopener">
+                <i class="fas fa-up-right-from-square me-1"></i><?= __('View organisation') ?>
+            </a>
+        </div>
+    <?php endif; ?>
+
+    <div class="d-flex flex-column gap-4">
+
+        <!-- ── SCOPE ───────────────────────────────────────────── -->
+        <div class="w-100 px-2">
+            <?= $this->element('genericElementsBS5/Forms/section_label', [
+                'accent' => 'primary',
+                'label' => __('Scope'),
+            ]) ?>
+            <label class="d-flex align-items-center justify-content-between border rounded-3 p-3 bg-light w-100"
+                   style="cursor:pointer;">
+                <div class="d-flex align-items-center gap-3">
+                    <span class="d-inline-flex align-items-center justify-content-center rounded-circle flex-shrink-0"
+                          style="width:2.25rem;height:2.25rem;background:rgba(24,146,177,.12);">
+                        <i class="fas fa-house-flag text-accent"></i>
+                    </span>
+                    <div>
+                        <span class="fw-semibold d-block">
+                            <?= __('Local organisation') ?>
+                        </span>
+                        <span class="text-muted small">
+                            <?= __('When enabled, this organisation has a presence on this instance. Leave off to register a known external organisation only for use in sharing groups.') ?>
+                        </span>
+                    </div>
+                </div>
+                <div class="form-check form-switch m-0 ps-0">
+                    <?= $this->Form->checkbox('local', [
+                        'class' => 'form-check-input ms-0',
+                        'id' => 'OrganisationLocal',
+                        'role' => 'switch',
+                        'hiddenField' => true,
+                        'checked' => $isLocal,
+                        'style' => 'width:3rem;height:1.5rem;cursor:pointer;',
+                    ]) ?>
+                </div>
+            </label>
+        </div>
+
+        <!-- ── IDENTITY ────────────────────────────────────────── -->
+        <div class="w-100 px-2">
+            <div class="d-flex align-items-center gap-2 text-accent fw-bold text-uppercase mb-2"
+                 style="font-size:.65rem; letter-spacing:.1em;">
+                <?= __('Identity') ?>
+                <span class="badge bg-primary" style="font-size:.55rem; opacity:.8; font-weight:700;">
+                    <?= __('REQUIRED') ?>
+                </span>
+            </div>
+            <div class="row g-3">
+                <!-- NAME -->
+                <div class="col-md-6">
+                    <?= $this->Form->label('name', __('Organisation identifier'), ['class' => 'form-label fw-semibold']) ?>
+                    <?= $this->Form->text('name', [
+                        'class' => 'form-control',
+                        'placeholder' => __('Brief organisation identifier'),
+                        'required' => true,
+                    ]) ?>
+                </div>
+
+                <!-- UUID -->
+                <div class="col-md-6">
+                    <?= $this->Form->label('uuid', __('UUID'), ['class' => 'form-label fw-semibold']) ?>
+                    <div class="input-group">
+                        <?= $this->Form->text('uuid', [
+                            'class' => 'form-control font-monospace',
+                            'id' => 'OrganisationUuid',
+                            'placeholder' => __('Paste UUID or click generate'),
+                        ]) ?>
+                        <button type="button" class="btn btn-outline-secondary" id="generateOrgUuidBtn"
+                            title="<?= h(__('Generate a new UUID for the organisation')) ?>">
+                            <i class="fas fa-wand-magic-sparkles me-1"></i><?= __('Generate') ?>
+                        </button>
+                    </div>
+                </div>
+
+                <!-- LOGO -->
+                <div class="col-12">
+                    <?= $this->Form->label('logo', __('Logo (48×48 %s)', $svgAllowed ? 'PNG or SVG' : 'PNG'), ['class' => 'form-label fw-semibold']) ?>
+                    <?= $this->Form->file('logo', ['class' => 'form-control']) ?>
+                </div>
+            </div>
+        </div>
+
+        <!-- ── CLASSIFICATION ──────────────────────────────────── -->
+        <div class="w-100 px-2">
+            <?= $this->element('genericElementsBS5/Forms/section_label', [
+                'accent' => 'primary',
+                'label' => __('Classification'),
+            ]) ?>
+            <div class="row g-3">
+                <!-- NATIONALITY -->
+                <div class="col-md-4">
+                    <?= $this->Form->label('nationality', __('Nationality'), ['class' => 'form-label fw-semibold']) ?>
+                    <?= $this->Form->select('nationality', $countries, [
+                        'class' => 'form-select tom-select',
+                        'empty' => false,
+                    ]) ?>
+                </div>
+
+                <!-- SECTOR -->
+                <div class="col-md-4">
+                    <?= $this->Form->label('sector', __('Sector'), ['class' => 'form-label fw-semibold']) ?>
+                    <?= $this->Form->text('sector', [
+                        'class' => 'form-control',
+                        'placeholder' => __('For example "financial".'),
+                    ]) ?>
+                </div>
+
+                <!-- TYPE -->
+                <div class="col-md-4">
+                    <?= $this->Form->label('type', __('Type of organisation'), ['class' => 'form-label fw-semibold']) ?>
+                    <?= $this->Form->text('type', [
+                        'class' => 'form-control',
+                        'placeholder' => __('Freetext description of the org.'),
+                    ]) ?>
+                </div>
+            </div>
+        </div>
+
+        <!-- ── DETAILS ─────────────────────────────────────────── -->
+        <div class="w-100 px-2">
+            <?= $this->element('genericElementsBS5/Forms/section_label', [
+                'accent' => 'primary',
+                'label' => __('Details'),
+            ]) ?>
+            <div class="d-flex flex-column gap-3">
+                <!-- DESCRIPTION -->
+                <div>
+                    <?= $this->Form->label('description', __('Description'), ['class' => 'form-label fw-semibold']) ?>
+                    <?= $this->Form->textarea('description', [
+                        'class' => 'form-control',
+                        'rows' => 2,
+                        'placeholder' => __('A description of the organisation that is purely informational.'),
+                    ]) ?>
+                </div>
+
+                <!-- CONTACTS -->
+                <div>
+                    <?= $this->Form->label('contacts', __('Contact details'), ['class' => 'form-label fw-semibold']) ?>
+                    <?= $this->Form->textarea('contacts', [
+                        'class' => 'form-control',
+                        'rows' => 2,
+                        'placeholder' => __('You can add some contact details for the organisation here, if applicable.'),
+                    ]) ?>
+                </div>
+            </div>
+        </div>
+
+        <!-- ── ACCESS CONTROL ──────────────────────────────────── -->
+        <div class="w-100 px-2">
+            <?= $this->element('genericElementsBS5/Forms/section_label', [
+                'accent' => 'primary',
+                'label' => __('Access Control'),
+            ]) ?>
+            <?= $this->Form->label('restricted_to_domain', __('Bind user accounts to domains (line separated)'), ['class' => 'form-label fw-semibold']) ?>
+            <?= $this->Form->textarea('restricted_to_domain', [
+                'class' => 'form-control font-monospace',
+                'rows' => 2,
+                'placeholder' => "example.com\npartner.org",
+            ]) ?>
+            <?= $this->element('genericElementsBS5/Forms/field_hint', [
+                'text' => __('When set, users of this organisation can only be created with email addresses on these domains.'),
+            ]) ?>
+        </div>
+
+    </div>
+
+    <?= $this->element('genericElementsBS5/Forms/modal_footer', [
+        'isEdit' => $edit,
+        'align' => 'end',
+        'cancel' => ['label' => __('Cancel')],
+        'submit' => ['label' => $edit ? __('Save changes') : __('Add organisation')],
+    ]) ?>
+
+</div>
+
+<?= $this->Form->end(); ?>
+
+<script>
+var _orgBase = <?= json_encode($baseurl, JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT) ?>;
+var _orgUuidBtn = document.getElementById('generateOrgUuidBtn');
+var _orgUuidInput = document.getElementById('OrganisationUuid');
+if (_orgUuidBtn && _orgUuidInput) {
+    _orgUuidBtn.addEventListener('click', function () {
+        fetch(_orgBase + '/admin/organisations/generateuuid.json', {
+            headers: { 'X-Requested-With': 'XMLHttpRequest' }
+        })
+        .then(function (r) { return r.json(); })
+        .then(function (data) {
+            if (data && data.uuid) {
+                _orgUuidInput.value = data.uuid;
+            } else if (window.crypto && crypto.randomUUID) {
+                _orgUuidInput.value = crypto.randomUUID();
+            }
+        })
+        .catch(function () {
+            // Offline / endpoint unreachable — fall back to a client-side v4 UUID.
+            if (window.crypto && crypto.randomUUID) {
+                _orgUuidInput.value = crypto.randomUUID();
+            }
+        });
+    });
+}
+</script>

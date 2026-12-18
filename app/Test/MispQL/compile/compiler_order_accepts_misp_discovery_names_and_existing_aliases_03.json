@@ -1,0 +1,30 @@
+{
+  "statements": [
+    {
+      "kind": "search",
+      "start": 0,
+      "end": 54,
+      "table": "events",
+      "endpoint": "/events/restSearch",
+      "body": {
+        "returnFormat": "json",
+        "limit": 1,
+        "page": 1,
+        "order": [
+          "info desc"
+        ]
+      },
+      "output": "default",
+      "columns": null,
+      "skip": 0,
+      "spans": {
+        "order[0]": {
+          "start": 30,
+          "end": 46,
+          "fragment": "events.info DESC"
+        }
+      }
+    }
+  ],
+  "source": "test_compiler.py::test_order_accepts_misp_discovery_names_and_existing_aliases"
+}

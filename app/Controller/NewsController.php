@@ -23,7 +23,7 @@ class NewsController extends AppController
     {
         $user = $this->Auth->user();
         // The navbar's news panel loads its list from here
-        $panel = $this->request->is('ajax') && $this->theme === 'Overmind';
+        $panel = $this->request->is('ajax') && !$this->_isRest();
         if ($panel) {
             $this->paginate['limit'] = 10;
         }
@@ -90,10 +90,8 @@ class NewsController extends AppController
         if ($this->IndexFilter->isRest()) {
             return $this->restResponsePayload;
         }
-        if ($this->theme === "Overmind") {
-            $this->layout = false;
-            $this->render('add');
-        }
+        $this->layout = false;
+        $this->render('add');
     }
 
     public function edit($id)
@@ -106,9 +104,7 @@ class NewsController extends AppController
             return $this->restResponsePayload;
         }
         $this->set('newsItem', $this->request->data);
-        if ($this->theme === "Overmind") {
-            $this->layout = false;
-        }
+        $this->layout = false;
         $this->render('add');
     }
 

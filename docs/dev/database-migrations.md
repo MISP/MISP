@@ -138,7 +138,7 @@ $schema->table('event_templates')
 | `dropColumn($name)` | |
 | `addIndex($columns, $options)` | `unique`, `name`, `length`, `fulltext`; where the engines differ, `mysql => false` (PostgreSQL only) and `pgsql => [name, sql, extension]`: PostgreSQL's own name and statement (`%1$s` the index, `%2$s` the table), created after the extension. `createTable()`'s `indexes` take the same |
 | `dropIndex($columnsOrName)` | The column set, or the index's own name |
-| `dropPrimaryKey()` | Drops the constraint, keeps the columns. Add a unique index over the old key column first |
+| `dropPrimaryKey()` | Drops the constraint, keeps the columns. Add a unique index over the old key column first, and follow it with the `addColumn()` that brings the new key: the two render as one `ALTER TABLE`, because a MySQL server with `sql_require_primary_key` or `sql_generate_invisible_primary_key` on refuses a statement that leaves a table without a key |
 | `changeOptions($options)` | MySQL table options: `engine`, `row_format`, `charset`, `collate` (a token works). A new default charset applies to columns added later; existing ones keep theirs. PostgreSQL renders nothing |
 
 Schema-scoped: `createTable()`, `dropTable()`, `renameTable()`, `rawSql()`,
@@ -199,6 +199,11 @@ else:
   does a new default charset after a column redefined without a charset of its
   own: in one statement that column would take the new default, not the old
   one.
+
+One run stays whole regardless: a `dropPrimaryKey()` and what follows it on the
+same table, up to the `addColumn()` that brings the new key. MySQL with
+`sql_require_primary_key` or `sql_generate_invisible_primary_key` refuses any
+statement that leaves a table without a primary key.
 
 **`changeColumn` is stricter than the rest.** MySQL's `MODIFY` restates the whole
 definition, so anything you leave out is silently dropped — a `MODIFY` that omits
@@ -587,9 +592,17 @@ mysql -e 'CREATE DATABASE misp_ref'
 git show v2.5.45:INSTALL/MYSQL.sql | mysql misp_ref   # the last hand-maintained baseline, db_version 126
 Console/cake Admin runUpgrade                         # against misp_ref: legacy to 159, then every migration
 Console/cake Admin migrationStatus                    # everything applied, nothing pending or failed
+Console/cake LogTables upgrade                        # logs and audit_logs to their 3.0 layout
+Console/cake LogTables finish
 ```
 
 The generator refuses a reference that is not at the frozen `db_version`.
+`logs` and `audit_logs` are not migrated: existing instances move them with the
+optional `LogTables` command, whose targets live in
+`app/Lib/Migration/LogTableUpgrade.php`, and the app works with either layout.
+A reference that skipped the command would put the old layout back into
+every fresh install, and CI's legacy path, which runs the command, would no
+longer match the baseline.
 `runUpgrade` works on the instance's default connection, so on a development
 box point it at the reference from a probe shell for the duration rather than
 editing `database.php`. **Legacy update 150 rewrites the `encoding` of every
@@ -690,14 +703,6 @@ legacy step pins when a release moves the baseline.
   seeded as applied and a fresh install would otherwise keep whatever default
   its database was created with. PostgreSQL has no such statement.
 
-- Keep the literal comment `Default values for initial installation` verbatim
-  and once — `tools/misp-wipe/misp-wipe.sh` locates the seed block by matching
-  it, drops the `admin_settings` lines, and replays the rest after a wipe.
-  `admin_settings` is rendered one single-line statement per row for that
-  filter's sake; ledger rows are `INSERT IGNORE` / `ON CONFLICT DO NOTHING`,
-  so a replay is harmless. `misp-wipe.sql` does not truncate
-  `schema_migrations`, and should not start to — a wipe clears data, not
-  schema.
 - Do not edit the generated DDL by hand. A column added to a baseline by hand
   is a column PostgreSQL never gets; a migration is what carries both engines,
   and the next regeneration carries it into every baseline.
@@ -741,9 +746,9 @@ that counts the failed one *and* everything queued behind it. `actual_db_version
 and `expected_db_version` are both 159 while it does. That combination is the
 state to page on, and it is the state the version pair can no longer show.
 
-The same figures are on the diagnostics page in the UI — under *Schema status*
-in the classic theme, in the *Database status* card in Overmind, with the pending
-ids listed — and at the top of the CLI diagnostic:
+The same figures are on the diagnostics page in the UI — in the *Schema &
+migrations* card, with the pending ids listed — and at the top of the CLI
+diagnostic:
 
 ```bash
 Console/cake Admin schemaDiagnostics        # '# Migrations' block first: applied / failed / pending, with ids
@@ -764,6 +769,7 @@ place alongside the new one — it will simply never fire again.
 | `app/Lib/Migration/AbstractMigration.php` | The contract, and the id rules |
 | `app/Lib/Migration/SchemaBuilder.php` | The DSL |
 | `app/Lib/Migration/TableMigration.php`, `TableConverger.php`, `TablePreflight.php` | A table brought to a target definition, and what is checked first |
+| `app/Lib/Migration/LogTableUpgrade.php` | The 3.0 layout of `logs` and `audit_logs`, and the online swap behind `Console/cake LogTables` |
 | `app/Lib/Migration/Grammar/` | Per-engine rendering, and the connectionless datasources `--dry-run` uses |
 | `app/Lib/Migration/MigrationManager.php` | Discovery, the ledger, applying |
 | `app/Lib/Migration/MigrationRunner.php` | Statement execution, logging, progress — shared with the legacy path |

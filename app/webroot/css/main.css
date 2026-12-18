@@ -2705,23 +2705,6 @@ td.rotate + td:not(.rotate) {
    width: 160px;
 }
 
-/*
-Query builder
- */
-.query-builder .rule-value-container label {
-    margin-right: 5px;
-}
-
-.query-builder .rule-value-container label input {
-    margin-top: 0;
-}
-
-/* Fix text input for query builder */
-.query-builder .rule-value-container input[type="text"], .query-builder .rule-value-container input[type="number"] {
-    padding: 4px !important;
-    height: 30px;
-}
-
 .input-big-chungus {
     width: 700px;
     height: 800px;

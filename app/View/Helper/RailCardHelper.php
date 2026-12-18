@@ -81,13 +81,16 @@ class RailCardHelper extends AppHelper
             case 'inventory':
                 return empty($card['groups']) || empty($card['total']['count']);
             case 'activity':
-                return !array_filter(array_column($card['series'], 'count'));
+                return !array_filter(array_column($card['series'], 'count'))
+                    && empty($card['records']['rows']);
             case 'list':
                 return empty($card['rows']);
             case 'usage':
                 return empty($card['headline']['count']);
             case 'facts':
                 return empty($this->factRows($card));
+            case 'element':
+                return !empty($card['blank']);
         }
         return false;
     }

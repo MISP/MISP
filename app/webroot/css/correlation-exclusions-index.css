@@ -1,0 +1,51 @@
+/* Correlation exclusions index (Overmind): the card view
+   (Elements/CorrelationExclusions/index_card) on the events index's card
+   (index-cards.css) and grid, then the table, whose cells draw the
+   same pieces (CorrelationExclusionProfile helper). */
+
+.dk-index.cxk-index .idx-card-grid { grid-template-columns: repeat(auto-fill, minmax(320px, 1fr)); }
+
+/* index-cards.css may load again further down the page, hence the
+   doubled class. */
+.dk-card.cxk-card { height: 100%; }
+.cxk-card .dk-lead > i { color: var(--dk-ink2); font-size: .78rem; }
+
+/* ---------- shared ---------- */
+
+.cxk-match { display: inline-flex; align-items: center; gap: 5px; white-space: nowrap; cursor: default; }
+.cxk-match i { flex: none; font-size: .72rem; color: var(--dk-ink3); }
+.cxk-card .cxk-match {
+    position: relative; z-index: 2; flex: none; padding: 0 7px; border-radius: 999px;
+    font-size: .68rem; font-weight: 600; line-height: 18px;
+    color: var(--dk-ink2); background: var(--bs-tertiary-bg); box-shadow: inset 0 0 0 1px var(--dk-line);
+}
+.cxk-card .cxk-match i { font-size: .6rem; color: inherit; }
+
+.cxk-val { font-family: var(--bs-font-monospace); color: var(--dk-ink); background: none; padding: 0; }
+.cxk-wild { color: var(--bs-info-text-emphasis); font-weight: 700; }
+
+/* ---------- card view ---------- */
+
+.cxk-box {
+    margin-top: 10px; padding: 7px 9px; border-radius: 6px;
+    background: var(--bs-tertiary-bg); border: 1px solid var(--dk-line);
+}
+.cxk-box .cxk-val {
+    display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden;
+    min-height: 2.7em; font-size: .82rem; font-weight: 600; line-height: 1.35; word-break: break-all;
+}
+.cxk-comment {
+    margin: 8px 0 12px; min-height: 2.7em;
+    font-size: .78rem; line-height: 1.35; color: var(--dk-ink2); cursor: default;
+    display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden;
+}
+
+/* ---------- table view ---------- */
+.cxk-index td.idx-col-custom { white-space: nowrap; }
+.cxk-id { display: inline-flex; flex-direction: column; min-width: 0; max-width: 100%; vertical-align: middle; line-height: 1.3; }
+.cxk-index td .cxk-val { max-width: 40rem; overflow: hidden; text-overflow: ellipsis; font-size: .82rem; font-weight: 600; }
+.cxk-id-desc {
+    max-width: 40rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+    font-size: .75rem; color: var(--bs-secondary-color);
+}
+.cxk-index td .cxk-match { font-size: .82rem; }

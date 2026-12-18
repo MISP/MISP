@@ -1,0 +1,68 @@
+/* Galaxy view (Overmind): the General card's Tagging and Category blocks
+   (Galaxies/View/galaxies_general) and what only a galaxy's Composition card
+   draws (Galaxies/Rail/composition). Most used is the shared ranking. */
+
+/* ---------- General: Tagging beside Category ---------- */
+.gvc-pair { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 1rem 1.5rem; }
+@container (max-width: 40rem) { .gvc-pair { grid-template-columns: minmax(0, 1fr); } }
+.card-body:has(> .gvc-pair) { container-type: inline-size; }
+
+.gvc-tagging { display: flex; flex-direction: column; align-items: flex-start; gap: 6px; min-width: 0; }
+.gvc-type {
+    display: inline-flex; align-items: center; gap: 7px; max-width: 100%; min-width: 0;
+    font-family: var(--bs-font-monospace); font-size: .86rem; color: var(--bs-emphasis-color);
+}
+.gvc-type i { flex: none; font-size: .72rem; color: var(--bs-tertiary-color); }
+.gvc-type span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.gvc-connector {
+    display: inline-flex; align-items: center; gap: 7px; max-width: 100%; min-width: 0;
+    padding: 3px 10px; border: 1px solid var(--bs-border-color); border-radius: 999px;
+    background: var(--bs-tertiary-bg); color: var(--bs-secondary-color);
+    font-family: var(--bs-font-monospace); font-size: .8rem; line-height: 1.4;
+}
+.gvc-connector:hover { color: var(--bs-emphasis-color); border-color: color-mix(in srgb, var(--bs-galaxy) 45%, var(--bs-border-color)); }
+.gvc-connector > i { flex: none; font-size: .7rem; opacity: .6; }
+.gvc-connector-text { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.gvc-connector .gvc-connector-copy { opacity: .45; }
+.gvc-connector:hover .gvc-connector-copy { opacity: .9; }
+
+/* Category: its icon in the category's colour, the category, the sub-category */
+.gvc-category { min-width: 0; }
+.gvc-cat {
+    display: inline-flex; align-items: center; gap: 7px; max-width: 100%; min-width: 0;
+    font-size: .9rem; color: var(--bs-emphasis-color); cursor: default;
+}
+.gvc-cat > i { flex: none; font-size: .8rem; }
+.gvc-cat-name { font-weight: 600; white-space: nowrap; }
+.gvc-cat .gvc-cat-sep { font-size: .55rem; color: var(--bs-tertiary-color); }
+.gvc-cat-sub { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--bs-secondary-color); }
+.gvc-cat.is-none { font-style: italic; color: var(--bs-tertiary-color); }
+
+/* ---------- Composition ---------- */
+/* The frame, the origin bar and the field chart are the shared Composition
+   (rail-cards.css, .cmp-*); what only a galaxy has is here. */
+.gxc-pub { font-size: .74rem; }
+.gxc-pub i { margin-right: 4px; font-size: .7rem; color: var(--bs-tertiary-color); }
+.gxc-orgs { list-style: none; margin: 4px 0 0; padding: 0; display: flex; flex-direction: column; gap: 4px; }
+.gxc-orgs li { display: flex; align-items: center; justify-content: space-between; gap: 6px; min-width: 0; }
+.gxc-orgs .org-id { min-width: 0; font-size: .78rem; }
+.gxc-oc { flex: none; font-size: .76rem; font-weight: 650; font-variant-numeric: tabular-nums; color: var(--bs-emphasis-color); }
+
+/* Relations: kind and a line as thick as the count, then the galaxy reached */
+.gxc-links { list-style: none; margin: 0; padding: 0; }
+.gxc-link {
+    display: grid; grid-template-columns: 4.5rem 26px minmax(0, 1fr) auto; align-items: center; gap: 0 8px;
+    height: 45px; padding: 0 6px; margin: 0 -6px; border-radius: 8px; color: var(--bs-emphasis-color); text-decoration: none;
+}
+@container (min-width: 36rem) { .gxc-link { grid-template-columns: minmax(0, 1fr) 26px minmax(0, 1.25fr) 2.6rem; } }
+.gxc-link:hover { background: var(--bs-tertiary-bg); color: var(--bs-emphasis-color); }
+.gxc-lk { display: flex; flex-direction: column; justify-content: center; min-width: 0; height: 100%; }
+.gxc-lkinds { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: .7rem; color: var(--bs-tertiary-color); }
+.gxc-lline { margin-top: 3px; border-radius: 999px; background: var(--gt-fg); opacity: .55; }
+.gxc-gtile {
+    flex: none; width: 26px; height: 26px; border-radius: 7px; display: grid; place-items: center;
+    font-size: .74rem; background: var(--gt-bg); color: var(--gt-fg);
+}
+.gxc-lname { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: .82rem; font-weight: 650; }
+.gxc-link:hover .gxc-lname { color: var(--bs-link-color); }
+.gxc-lcount { text-align: right; font-size: .82rem; font-weight: 650; font-variant-numeric: tabular-nums; }

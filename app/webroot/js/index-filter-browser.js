@@ -4,9 +4,19 @@
  * side by side. index-filters.js hands such pickers over through
  * window.IndexFilterBrowser; selection, serialisation and applying on close
  * follow its rules. Nothing scrolls: long lists reflow into columns.
+ *
+ * mount() draws the same browser inside a host element instead (the tag and
+ * galaxy picker modals): a pick is either global or local rather than
+ * included or excluded, and the host owns the selection, handing it back with
+ * select(). A tag host may add its tag collections as one more scope. A
+ * galaxy host that passes `matrix` (GalaxiesController::pickerMatrix) can
+ * show a matrix galaxy as its matrix instead of tactics and clusters.
  */
 (function () {
     'use strict';
+
+    // A modal loads this on demand, so a page can bring it twice.
+    if (window.IndexFilterBrowser) { return; }
 
     var ROW = 28;
     var RICH = 46;
@@ -24,6 +34,11 @@
     var DEBOUNCE = 200;
     var BROWSE = 200;
     var GLOBAL = 80;
+    var EMBED_ROWS = [8, 14];
+    // A matrix wants height more than a list does: it may grow on a tall window.
+    var MX_ROWS = 20;
+    var MX_HEAD = 46;
+    var VIEW_KEY = 'misp-ifb-galaxy-view';
 
     var st = null;
     // Height of everything but the lists (search bar, column heads, tray),
@@ -110,12 +125,14 @@
 
     /* ── scope models ─────────────────────────────────────────────────── */
 
+    // By URL: a filter bar and a picker modal on one page ask for different scopes.
     function loadModel(kind, url) {
-        if (!models[kind]) {
-            models[kind] = api(url).then(kind === 'tag' ? tagModel : galaxyModel);
-            models[kind].catch(function () { delete models[kind]; });
+        var key = kind + '|' + url;
+        if (!models[key]) {
+            models[key] = api(url).then(kind === 'tag' ? tagModel : galaxyModel);
+            models[key].catch(function () { delete models[key]; });
         }
-        return models[kind];
+        return models[key];
     }
 
     // Profile scopes in the profile's own order, pinned before preferred.
@@ -170,8 +187,13 @@
             kind: 'tag', root: T('allTags'), rootIcon: 'fas fa-tag',
             byId: byId, groups: groups, defaultGroup: 'g:tax',
             side: [
-                { head: T('pinnedInProfile'), items: pinned },
-                { head: T('browse'), items: [groups['g:tax'], groups['g:ns'], none] },
+                { head: T('pinnedInProfile'), icon: 'fas fa-thumbtack', items: pinned },
+                // A group with nothing in it (a picker held to one taxonomy) is left out.
+                {
+                    head: T('browse'), icon: 'fas fa-folder-tree',
+                    items: [groups['g:tax'], nss.length ? groups['g:ns'] : null, d.no_namespace ? none : null]
+                        .filter(Boolean),
+                },
             ],
             all: tax.concat(nss, [none]),
         };
@@ -187,7 +209,7 @@
         var add = function (s) { byId[s.id] = s; return s; };
         var scopes = list.map(function (g) {
             return add({
-                id: 'gal:' + lc(g.type), kind: 'galaxy', type: g.type, label: g.name, ns: lc(g.namespace),
+                id: 'gal:' + lc(g.type), kind: 'galaxy', gid: g.id || null, type: g.type, label: g.name, ns: lc(g.namespace),
                 icon: iconClass(g.icon), desc: g.description || '', size: g.clusters, inUse: g.in_use || 0,
                 tactics: g.kill_chain && g.kill_chain.length > 1 ? g.kill_chain : null,
                 pinned: g.pinned, preferred: g.preferred, direct: !!(g.pinned || g.preferred),
@@ -229,15 +251,18 @@
             kind: 'galaxy', root: T('allGalaxies'), rootIcon: 'fas fa-earth-europe',
             byId: byId, groups: groups, defaultGroup: groups['g:misp'] ? 'g:misp' : (ordered.length ? ordered[0].id : null),
             side: [
-                { head: T('preferredInProfile'), items: scopes.filter(function (s) { return s.direct; }).sort(byProfile) },
-                { head: T('byNamespace'), items: ordered },
+                {
+                    head: T('preferredInProfile'), icon: 'fas fa-star',
+                    items: scopes.filter(function (s) { return s.direct; }).sort(byProfile),
+                },
+                { head: T('byNamespace'), icon: 'fas fa-folder-tree', items: ordered },
             ],
             all: scopes,
         };
     }
 
     function loadTree(ns) {
-        var key = lc(ns);
+        var key = st.urls.tree + '|' + lc(ns);
         if (!trees[key]) {
             trees[key] = api(st.urls.tree, { namespace: ns }).then(treeModel);
             trees[key].catch(function () { delete trees[key]; });
@@ -252,12 +277,15 @@
                 tags[lc(e.tag)] = true;
                 return {
                     tag: e.tag, value: e.value, expanded: e.expanded, colour: e.colour || p.colour,
-                    nv: e.numerical_value,
+                    nv: e.numerical_value, id: e.tag_id, localOnly: e.local_only,
                 };
             });
             var self = null;
             if (!p.entries.length && p.tag && p.tag_exists) {
-                self = { tag: p.tag, value: p.value, expanded: p.expanded, colour: p.colour };
+                self = {
+                    tag: p.tag, value: p.value, expanded: p.expanded, colour: p.colour,
+                    id: p.tag_id, localOnly: p.local_only,
+                };
                 tags[lc(p.tag)] = true;
             }
             var path = String(p.value).split(':');
@@ -290,10 +318,23 @@
 
     function stateOf(value) {
         var hit = st.selection.find(function (s) { return s.value === value; });
-        return hit ? (hit.exclude ? 'exclude' : 'include') : 'none';
+        if (!hit) { return 'none'; }
+        if (st.embedded) { return hit.local ? 'local' : 'include'; }
+        return hit.exclude ? 'exclude' : 'include';
     }
 
+    // A tag collection counts as picked once every one of its tags is.
+    function collState(c) {
+        return c.tags.length && c.tags.every(function (t) { return stateOf(t.name) !== 'none'; }) ? 'include' : 'none';
+    }
+
+    function rowState(row) { return row.collection ? collState(row.collection) : stateOf(row.value); }
+
     function toggle(row, exclude) {
+        if (st.embedded) {
+            st.onToggle(row, rowState(row) === 'none');
+            return;
+        }
         var i = st.selection.findIndex(function (s) { return s.value === row.value; });
         var current = i === -1 ? 'none' : (st.selection[i].exclude ? 'exclude' : 'include');
         var next = exclude
@@ -314,6 +355,9 @@
     }
 
     function scopeHasSelection(scope) {
+        if (scope.kind === 'coll') {
+            return scope.items.some(function (c) { return collState(c) !== 'none'; });
+        }
         return st.selection.some(function (s) {
             if (scope.kind === 'galaxy') { return clusterType(s.value) === lc(scope.type); }
             if (scope.kind === 'none') { return tagNs(s.value) === '-'; }
@@ -331,9 +375,12 @@
 
     /* ── navigation ───────────────────────────────────────────────────── */
 
+    // The collections scope belongs to one mounted browser, not to the shared model.
+    function scopeById(id) { return st.coll && id === st.coll.id ? st.coll : st.model.byId[id]; }
+
     function currentScope() {
         var step = st.path.find(function (s) { return s.k === 'scope'; });
-        return step ? st.model.byId[step.id] : null;
+        return step ? scopeById(step.id) : null;
     }
 
     function currentSub() { return st.path.find(function (s) { return s.k === 'sub'; }) || null; }
@@ -355,7 +402,8 @@
         }
         st.wide = false;
         if (!opts.keepTerm) { st.term = ''; syncInput(); }
-        st.inUse = scope.kind === 'galaxy' ? scope.inUse > 0 : false;
+        // A filter wants what is in use; a picker attaches new clusters as often.
+        st.inUse = scope.kind === 'galaxy' && !st.embedded ? scope.inUse > 0 : false;
         refresh();
     }
 
@@ -378,7 +426,7 @@
         if (!last || last.k === 'group') { return false; }
         st.wide = false;
         if (last.k === 'scope' && st.path.length === 1) {
-            var scope = st.model.byId[last.id];
+            var scope = scopeById(last.id);
             st.path = [{ k: 'group', id: (scope && scope.group) || st.model.defaultGroup }];
         } else {
             st.path = st.path.slice(0, -1);
@@ -394,6 +442,7 @@
         var sub = currentSub();
         var term = st.term.trim();
         if (!scope) { return term.length >= 2 ? 'g|' + lc(term) : null; }
+        if (scope.kind === 'coll') { return 'coll'; }
         if (scope.kind === 'tax') { return 'tax|' + scope.id + '|' + lc(term); }
         if (scope.kind === 'ns') { return 'ns|' + scope.id + '|' + lc(term); }
         if (scope.kind === 'none') { return 'none|' + lc(term || (sub ? sub.id : '')); }
@@ -405,6 +454,7 @@
         if (!scope) {
             return api(search, { q: term, limit: GLOBAL }, signal).then(function (rows) { return { rows: rows }; });
         }
+        if (scope.kind === 'coll') { return Promise.resolve({}); }
         if (scope.kind === 'tax') {
             var extras = term || scope.size <= BROWSE
                 ? api(search, { q: term, scope: scope.ns, limit: BROWSE }, signal)
@@ -426,6 +476,12 @@
         var key = wantKey();
         if (st.timer) { clearTimeout(st.timer); st.timer = null; }
         if (st.req) { st.req.abort(); st.req = null; }
+        if (mxActive()) {
+            st.loading = false;
+            mxEnsure(currentScope());
+            render();
+            return;
+        }
         if (key === st.dataKey && !st.error) { st.loading = false; render(); return; }
         st.error = false;
         if (key === null) { st.loading = false; st.dataKey = null; render(); return; }
@@ -493,9 +549,14 @@
         var first = st.path[0];
         var searching = !!st.term.trim() && !currentScope();
         var lines = [];
-        m.side.forEach(function (sec) {
+        var side = m.side;
+        if (st.coll) {
+            var last = side[side.length - 1];
+            side = side.slice(0, -1).concat([{ head: last.head, icon: last.icon, items: last.items.concat([st.coll]) }]);
+        }
+        side.forEach(function (sec) {
             if (!sec.items.length) { return; }
-            lines.push({ t: 'head', text: sec.head });
+            lines.push({ t: 'head', text: sec.head, icon: sec.icon });
             sec.items.forEach(function (it) {
                 var open = !searching && !!first && first.id === it.id;
                 lines.push(navItem(it, {
@@ -505,7 +566,10 @@
                 }));
             });
         });
-        return { key: 'side', title: st.kind === 'tag' ? T('tags') : T('galaxies'), lines: lines };
+        return {
+            key: 'side', title: st.kind === 'tag' ? T('tags') : T('galaxies'), lines: lines,
+            titleIcon: st.kind === 'tag' ? 'fas fa-tags' : 'misp-icon misp-icon-galaxy misp-simple',
+        };
     }
 
     function groupCol(group, scope) {
@@ -616,11 +680,13 @@
         };
     }
 
-    function tagVal(value, colour, d, extra) {
+    // `row` is a picker row: {value, style: {colour}, id, local_only}.
+    function tagVal(row, d, extra) {
+        var colour = (row.style && row.style.colour) || null;
         var line = {
-            t: 'val', value: value, swatch: colour || null, label: d.label, badge: d.badge || null,
+            t: 'val', value: row.value, swatch: colour, label: d.label, badge: d.badge || null,
             sub: d.sub || null, pre: d.pre || null,
-            row: { value: value, label: value, style: { colour: colour || null } },
+            row: { value: row.value, label: row.value, style: { colour: colour }, id: row.id, local_only: !!row.local_only },
         };
         if (extra) { Object.keys(extra).forEach(function (k) { line[k] = extra[k]; }); }
         return line;
@@ -628,7 +694,24 @@
 
     function entryVal(e) {
         var d = describe(e.value, e.expanded);
-        return tagVal(e.tag, e.colour, d, { nv: e.nv });
+        return tagVal({ value: e.tag, style: { colour: e.colour }, id: e.id, local_only: e.localOnly }, d, { nv: e.nv });
+    }
+
+    function collValues(term, col) {
+        var lines = st.coll.items.filter(function (c) { return has(c.name, term); }).map(function (c) {
+            return {
+                t: 'val', value: 'collection:' + c.id, icon: 'fas fa-layer-group', label: c.name,
+                sub: c.tags.length === 1 ? T('oneTag') : T('nTags', c.tags.length),
+                title: c.tags.map(function (t) { return t.name; }).join('\n'),
+                row: { value: 'collection:' + c.id, label: c.name, collection: c },
+            };
+        });
+        if (!lines.length) {
+            col.empty = true;
+            lines.push({ t: 'msg', h: 120, html: '<div class="ifb-empty"><i class="fas fa-magnifying-glass" aria-hidden="true"></i>'
+                + '<b>' + esc(T('noCollectionMatches', term)) + '</b></div>' });
+        }
+        return lines;
     }
 
     function taxValues(scope, sub, term, col) {
@@ -653,9 +736,7 @@
         var preds = tm.preds.filter(function (p) { return !sub || p.id === sub.id; });
         preds.forEach(function (p) {
             var r = push(p, !term);
-            if (r.self) {
-                lines.push(entryVal({ tag: p.self.tag, value: p.self.value, expanded: p.self.expanded, colour: p.self.colour }));
-            }
+            if (r.self) { lines.push(entryVal(p.self)); }
             if (!r.hits.length) { return; }
             if (!sub) {
                 var headText = p.expanded && p.expanded !== p.label && p.expanded.length <= 48
@@ -674,7 +755,7 @@
         if (extras.length && !sub) {
             lines.push({ t: 'head', text: T('otherTags', scope.label), title: T('otherTagsTitle') });
             extras.forEach(function (row) {
-                lines.push(tagVal(row.value, row.style && row.style.colour, { label: row.value.slice(scope.ns.length + 1) }));
+                lines.push(tagVal(row, { label: row.value.slice(scope.ns.length + 1) }));
             });
         }
         if (!lines.length) {
@@ -713,14 +794,13 @@
         var lines = [];
         groups.forEach(function (g) { if (g.rows.length < 2 || !g.pred) { loose = loose.concat(g.rows); } });
         loose.forEach(function (x) {
-            lines.push(tagVal(x.row.value, x.row.style && x.row.style.colour,
-                { label: x.parts.val, pre: x.parts.pred || null }));
+            lines.push(tagVal(x.row, { label: x.parts.val, pre: x.parts.pred || null }));
         });
         groups.forEach(function (g) {
             if (g.rows.length < 2 || !g.pred) { return; }
             lines.push({ t: 'head', text: g.pred });
             g.rows.forEach(function (x) {
-                lines.push(tagVal(x.row.value, x.row.style && x.row.style.colour, { label: x.parts.val }));
+                lines.push(tagVal(x.row, { label: x.parts.val }));
             });
         });
         return lines;
@@ -733,10 +813,10 @@
             label: split.name, idb: split.id,
             sub: row.matched_synonym ? T('aka', row.matched_synonym) : null,
             desc: row.description || null,
-            dim: !row.in_use,
+            dim: !row.in_use && !st.embedded,
             title: (row.style && row.style.galaxy ? row.style.galaxy + ' › ' : '') + row.label
                 + (row.in_use ? '' : '\n' + T('notAttached')),
-            row: { value: row.value, label: row.label, style: row.style },
+            row: { value: row.value, label: row.label, style: row.style, id: row.id },
         };
     }
 
@@ -755,11 +835,16 @@
                 + '<button type="button" class="ifb-seg-b' + (st.inUse ? '' : ' is-on') + '" data-ifb-go="'
                 + act(function () { st.inUse = false; refresh(); }) + '" aria-pressed="' + !st.inUse + '">' + esc(T('all')) + ' <span>'
                 + num(scope.size) + '</span></button></span>';
+            if (canMatrix(scope)) { col.ctrl += viewSwitch(false); }
         }
         if (st.error) {
             col.lines = [{ t: 'msg', h: 110, html: '<div class="ifb-empty"><i class="fas fa-triangle-exclamation"></i>'
                 + '<b>' + esc(T('loadValuesFailed')) + '</b><button type="button" class="ifb-link" data-ifb-go="'
                 + act(function () { st.dataKey = null; refresh(); }) + '">' + esc(T('tryAgain')) + '</button></div>' }];
+            return col;
+        }
+        if (scope.kind === 'coll') {
+            col.lines = collValues(term, col);
             return col;
         }
         if (!d) {
@@ -788,7 +873,7 @@
             if (!term && scope.size > rows.length) { col.lines.push({ t: 'more', n: scope.size - rows.length }); }
         } else {
             col.lines = rows.map(function (r) {
-                return tagVal(r.value, r.style && r.style.colour, { label: r.value.trim() || r.value });
+                return tagVal(r, { label: r.value.trim() || r.value });
             });
             if (!term && !sub && scope.size > rows.length) {
                 col.lines.push({ t: 'more', n: scope.size - rows.length });
@@ -899,7 +984,7 @@
                 var tx = row.taxonomy;
                 var dsc = tx ? describe(tx.entry || tx.predicate, tx.expanded) : { label: row.value.slice(ns.length) };
                 if (tx && tx.entry) { dsc.pre = tx.predicate; }
-                lines(tagVal(row.value, row.style && row.style.colour, dsc));
+                lines(tagVal(row, dsc));
             });
         });
         function lines(l) { col.lines.push(l); }
@@ -924,6 +1009,7 @@
             cols.push(resultsCol(tl));
             return cols;
         }
+        if (scope && mxActive()) { return mxCols(scope); }
         var first = st.path[0];
         if (first && first.k === 'group' && st.model.groups[first.id]) {
             var gc = groupCol(st.model.groups[first.id], scope);
@@ -946,6 +1032,366 @@
             mids.slice(0, -1).forEach(function (c) { c.spine = true; });
         }
         return cols;
+    }
+
+    /* ── matrix view: a matrix galaxy drawn as its matrix ─────────────── */
+
+    function readView() {
+        try { return window.localStorage.getItem(VIEW_KEY) === 'matrix' ? 'matrix' : 'list'; } catch (e) { return 'list'; }
+    }
+
+    function canMatrix(scope) {
+        return !!(st.embedded && st.urls.matrix && scope && scope.kind === 'galaxy' && scope.tactics && scope.gid);
+    }
+
+    function mxActive() { return st.view === 'matrix' && canMatrix(currentScope()); }
+
+    function setView(view) {
+        if (view === st.view) { return; }
+        st.view = view;
+        try { window.localStorage.setItem(VIEW_KEY, view); } catch (e) { /* the choice holds for this browser only */ }
+        var sub = currentSub();
+        if (view === 'matrix' && sub) {
+            st.mxTactic = sub.id;
+            st.path = st.path.filter(function (s) { return s.k !== 'sub'; });
+        }
+        st.active = null;
+        refresh();
+    }
+
+    function viewSwitch(on) {
+        return '<span class="ifb-seg ifb-view" role="group" aria-label="' + esc(T('showAs')) + '">'
+            + '<button type="button" class="ifb-seg-b' + (on ? '' : ' is-on') + '" data-ifb-view="list" aria-pressed="' + !on + '">'
+            + '<i class="fas fa-list" aria-hidden="true"></i>' + esc(T('list')) + '</button>'
+            + '<button type="button" class="ifb-seg-b' + (on ? ' is-on' : '') + '" data-ifb-view="matrix" aria-pressed="' + on + '">'
+            + '<i class="fas fa-table-cells" aria-hidden="true"></i>' + esc(T('matrixView')) + '</button></span>';
+    }
+
+    // The galaxy folds into a spine, as its group would; the matrix takes the rest.
+    function mxCols(scope) {
+        var group = st.model.groups[scope.group] || null;
+        return [{
+            key: 'group', spine: true, title: group ? group.label : st.model.root, spineText: scope.label,
+            spineIcon: group ? group.icon : st.model.rootIcon,
+            spineGo: function () {
+                st.path = [{ k: 'group', id: scope.group || st.model.defaultGroup }];
+                st.wide = false;
+                refresh();
+            },
+        }, { key: 'mx', isMx: true, title: scope.label }];
+    }
+
+    function pickedIds() {
+        return st.selection.map(function (s) { return s.id; }).filter(function (id) { return id; });
+    }
+
+    function mxEnsure(scope) {
+        if (st.mx && st.mx.gid === scope.gid) { return; }
+        if (st.mx && st.mx.req) { st.mx.req.abort(); }
+        st.mx = {
+            gid: scope.gid, scope: scope, tab: null, node: mxNode(scope), full: null, cells: [],
+            open: {}, req: null, loading: false, error: false,
+        };
+        st.mx.body = st.mx.node.querySelector('[data-ifb-mx-body]');
+        mxFetch(null);
+    }
+
+    function mxNode(scope) {
+        var el = document.createElement('div');
+        el.className = 'ifb-mx';
+        var sw = function (pick, label) {
+            return '<span><span class="mx-pk-sw" data-pick="' + pick + '"></span>' + esc(label) + '</span>';
+        };
+        el.innerHTML = '<div class="ifb-colhead ifb-mx-head">'
+            + '<i class="' + esc(scope.icon) + '" aria-hidden="true"></i>'
+            + '<span class="ifb-colhead-t">' + esc(scope.label) + '</span>'
+            + '<span class="ifb-colhead-m" data-ifb-mx-note></span>'
+            + '<span class="ifb-spin" data-ifb-mx-spin role="status" aria-label="' + esc(T('loading')) + '" hidden></span>'
+            + viewSwitch(true) + '</div>'
+            + '<div class="ifb-mx-body" data-ifb-mx-body><div class="ifb-loading"><span class="ifb-spin"></span>'
+            + esc(T('loading')) + '</div></div>'
+            + '<div class="ifb-mx-legend">' + sw('g', T('mxPicked')) + sw('l', T('mxPickedLocal')) + sw('h', T('mxHolds'))
+            + '<span class="ifb-mx-hint">' + esc(T('mxHint')) + '</span></div>';
+        return el;
+    }
+
+    function mxFetch(tab) {
+        var mx = st.mx;
+        if (mx.req) { mx.req.abort(); }
+        var ctrl = new AbortController();
+        mx.req = ctrl;
+        mx.loading = true;
+        mx.error = false;
+        mx.body.classList.add('is-stale');
+        mxHead();
+        var params = {};
+        if (tab) { params.tab = tab; }
+        var ids = pickedIds();
+        if (ids.length) { params.picked = ids.join(','); }
+        if (!st.mxIndex[mx.gid]) { params.index = 1; }
+        var state = st;
+        fetch(st.urls.matrix + '/' + encodeURIComponent(mx.gid) + '?' + new URLSearchParams(params).toString(), {
+            credentials: 'same-origin',
+            headers: { Accept: 'text/html', 'X-Requested-With': 'XMLHttpRequest' },
+            signal: ctrl.signal,
+        }).then(function (r) {
+            if (!r.ok) { throw new Error('HTTP ' + r.status); }
+            return r.text();
+        }).then(function (html) {
+            if (st !== state || st.mx !== mx || mx.req !== ctrl) { return; }
+            mx.req = null;
+            mxLoaded(html);
+        }, function (err) {
+            if (err && err.name === 'AbortError') { return; }
+            if (st !== state || st.mx !== mx || mx.req !== ctrl) { return; }
+            mx.req = null;
+            mx.loading = false;
+            mx.error = true;
+            mx.body.classList.remove('is-stale');
+            mx.full = null;
+            mx.body.innerHTML = '<div class="ifb-empty"><i class="fas fa-triangle-exclamation" aria-hidden="true"></i><b>'
+                + esc(T('loadMatrixFailed')) + '</b><button type="button" class="ifb-link" data-ifb-mx-retry>'
+                + esc(T('tryAgain')) + '</button></div>';
+            mxHead();
+        });
+    }
+
+    function mxLoaded(html) {
+        var mx = st.mx;
+        var tpl = document.createElement('template');
+        tpl.innerHTML = html;
+        var full = tpl.content.querySelector('.mx-full');
+        var cells = full && full.querySelector('[data-mx-cells]');
+        var index = tpl.content.querySelector('[data-mx-tab-index]');
+        if (index) { st.mxIndex[mx.gid] = JSON.parse(index.textContent); }
+        mx.cells = cells ? JSON.parse(cells.textContent) : [];
+        mx.tab = full ? full.getAttribute('data-mx-tab') : null;
+        mx.loading = false;
+        mx.body.classList.remove('is-stale');
+        mx.body.innerHTML = '';
+        mx.full = full;
+        if (!full) { mxHead(); return; }
+        var tabs = full.querySelector('.mx-full-tabs');
+        if (!tabs) {
+            // A galaxy of one tab draws no strip; "Picked only" still needs its row.
+            tabs = document.createElement('div');
+            tabs.className = 'mx-full-tabs';
+            full.insertBefore(tabs, full.firstChild);
+        }
+        tabs.insertAdjacentHTML('beforeend', '<label class="ifb-mx-only"><input type="checkbox" data-ifb-mx-only'
+            + (st.mxOnly ? ' checked' : '') + '>' + esc(T('pickedOnly')) + '</label>');
+        mx.body.appendChild(full);
+        mxPaint();
+        if (st.mxTactic) {
+            var col = Array.prototype.find.call(full.querySelectorAll('.mx-col'), function (c) {
+                return c.getAttribute('data-mx-col') === st.mxTactic;
+            });
+            var scroller = full.querySelector('.mx-full-scroll');
+            if (col && scroller) { scroller.scrollLeft = col.offsetLeft - scroller.offsetLeft - 12; }
+            st.mxTactic = null;
+        }
+        mxRevealPending();
+    }
+
+    // A render rebuilds the columns: the matrix moves to the new ones, scrolled as it was.
+    function mxScroll() {
+        var scroller = st.mx && st.mx.full && st.mx.full.querySelector('.mx-full-scroll');
+        return scroller && scroller.isConnected ? { top: scroller.scrollTop, left: scroller.scrollLeft } : null;
+    }
+
+    function mxAttach(kept, g) {
+        var slot = st.cols.querySelector('[data-ifb-mx-slot]');
+        if (!slot) { return; }
+        mxEnsure(currentScope());
+        st.mx.node.style.height = (g.H + MX_HEAD) + 'px';
+        slot.replaceWith(st.mx.node);
+        var scroller = kept && st.mx.full && st.mx.full.querySelector('.mx-full-scroll');
+        if (scroller) {
+            scroller.scrollTop = kept.top;
+            scroller.scrollLeft = kept.left;
+        }
+        mxPaint();
+    }
+
+    function mxHit(d, term) { return has(d.l, term) || has(d.t, term); }
+
+    function mxCell(el, pick, held, dim, hide) {
+        var current = el.getAttribute('data-pick') || '';
+        if (current !== pick) {
+            if (pick) { el.setAttribute('data-pick', pick); } else { el.removeAttribute('data-pick'); }
+            el.setAttribute('aria-pressed', String(pick === 'g' || pick === 'l'));
+            var tid = el.querySelector('.mx-tid');
+            var icon = tid && tid.querySelector('.mx-pk-i');
+            if (icon) { icon.remove(); }
+            if (tid && (pick === 'g' || pick === 'l')) {
+                tid.insertAdjacentHTML('afterbegin', '<i class="fas ' + (pick === 'g' ? 'fa-check' : 'fa-user') + ' mx-pk-i" aria-hidden="true"></i>');
+            }
+        }
+        var pill = el.querySelector('.mx-held');
+        if (held && !pill) {
+            el.querySelector('.mx-meta').insertAdjacentHTML('beforeend', '<span class="mx-held"></span>');
+            pill = el.querySelector('.mx-held');
+        }
+        if (pill) {
+            pill.hidden = !held;
+            if (held && pill.textContent !== held) { pill.textContent = held; }
+        }
+        el.classList.toggle('is-dim', !!dim);
+        if (el.hidden !== !!hide) { el.hidden = !!hide; }
+    }
+
+    // Picks, the filter and "Picked only" drawn onto the loaded tab.
+    function mxPaint() {
+        var mx = st.mx;
+        if (!mx || !mx.full) { return; }
+        var term = lc(st.term.trim());
+        var picks = {};
+        st.selection.forEach(function (s) { picks[s.value] = s.local ? 'l' : 'g'; });
+        var only = st.mxOnly;
+        var matches = {};
+        var pickOf = function (d) { return d && d.g ? picks[d.g] || '' : ''; };
+        mx.full.querySelectorAll('.mx-col').forEach(function (col) {
+            var picked = 0;
+            col.querySelectorAll(':scope > .mx-row').forEach(function (row) {
+                var cell = row.querySelector('.mx-cell');
+                var d = mx.cells[+cell.getAttribute('data-i')] || {};
+                var subs = row.nextElementSibling && row.nextElementSibling.classList.contains('mx-subs') ? row.nextElementSibling : null;
+                var own = pickOf(d);
+                var held = 0;
+                var total = 0;
+                var subHit = false;
+                if (subs) {
+                    subs.querySelectorAll('.mx-cell').forEach(function (sc) {
+                        var sd = mx.cells[+sc.getAttribute('data-i')] || {};
+                        var p = pickOf(sd);
+                        var hit = !term || mxHit(sd, term);
+                        total++;
+                        if (p) { held++; }
+                        if (term && hit) { subHit = true; if (sd.c) { matches[sd.c] = true; } }
+                        mxCell(sc, p, '', !hit, only && !p);
+                    });
+                }
+                var selfHit = !term || mxHit(d, term);
+                if (term && selfHit && d.c) { matches[d.c] = true; }
+                if (own || held) { picked++; }
+                mxCell(cell, own || (held ? 'h' : ''), !own && held ? held + '/' + total : '', !selfHit && !subHit, false);
+                var hidden = only && !own && !held;
+                if (row.hidden !== hidden) { row.hidden = hidden; }
+                if (subs) {
+                    var key = col.getAttribute('data-mx-col') + '|' + (d.t || d.l);
+                    var open = !hidden && (!!mx.open[key] || (!!term && subHit) || (only && held > 0));
+                    subs.hidden = !open;
+                    var fold = row.querySelector('.mx-fold');
+                    if (fold) { fold.setAttribute('aria-expanded', String(open)); }
+                }
+            });
+            var pill = col.querySelector('.mx-col-pk');
+            if (pill) {
+                pill.hidden = !picked;
+                pill.textContent = picked ? String(picked) : '';
+            }
+        });
+        var index = st.mxIndex[mx.gid];
+        if (index) {
+            var ids = {};
+            pickedIds().forEach(function (id) { ids[id] = true; });
+            mx.full.querySelectorAll('[data-mx-tab-n]').forEach(function (badge) {
+                var n = (index[badge.getAttribute('data-mx-tab-n')] || []).filter(function (id) { return ids[id]; }).length;
+                badge.hidden = !n;
+                badge.textContent = String(n);
+            });
+        }
+        mx.matches = term ? Object.keys(matches).length : null;
+        mxHead();
+    }
+
+    function mxHead() {
+        var mx = st.mx;
+        if (!mx) { return; }
+        var note = mx.node.querySelector('[data-ifb-mx-note]');
+        var term = st.term.trim();
+        var text = '';
+        if (term && mx.full) {
+            text = mx.matches === 1 ? T('mxMatchOne', term)
+                : (mx.matches ? T('mxMatchMany', num(mx.matches), term) : T('mxMatchNone', term));
+        } else if (mx.full) {
+            text = T('mxSize', num(mx.scope.size), mx.full.querySelectorAll('.mx-col').length);
+        }
+        if (note.textContent !== text) { note.textContent = text; }
+        mx.node.querySelector('[data-ifb-mx-spin]').hidden = !mx.loading;
+    }
+
+    function mxRow(d) {
+        var scope = st.mx.scope;
+        return { value: d.g, id: d.c, label: d.v || d.l, style: { galaxy: scope.label, icon: scope.icon } };
+    }
+
+    function mxClick(t) {
+        var mx = st.mx;
+        if (!mx) { return; }
+        var hit;
+        if ((hit = t.closest('[data-ifb-mx-only]'))) {
+            st.mxOnly = hit.checked;
+            mxPaint();
+        } else if (t.closest('[data-ifb-mx-retry]')) {
+            mxFetch(mx.tab);
+        } else if ((hit = t.closest('[data-mx-tab-pick]'))) {
+            mxFetch(hit.getAttribute('data-mx-tab-pick'));
+        } else if ((hit = t.closest('.mx-fold'))) {
+            mxFold(hit.closest('.mx-row'));
+        } else if ((hit = t.closest('[data-matrix-cell]'))) {
+            var d = mx.cells[+hit.getAttribute('data-i')];
+            if (d && d.g) {
+                toggle(mxRow(d), false);
+            } else if (hit.closest('.mx-row')) {
+                // A parent the galaxy has no cluster for only opens its sub-techniques.
+                mxFold(hit.closest('.mx-row'));
+            }
+        } else {
+            return;
+        }
+        if (st) { st.input.focus(); }
+    }
+
+    function mxFold(row) {
+        var mx = st.mx;
+        var cell = row && row.querySelector('.mx-cell');
+        if (!cell || !row.nextElementSibling || !row.nextElementSibling.classList.contains('mx-subs')) { return; }
+        var d = mx.cells[+cell.getAttribute('data-i')] || {};
+        var key = row.closest('.mx-col').getAttribute('data-mx-col') + '|' + (d.t || d.l);
+        mx.open[key] = row.nextElementSibling.hidden;
+        mxPaint();
+    }
+
+    // A chip below asked where its technique lives: open the tab holding it and flash it.
+    function mxRevealPending() {
+        var value = st.mxReveal;
+        var mx = st.mx;
+        if (!value || !mx || !mx.full || mx.loading) { return; }
+        var i = mx.cells.findIndex(function (d) { return d.g === value; });
+        if (i === -1) {
+            st.mxReveal = null;
+            var picked = st.selection.find(function (s) { return s.value === value; });
+            var index = st.mxIndex[mx.gid] || {};
+            var order = Array.prototype.map.call(mx.full.querySelectorAll('[data-mx-tab-pick]'), function (b) {
+                return b.getAttribute('data-mx-tab-pick');
+            }).concat(Object.keys(index));
+            var tab = picked && picked.id ? order.find(function (k) { return (index[k] || []).indexOf(picked.id) !== -1; }) : null;
+            if (tab && tab !== mx.tab) {
+                st.mxReveal = value;
+                mxFetch(tab);
+            }
+            return;
+        }
+        st.mxReveal = null;
+        var el = mx.full.querySelector('[data-matrix-cell][data-i="' + i + '"]');
+        if (!el) { return; }
+        var subs = el.closest('.mx-subs');
+        if (subs && subs.hidden) { mxFold(subs.previousElementSibling); }
+        el.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+        el.classList.remove('is-flash');
+        void el.offsetWidth;
+        el.classList.add('is-flash');
     }
 
     /* ── layout: columns reflow, never scroll ─────────────────────────── */
@@ -1008,10 +1454,21 @@
         return pos === 'fixed' || pos === 'sticky' ? Math.max(0, nav.getBoundingClientRect().bottom) : 0;
     }
 
+    function embedRows(max) {
+        return Math.max(EMBED_ROWS[0], Math.min(max, Math.floor((window.innerHeight - st.reserve) / ROW)));
+    }
+
     function geometry(cols) {
         var vw = document.documentElement.clientWidth;
         var vh = window.innerHeight;
-        var Wmax = Math.min(vw - 24, MAX_W);
+        var Wmax = st.embedded ? st.panel.clientWidth : Math.min(vw - 24, MAX_W);
+        var mxc = cols.filter(function (c) { return c.isMx; })[0];
+        if (mxc) {
+            cols.forEach(function (c) { if (c.spine) { c.w = SPINE_W; } });
+            mxc.w = Wmax - SPINE_W * (cols.length - 1);
+            st.geo = { H: embedRows(MX_ROWS) * ROW, W: Wmax };
+            return st.geo;
+        }
         var fixed = 0;
         var full = [];
         cols.forEach(function (c) {
@@ -1021,9 +1478,17 @@
         // Stay under the button and grow wider rather than taller; only a
         // window too short for that lets the panel rise over the bar.
         var rows = function (room) { return Math.floor((room - chrome) / ROW) * ROW; };
-        var below = rows(vh - 12 - (st.btn.getBoundingClientRect().bottom + 6));
-        var Hcap = below >= Math.max(MIN_BELOW * ROW, sideH) ? below : rows(vh - 12 - navBottom() - 8);
-        var Hmin = Math.min(Hcap, Math.max(MIN_ROWS * ROW, sideH));
+        var Hcap;
+        var Hmin;
+        if (st.embedded) {
+            // A steady height, whatever the columns hold, sized to the window
+            // minus what the host draws around the browser.
+            Hcap = Hmin = embedRows(EMBED_ROWS[1]) * ROW;
+        } else {
+            var below = rows(vh - 12 - (st.btn.getBoundingClientRect().bottom + 6));
+            Hcap = below >= Math.max(MIN_BELOW * ROW, sideH) ? below : rows(vh - 12 - navBottom() - 8);
+            Hmin = Math.min(Hcap, Math.max(MIN_ROWS * ROW, sideH));
+        }
         var prev = st.geo || { H: 0, W: 0 };
         var val = full.filter(function (c) { return c.isVal; })[0];
         var others = full.filter(function (c) { return !c.isVal; });
@@ -1063,7 +1528,7 @@
             if (p.ok || H >= Hcap) { break; }
             H = Math.min(Hcap, H + ROW);
         }
-        var W = Math.min(Wmax, Math.max(p.W, MIN_W, prev.W));
+        var W = st.embedded ? Wmax : Math.min(Wmax, Math.max(p.W, MIN_W, prev.W));
         full.forEach(function (c) { c.w = c.subs * c.subW; });
         var grow = full.length ? full[full.length - 1] : cols[0];
         grow.w += W - p.W;
@@ -1134,7 +1599,7 @@
                 + '</div>';
         }
         // value
-        var state = stateOf(l.value);
+        var state = rowState(l.row);
         st.vals.push(l);
         var vi = st.vals.length - 1;
         var vid = rowId(ci, 'v' + vi);
@@ -1148,25 +1613,32 @@
             + hl(l.label, term);
         var second = isRich ? (l.desc ? esc(l.desc) : hl(l.sub, term)) : '';
         var inline = l.sub && (!isRich || l.desc) ? ' <small>' + hl(l.sub, term) + '</small>' : '';
+        var checkIcon = { exclude: 'fa-ban', local: 'fa-user' }[state] || 'fa-check';
+        var ex = st.embedded ? ''
+            : '<button type="button" class="ifb-ex" tabindex="-1" data-ifb-ex="' + vi + '" aria-pressed="' + (state === 'exclude') + '"'
+                + ' title="' + esc(state === 'exclude' ? T('stopExcluding') : T('exclude')) + '" aria-label="'
+                + esc((state === 'exclude' ? T('stopExcluding') : T('exclude')) + ' ' + l.row.label) + '">'
+                + '<i class="fas fa-ban" aria-hidden="true"></i></button>';
         return '<div class="ifb-row ifb-val' + (isRich ? ' is-rich' : '') + (l.dim ? ' is-dim' : '') + '" id="' + vid
-            + '" role="option" data-state="' + state + '" aria-selected="' + (state === 'include') + '" data-ifb-val="' + vi + '"'
-            + ' title="' + esc(l.title || l.value) + '">'
-            + '<span class="ifb-check" aria-hidden="true"><i class="fas ' + (state === 'exclude' ? 'fa-ban' : 'fa-check') + '"></i></span>'
+            + '" role="option" data-state="' + state + '" aria-selected="' + (state === 'include' || state === 'local') + '"'
+            + ' data-ifb-val="' + vi + '" title="' + esc(l.title || l.value) + '">'
+            + '<span class="ifb-check" aria-hidden="true"><i class="fas ' + checkIcon + '"></i></span>'
             + mark
             + '<span class="ifb-text"><span class="ifb-label">' + label + inline + '</span>'
             + (isRich ? '<span class="ifb-sub">' + second + '</span>' : '') + '</span>'
             + (l.nv !== null && l.nv !== undefined && l.nv !== '' ? '<span class="ifb-nv" title="' + esc(T('numericalValue')) + '">' + esc(l.nv) + '</span>' : '')
             + (l.idb ? '<span class="ifb-idb">' + hl(l.idb, term) + '</span>' : '')
-            + '<button type="button" class="ifb-ex" tabindex="-1" data-ifb-ex="' + vi + '" aria-pressed="' + (state === 'exclude') + '"'
-            + ' title="' + esc(state === 'exclude' ? T('stopExcluding') : T('exclude')) + '" aria-label="'
-            + esc((state === 'exclude' ? T('stopExcluding') : T('exclude')) + ' ' + l.row.label) + '">'
-            + '<i class="fas fa-ban" aria-hidden="true"></i></button>'
+            + ex
             + '</div>';
     }
 
     function colHtml(c, ci, g, term) {
+        if (c.isMx) {
+            return '<section class="ifb-col ifb-col-mx" style="width:' + c.w + 'px" data-ifb-col="' + ci + '">'
+                + '<div data-ifb-mx-slot style="height:' + (g.H + MX_HEAD) + 'px"></div></section>';
+        }
         if (c.spine) {
-            var go = act(function () { popTo(c.popTo); });
+            var go = act(c.spineGo || function () { popTo(c.popTo); });
             return '<button type="button" class="ifb-spine" data-ifb-go="' + go + '" title="' + esc(T('backTo', c.title)) + '">'
                 + '<i class="' + esc(c.spineIcon || 'fas fa-folder') + '" aria-hidden="true"></i>'
                 + '<span class="ifb-spine-t"><small>' + esc(c.title) + '</small> ' + esc(c.spineText) + '</span>'
@@ -1221,6 +1693,8 @@
 
     function render() {
         if (!st || !st.model) { return; }
+        // Embedded in a dialog that is not shown yet: the observer renders it once it has a width.
+        if (st.embedded && !st.panel.clientWidth) { return; }
         var activeKey = st.active ? { col: st.active.colKey, key: st.active.key } : null;
         st.acts = [];
         st.vals = [];
@@ -1234,19 +1708,23 @@
             st.colKeys[ci] = c.spine ? null : c.key;
             html += colHtml(c, ci, g, term);
         });
+        var kept = mxScroll();
         st.cols.innerHTML = html;
-        st.panel.style.width = g.W + 'px';
+        mxAttach(kept, g);
         renderTop();
-        renderTray();
-        var measured = st.panel.offsetHeight - g.H;
-        if (measured !== chrome && !st.remeasured) {
-            chrome = measured;
-            st.remeasured = true;
-            render();
-            st.remeasured = false;
-            return;
+        if (!st.embedded) {
+            st.panel.style.width = g.W + 'px';
+            renderTray();
+            var measured = st.panel.offsetHeight - g.H;
+            if (measured !== chrome && !st.remeasured) {
+                chrome = measured;
+                st.remeasured = true;
+                render();
+                st.remeasured = false;
+                return;
+            }
+            place();
         }
-        place();
         // put the keyboard cursor back where it was
         st.active = null;
         if (activeKey) {
@@ -1275,29 +1753,30 @@
                 if (st.term.trim() && !currentScope()) { return; }
                 out.push({ text: m.groups[s.id].label, pop: i });
             } else if (s.k === 'scope') {
-                out.push({ text: m.byId[s.id].label, pop: i });
+                out.push({ text: scopeById(s.id).label, pop: i, go: mxActive() ? function () { setView('list'); } : null });
             } else {
                 out.push({ text: s.label, pop: i });
             }
         });
         if (st.term.trim() && !currentScope()) { out.push({ text: T('search'), pop: null }); }
+        if (mxActive()) { out.push({ text: T('matrixView'), pop: null }); }
         return out;
     }
 
     function renderTop() {
         var scope = currentScope();
         var sub = currentSub();
-        st.input.placeholder = scope
+        st.input.placeholder = mxActive() ? T('filterIn', scope.label) : scope
             ? T('searchIn', scope.label + (sub ? ' › ' + sub.label : ''))
             : (st.kind === 'tag' ? T('searchAllTags') : T('searchAllClusters'));
         var list = crumbs();
         st.crumbs.innerHTML = list.map(function (c, i) {
             var last = i === list.length - 1;
             var inner = (c.icon ? '<i class="' + esc(c.icon) + '" aria-hidden="true"></i>' : '') + esc(c.text);
-            var html = last || c.pop === null
+            var html = last || (c.pop === null && !c.go)
                 ? '<span class="ifb-crumb is-here">' + inner + '</span>'
                 : '<button type="button" class="ifb-crumb" tabindex="-1" data-ifb-go="'
-                    + act((function (pop) { return function () { if (pop < 0) { goRoot(); } else { st.term = ''; syncInput(); popTo(pop); } }; }(c.pop)))
+                    + act(c.go || (function (pop) { return function () { if (pop < 0) { goRoot(); } else { st.term = ''; syncInput(); popTo(pop); } }; }(c.pop)))
                     + '">' + inner + '</button>';
             return (i ? '<i class="fas fa-chevron-right ifb-crumb-sep" aria-hidden="true"></i>' : '') + html;
         }).join('');
@@ -1463,10 +1942,10 @@
         if (st && st.input.value !== st.term) { st.input.value = st.term; }
     }
 
-    function build() {
+    function build(host) {
         var p = document.createElement('div');
-        p.className = 'ifb-panel';
-        p.setAttribute('role', 'dialog');
+        p.className = 'ifb-panel' + (host ? ' is-embedded' : '');
+        p.setAttribute('role', host ? 'group' : 'dialog');
         p.setAttribute('aria-label', st.pc.label);
         p.innerHTML = '<div class="ifb-top">'
             + '<label class="ifb-search"><i class="fas fa-magnifying-glass" aria-hidden="true"></i>'
@@ -1476,18 +1955,20 @@
             + '<nav class="ifb-crumbs" aria-label="' + esc(T('whereYouAre')) + '"></nav>'
             + '</div>'
             + '<div class="ifb-cols"><div class="ifb-loading"><span class="ifb-spin"></span>' + esc(T('loadingScopes')) + '</div></div>'
-            + '<div class="ifb-tray"></div>';
-        document.body.appendChild(p);
+            + (host ? '' : '<div class="ifb-tray"></div>');
+        (host || document.body).appendChild(p);
         st.panel = p;
         st.input = p.querySelector('input');
         st.cols = p.querySelector('.ifb-cols');
         st.crumbs = p.querySelector('.ifb-crumbs');
         st.tray = p.querySelector('.ifb-tray');
         st.backHint = p.querySelector('.ifb-back-hint');
-        var rect = st.btn.getBoundingClientRect();
-        p.style.top = (rect.bottom + 6) + 'px';
-        p.style.left = Math.max(12, Math.min(rect.left, document.documentElement.clientWidth - 12 - MIN_W)) + 'px';
-        p.style.width = MIN_W + 'px';
+        if (!host) {
+            var rect = st.btn.getBoundingClientRect();
+            p.style.top = (rect.bottom + 6) + 'px';
+            p.style.left = Math.max(12, Math.min(rect.left, document.documentElement.clientWidth - 12 - MIN_W)) + 'px';
+            p.style.width = MIN_W + 'px';
+        }
         p.addEventListener('mousedown', function (e) {
             if (e.target !== st.input) { e.preventDefault(); }
         });
@@ -1518,10 +1999,87 @@
         btn.setAttribute('aria-expanded', 'true');
         build();
         st.input.focus();
+        start();
+    }
+
+    /*
+     * The embedded browser. cfg: kind, scopes, source (the search URL), tree
+     * (a taxonomy's entries, for tags), label, strings, selection
+     * ([{value, local}]), onToggle(row, on) when a value is clicked, and
+     * reserve, the height in pixels the host keeps around the browser, and
+     * open, a namespace or galaxy type to start on.
+     * For tags, also collections ([{id, name, tags: [{name, …}]}], a row
+     * then carries `collection`).
+     */
+    function mountIn(host, cfg) {
+        if (st) { closePicker(true); }
+        strings = cfg.strings || {};
+        var collections = cfg.collections || [];
+        st = {
+            kind: cfg.kind, embedded: true, picker: null, bar: null, btn: null,
+            pc: { label: cfg.label || '', source: cfg.source }, urls: { scopes: cfg.scopes, tree: cfg.tree, matrix: cfg.matrix || null },
+            view: readView(), mx: null, mxOnly: false, mxIndex: {},
+            model: null, selection: (cfg.selection || []).slice(), allOf: false,
+            coll: collections.length ? {
+                id: 'coll', kind: 'coll', label: T('tagCollections'), icon: 'fas fa-layer-group',
+                desc: T('tagCollectionsDesc'), size: collections.length, direct: true, group: null, items: collections,
+            } : null,
+            open: cfg.open || null,
+            onToggle: cfg.onToggle, reserve: cfg.reserve || 0, width: 0,
+            dirty: false, path: [], term: '', inUse: false,
+            data: null, dataKey: null, loading: false, error: false, timer: null, req: null,
+            acts: [], vals: [], grid: [], colKeys: [], active: null, geo: null,
+        };
+        build(host);
+        var state = st;
+        if (window.ResizeObserver) {
+            state.observer = new ResizeObserver(function () {
+                var w = state.panel.clientWidth;
+                if (st !== state || w === state.width) { return; }
+                state.width = w;
+                st.geo = null;
+                render();
+            });
+            state.observer.observe(state.panel);
+        }
+        start();
+        return {
+            select: function (selection) {
+                if (st !== state) { return; }
+                st.selection = selection.slice();
+                render();
+            },
+            reveal: function (value) {
+                if (st !== state) { return; }
+                // Still loading: start() opens it.
+                if (!st.model) { st.pending = value; return; }
+                var scope = scopeOfValue(value);
+                if (!scope) { return; }
+                if (st.view === 'matrix' && canMatrix(scope)) {
+                    st.mxReveal = value;
+                    if (currentScope() === scope && st.mx && st.mx.full) { mxRevealPending(); } else { openScope(scope); }
+                    return;
+                }
+                openScope(scope);
+            },
+            focus: function () {
+                if (st === state) { st.input.focus(); }
+            },
+            destroy: function () {
+                if (st === state) { closePicker(false); }
+            },
+        };
+    }
+
+    function start() {
         var state = st;
         loadModel(st.kind, st.urls.scopes).then(function (model) {
             if (st !== state) { return; }
             st.model = model;
+            var open = st.pending ? scopeOfValue(st.pending)
+                : (st.open ? model.byId['tax:' + lc(st.open)] || model.byId['ns:' + lc(st.open)]
+                    || model.byId['gal:' + lc(st.open)] : null);
+            if (open) { openScope(open); return; }
             st.path = model.defaultGroup ? [{ k: 'group', id: model.defaultGroup }] : [];
             refresh();
         }, function () {
@@ -1536,7 +2094,12 @@
         st = null;
         if (state.timer) { clearTimeout(state.timer); }
         if (state.req) { state.req.abort(); }
+        if (state.mx && state.mx.req) { state.mx.req.abort(); }
         state.panel.remove();
+        if (state.embedded) {
+            if (state.observer) { state.observer.disconnect(); }
+            return;
+        }
         state.btn.setAttribute('aria-expanded', 'false');
         if (!apply || !state.dirty) { return; }
         var next = serialize(state.selection, state.pc, state.allOf);
@@ -1552,6 +2115,9 @@
 
     function onPanelClick(e) {
         var t = e.target;
+        var view = t.closest('[data-ifb-view]');
+        if (view) { setView(view.getAttribute('data-ifb-view')); if (st) { st.input.focus(); } return; }
+        if (t.closest('.ifb-mx')) { mxClick(t); return; }
         var ex = t.closest('[data-ifb-ex]');
         if (ex) { toggle(st.vals[+ex.getAttribute('data-ifb-ex')].row, true); st.input.focus(); return; }
         var val = t.closest('[data-ifb-val]');
@@ -1600,12 +2166,13 @@
     // the click bubbles its target may no longer be in the panel. The
     // picker's own button is index-filters.js's to handle.
     document.addEventListener('click', function (e) {
-        if (st && !st.panel.contains(e.target) && !st.btn.contains(e.target)) { closePicker(true); }
+        if (st && !st.embedded && !st.panel.contains(e.target) && !st.btn.contains(e.target)) { closePicker(true); }
     }, true);
 
+    // Embedded, Escape and Tab stay the host's: they close or leave the dialog.
     window.addEventListener('keydown', function (e) {
         if (!st) { return; }
-        if (e.key === 'Escape') {
+        if (e.key === 'Escape' && !st.embedded) {
             e.preventDefault();
             e.stopImmediatePropagation();
             var btn = st.btn;
@@ -1628,7 +2195,7 @@
             activate(e.shiftKey);
         } else if (e.key === 'Backspace' && inInput && empty) {
             if (st.model && back()) { e.preventDefault(); }
-        } else if (e.key === 'Tab') {
+        } else if (e.key === 'Tab' && !st.embedded) {
             var focusables = Array.prototype.slice.call(st.panel.querySelectorAll('input, button:not([tabindex="-1"]):not([disabled])'));
             var i = focusables.indexOf(document.activeElement);
             e.preventDefault();
@@ -1643,12 +2210,14 @@
 
     var placing = false;
     window.addEventListener('scroll', function () {
-        if (!st || placing) { return; }
+        if (!st || st.embedded || placing) { return; }
         placing = true;
-        requestAnimationFrame(function () { placing = false; if (st) { place(); } });
+        requestAnimationFrame(function () { placing = false; if (st && !st.embedded) { place(); } });
     }, true);
 
-    window.addEventListener('popstate', function () { closePicker(false); });
+    window.addEventListener('popstate', function () {
+        if (st && !st.embedded) { closePicker(false); }
+    });
 
     window.IndexFilterBrowser = {
         toggle: function (picker) {
@@ -1658,5 +2227,6 @@
             if (!st || st.picker !== picker) { openPicker(picker); }
         },
         close: function (apply) { closePicker(apply); },
+        mount: mountIn,
     };
 }());

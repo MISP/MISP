@@ -30,6 +30,18 @@ class TaxonomiesController extends AppController
             $conditions['Taxonomy.id'] = $this->__search($this->passedArgs['value']);
         }
 
+        // The Filters panel: each facet's values counted beside the other filters
+        App::uses('TaxonomyIndexFilters', 'Tools');
+        $panelFilters = TaxonomyIndexFilters::fromParams($this->params['named']);
+        if (!empty($panelFilters) || !$this->IndexFilter->isRest()) {
+            $panel = TaxonomyIndexFilters::apply($this->Taxonomy->indexFilterRows($conditions), $panelFilters);
+            if ($panel['ids'] !== null) {
+                $conditions['AND'][] = ['Taxonomy.id' => $panel['ids'] ?: [-1]];
+            }
+            $this->set('panelCounts', $panel['counts']);
+        }
+        $this->set('panelFilters', $panelFilters);
+
         $params = [
             'filters' => ['enabled', 'namespace', 'description'],
             'quickFilters' => ['namespace', 'description'],
@@ -41,7 +53,7 @@ class TaxonomiesController extends AppController
                 ]
             ],
             'afterFind' => function ($taxonomies) {
-                return $this->__tagCount($taxonomies);
+                return $this->Taxonomy->attachTagCounts($taxonomies);
             }
         ];
         $this->CRUD->index($params);
@@ -49,12 +61,15 @@ class TaxonomiesController extends AppController
             return $this->restResponsePayload;
         }
         $this->set('taxonomies', $this->viewVars['data']);
+        $this->set('taxonomyFacts', $this->Taxonomy->indexCardFacts(
+            Hash::extract($this->viewVars['data'], '{n}.Taxonomy.id')
+        ));
         $this->set('passedArgsArray', $this->passedArgs);
     }
 
     public function view($id)
     {
-        $taxonomy = $this->Taxonomy->getTaxonomy($id, $this->_isRest() || $this->theme === 'Overmind');
+        $taxonomy = $this->Taxonomy->getTaxonomy($id, true);
         if (empty($taxonomy)) {
             throw new NotFoundException(__('Taxonomy not found.'));
         }
@@ -66,16 +81,15 @@ class TaxonomiesController extends AppController
         $this->set('tag_count', count($taxonomy['entries']));
         $this->set('entries', $taxonomy['entries']);
 
-        if ($this->theme === 'Overmind') {
-            $railCards = new TaxonomyRailCards();
-            $this->set('railCards', RailCard::byId([
-                $railCards->inventory($taxonomy),
-                $railCards->slot('taxonomy-usage', $taxonomy['Taxonomy']['id']),
-                $railCards->freshness($taxonomy, $this->ACL->canUserAccess($this->Auth->user(), 'taxonomies', 'update')),
-            ]));
-        }
+        $railCards = new TaxonomyRailCards();
+        $this->set('railCards', RailCard::byId([
+            $railCards->vocabulary($taxonomy),
+            $railCards->slot('taxonomy-usage', $taxonomy['Taxonomy']['id']),
+            $railCards->freshness($taxonomy, $this->ACL->canUserAccess($this->Auth->user(), 'taxonomies', 'update')),
+        ]));
         $this->set('taxonomy', $taxonomy['Taxonomy']);
         $this->set('id', $taxonomy['Taxonomy']['id']);
+        $this->set('palette', $this->Taxonomy->declaredPalettes([$taxonomy['Taxonomy']['id']])[$taxonomy['Taxonomy']['id']] ?? []);
     }
 
     /**
@@ -95,8 +109,8 @@ class TaxonomiesController extends AppController
 
     public function taxonomy_tags($id)
     {
-        $urlparams = '';
         App::uses('CustomPaginationTool', 'Tools');
+        App::uses('TaxonomyTagFilters', 'Tools');
         $filter = isset($this->passedArgs['filter']) ? $this->passedArgs['filter'] : false;
         $taxonomy = $this->Taxonomy->getTaxonomy($id, true, $filter);
         if (empty($taxonomy)) {
@@ -104,10 +118,11 @@ class TaxonomiesController extends AppController
         }
         $this->loadModel('EventTag');
         $this->loadModel('AttributeTag');
+        $user = $this->Auth->user();
 
         $tagIds = array_column(array_column(array_column($taxonomy['entries'], 'existing_tag'), 'Tag'), 'id');
-        $eventCount = $this->EventTag->countForTags($tagIds, $this->Auth->user());
-        $attributeTags = $this->AttributeTag->countForTags($tagIds, $this->Auth->user());
+        $eventCount = $this->EventTag->countForTags($tagIds, $user);
+        $attributeTags = $this->AttributeTag->countForTags($tagIds, $user);
 
         foreach ($taxonomy['entries'] as $key => $value) {
             $count = 0;
@@ -120,28 +135,68 @@ class TaxonomiesController extends AppController
             $taxonomy['entries'][$key]['events'] = $count;
             $taxonomy['entries'][$key]['attributes'] = $count_a;
         }
+
+        $isRest = $this->_isRest();
+        $panelFilters = [];
+        $sort = 'tag';
+        if (!$isRest) {
+            // The page reads each entry's parts; it lists them in the
+            // taxonomy's own order unless asked otherwise
+            $predicates = $this->Taxonomy->predicateList($taxonomy['Taxonomy']['id']);
+            $taxonomy['entries'] = $this->Taxonomy->describeEntries($taxonomy, $predicates);
+            foreach ($taxonomy['entries'] as $key => $entry) {
+                $taxonomy['entries'][$key]['position'] = $key;
+            }
+            $sort = 'position';
+            $this->set('predicates', $predicates);
+            $scored = $twoLevel = false;
+            foreach ($taxonomy['entries'] as $entry) {
+                $scored = $scored || (isset($entry['numerical_value']) && is_numeric($entry['numerical_value']));
+                $twoLevel = $twoLevel || $entry['value'] !== null;
+            }
+            $this->set('scored', $scored);
+            $this->set('twoLevel', $twoLevel);
+
+            // The Filters panel: each facet's values counted beside the other filters
+            $panelFilters = TaxonomyTagFilters::fromParams($this->params['named']);
+            $panel = TaxonomyTagFilters::apply(
+                array_map([TaxonomyTagFilters::class, 'row'], $taxonomy['entries']),
+                $panelFilters
+            );
+            if ($panel['ids'] !== null) {
+                $taxonomy['entries'] = array_values(array_intersect_key($taxonomy['entries'], array_flip($panel['ids'])));
+            }
+            $this->set('panelCounts', $panel['counts']);
+        }
+        $this->set('panelFilters', $panelFilters);
+
         $customPagination = new CustomPaginationTool();
         $params = $customPagination->createPaginationRules($taxonomy['entries'], $this->passedArgs, 'TaxonomyEntry');
         if ($params['sort'] == 'id') {
-            $params['sort'] = 'tag';
+            $params['sort'] = $sort;
         }
-        $params['options'] = ['filter' => $filter];
+        $params['options'] = ['filter' => $filter] + $panelFilters;
         $this->params->params['paging'] = array($this->modelClass => $params);
         $params = $customPagination->applyRulesOnArray($taxonomy['entries'], $params, 'taxonomies');
-        if ($this->_isRest()) {
+        if ($isRest) {
             return $this->RestResponse->viewData($taxonomy, $this->response->type());
         }
 
-        if (isset($this->passedArgs['pages'])) {
-            $currentPage = $this->passedArgs['pages'];
-        } else {
-            $currentPage = 1;
+        // When an event the user can see last carried each tag of the page
+        $pageTagIds = [];
+        foreach ($taxonomy['entries'] as $entry) {
+            if (!empty($entry['events'])) {
+                $pageTagIds[] = (int)$entry['existing_tag']['Tag']['id'];
+            }
         }
-        $this->set('page', $currentPage);
+        $last = $this->EventTag->lastEventDateForTags($pageTagIds, $user);
+        foreach ($taxonomy['entries'] as $key => $entry) {
+            $tagId = (int)($entry['existing_tag']['Tag']['id'] ?? 0);
+            $taxonomy['entries'][$key]['last_event'] = isset($last[$tagId]) ? strtotime($last[$tagId]) : null;
+        }
 
         $this->set('entries', $taxonomy['entries']);
-        $this->set('urlparams', $urlparams);
-        $this->set('passedArgs', json_encode($this->passedArgs));
+        $this->set('passedArgs', JsonTool::encodeForScript($this->passedArgs));
         $this->set('passedArgsArray', $this->passedArgs);
         $this->set('taxonomy', $taxonomy['Taxonomy']);
         $this->set('id', $taxonomy['Taxonomy']['id']);
@@ -330,6 +385,9 @@ class TaxonomiesController extends AppController
 
     public function update()
     {
+        if (!$this->request->is('post')) {
+            throw new MethodNotAllowedException('This action is only accessible via POST requests.');
+        }
         $result = $this->Taxonomy->update();
         $fails = 0;
         $successes = 0;
@@ -377,7 +435,7 @@ class TaxonomiesController extends AppController
 
     public function addTag($taxonomy_id = false)
     {
-        if ($this->theme === 'Overmind') {
+        if (!$this->_isRest()) {
             $this->layout=false;
         }
         if ($this->request->is('get')) {
@@ -388,7 +446,7 @@ class TaxonomiesController extends AppController
                 throw new MethodNotAllowedException(__('Taxonomy ID or tag name must be provided.'));
             }
             if (empty($this->request->params['named']['name'])) {
-                if ($this->theme !== 'Overmind') {
+                if ($this->_isRest()) {
                     throw new MethodNotAllowedException(__('Taxonomy ID or tag name must be provided.'));
                 }
                 $taxonomy = $this->Taxonomy->find('first', [
@@ -404,7 +462,7 @@ class TaxonomiesController extends AppController
                     throw new NotFoundException(__('Taxonomy not found.'));
                 }
                 // Same counter as the index cell, so the two never disagree.
-                $counted = $this->__tagCount([$taxonomy])[0];
+                $counted = $this->Taxonomy->attachTagCounts([$taxonomy])[0];
                 $this->set('taxonomy', $counted['Taxonomy']);
                 $this->set('currentCount', $counted['current_count']);
                 $this->set('totalCount', $counted['total_count']);
@@ -508,7 +566,7 @@ class TaxonomiesController extends AppController
 
     public function disableTag($taxonomy_id = false)
     {
-        if ($this->theme === 'Overmind') {
+        if (!$this->_isRest()) {
             $this->layout=false;
         }
         if ($this->request->is('get')) {
@@ -525,11 +583,9 @@ class TaxonomiesController extends AppController
                  * question and the creation share this URL, so the confirmation
                  * form carries a token the POST can spend.
                  *
-                 * Only the BS5 index offers it — the legacy one still confirms
-                 * in the browser and has no view here — so any other theme
-                 * keeps the old complaint.
+                 * REST keeps the old complaint.
                  */
-                if ($this->theme !== 'Overmind') {
+                if ($this->_isRest()) {
                     throw new MethodNotAllowedException(__('Taxonomy ID or tag name must be provided.'));
                 }
                 $taxonomy = $this->Taxonomy->find('first', [
@@ -545,7 +601,7 @@ class TaxonomiesController extends AppController
                     throw new NotFoundException(__('Taxonomy not found.'));
                 }
                 // Same counter as the index cell, so the two never disagree.
-                $counted = $this->__tagCount([$taxonomy])[0];
+                $counted = $this->Taxonomy->attachTagCounts([$taxonomy])[0];
                 $this->set('taxonomy', $counted['Taxonomy']);
                 $this->set('currentCount', $counted['current_count']);
                 $this->set('totalCount', $counted['total_count']);
@@ -633,7 +689,7 @@ class TaxonomiesController extends AppController
             return $this->RestResponse->saveFailResponse('Taxonomy', 'toggleRequired', $id, 'Invalid Taxonomy', $this->response->type());
         }
         if ($this->request->is('post')) {
-            if ($this->theme !== 'Overmind') {
+            if ($this->_isRest()) {
                 $taxonomy['Taxonomy']['required'] = $this->request->data['Taxonomy']['required'];
             } else {
                 $taxonomy['Taxonomy']['required'] = !$taxonomy['Taxonomy']['required'];
@@ -656,7 +712,7 @@ class TaxonomiesController extends AppController
             }
         }
 
-        if ($this->theme !== 'Overmind') {
+        if ($this->_isRest()) {
             $this->set('required', !$taxonomy['Taxonomy']['required']);
             $this->set('id', $id);
             $this->autoRender = false;
@@ -675,7 +731,7 @@ class TaxonomiesController extends AppController
             return $this->RestResponse->saveFailResponse('Taxonomy', 'toggleHighlighted', $id, 'Invalid Taxonomy', $this->response->type());
         }
         if ($this->request->is('post')) {
-            if ($this->theme !== 'Overmind') {
+            if ($this->_isRest()) {
                 $taxonomy['Taxonomy']['highlighted'] = $this->request->data['Taxonomy']['highlighted'];
             } else {
                 $taxonomy['Taxonomy']['highlighted'] = !$taxonomy['Taxonomy']['highlighted'];
@@ -698,7 +754,7 @@ class TaxonomiesController extends AppController
             }
         }
 
-        if ($this->theme !== 'Overmind') {
+        if ($this->_isRest()) {
             $this->set('highlighted', !$taxonomy['Taxonomy']['highlighted']);
             $this->set('id', $id);
             $this->autoRender = false;
@@ -720,52 +776,6 @@ class TaxonomiesController extends AppController
         /** @var Log $log */
         $log = ClassRegistry::init('Log');
         $log->createLogEntry($this->Auth->user(), $action, 'Taxonomy', $modelId, $title, $change);
-    }
-
-    /**
-     * Attach tag counts.
-     * @param array $taxonomies
-     * @return array
-     */
-    private function __tagCount(array $taxonomies)
-    {
-        $tags = [];
-        foreach ($taxonomies as $taxonomyPos => $taxonomy) {
-            $total = 0;
-            foreach ($taxonomy['TaxonomyPredicate'] as $predicate) {
-                if (isset($predicate['TaxonomyEntry']) && !empty($predicate['TaxonomyEntry'])) {
-                    foreach ($predicate['TaxonomyEntry'] as $entry) {
-                        $tag = mb_strtolower($taxonomy['Taxonomy']['namespace'] . ':' . $predicate['value'] . '="' . $entry['value'] . '"');
-                        $tags[$tag] = $taxonomyPos;
-                        $total++;
-                    }
-                } else {
-                    $tag = mb_strtolower($taxonomy['Taxonomy']['namespace'] . ':' . $predicate['value']);
-                    $tags[$tag] = $taxonomyPos;
-                    $total++;
-                }
-            }
-            $taxonomies[$taxonomyPos]['total_count'] = $total;
-            $taxonomies[$taxonomyPos]['current_count'] = 0;
-            unset($taxonomies[$taxonomyPos]['TaxonomyPredicate']);
-        }
-
-        $this->loadModel('Tag');
-        $existingTags = $this->Tag->find('column', [
-            'fields' => ['Tag.name'],
-            'conditions' => $this->Tag->nameCondition(array_keys($tags)) + [
-                'hide_tag' => 0
-            ],
-        ]);
-
-        foreach ($existingTags as $existingTag) {
-            $existingTag = mb_strtolower($existingTag);
-            if (isset($tags[$existingTag])) {
-                $taxonomies[$tags[$existingTag]]['current_count']++;
-            }
-        }
-
-        return $taxonomies;
     }
 
     private function __search($value)

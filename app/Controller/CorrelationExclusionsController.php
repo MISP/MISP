@@ -75,7 +75,7 @@ class CorrelationExclusionsController extends AppController
             return $this->restResponsePayload;
         }
         $dropdownData = [];
-        if ($this->theme === "Overmind" && $this->request->is('ajax')) {
+        if ($this->request->is('ajax')) {
             $this->layout = false;
         }
         $this->set(compact('dropdownData'));
@@ -109,9 +109,7 @@ class CorrelationExclusionsController extends AppController
         $dropdownData = [
             'org_id' => $orgs
         ];
-        if($this->theme === "Overmind"){
-            $this->layout = false;
-        }
+        $this->layout = false;
         $this->set(compact('dropdownData'));
         $this->render('add');
     }

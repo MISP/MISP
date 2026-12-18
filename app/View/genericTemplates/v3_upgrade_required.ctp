@@ -1,6 +1,6 @@
 <?php
 $cake = 'sudo -u www-data app/Console/cake';
-$steps = [
+$hostSteps = [
     [
         'title' => __('Back up the database'),
         'commands' => [
@@ -26,7 +26,83 @@ $steps = [
         'note' => __('Restart whichever runs PHP for MISP: Apache with mod_php, or PHP-FPM, whose service name carries your PHP version. This clears the PHP caches that still hold the old database layout; until then, pages can fail and some changes are not saved.'),
     ],
 ];
-$guideUrl = 'https://github.com/MISP/MISP/blob/3.0_wip/docs/UPGRADE.md#attribute-values-move-to-a-value-table-misp-30';
+$dockerSteps = [
+    [
+        'title' => __('Back up the database'),
+        'commands' => [
+            'docker compose exec -T db sh -c \'mariadb-dump --single-transaction \\',
+            '  --routines --triggers -u"$MYSQL_USER" -p"$MYSQL_PASSWORD" \\',
+            '  --databases "$MYSQL_DATABASE"\' > misp-backup.sql',
+        ],
+        'note' => __('This uses the credentials of the %s container. If your database runs outside Docker, back it up the way you usually do. Check that the backup restores before you go on.', '<code>db</code>'),
+    ],
+    [
+        'title' => __('Get the new image'),
+        'commands' => ['docker compose pull'],
+        'note' => __('If your %s pins %s, set it to the latest release first.', '<code>.env</code>', '<code>CORE_RUNNING_TAG</code>'),
+    ],
+    [
+        'title' => __('Start MISP on the new image'),
+        'commands' => [
+            'docker compose up -d',
+            'docker compose logs -f misp-core',
+        ],
+        'note' => __('The MISP container runs the upgrade as it starts, and MISP stays offline until it is done. On a large instance this can take hours; the logs show how far it has got.'),
+    ],
+];
+// No -u: the image runs as its own (on OpenShift arbitrary) UID, which MISP.osuser matches.
+$dockerManual = 'docker exec -it <container_name> /var/www/MISP/app/Console/cake Admin runUpgrade';
+$guideUrl = 'https://github.com/MISP/MISP/blob/3.0/docs/UPGRADE.md#attribute-values-move-to-a-value-table-misp-30';
+$guideLink = '<a href="' . h($guideUrl) . '" target="_blank" rel="noopener">' . __('upgrade guide') . '</a>';
+$variants = [
+    'host' => [
+        'lead' => __('The MISP code on this instance is newer than its database. The upgrade only runs from the command line, and MISP stays unavailable until it is done.'),
+        'heading' => __('Upgrade steps'),
+        'toggle' => __('Not running MISP in Docker?'),
+        'intro' => __('Run these from the MISP installation directory (for example %s), as the user your web server runs as. The %s explains each step and what changes; it is also in %s in that directory.', '<code>/var/www/MISP</code>', $guideLink, '<code>docs/UPGRADE.md</code>'),
+        'steps' => $hostSteps,
+    ],
+    'docker' => [
+        'lead' => __('The MISP code in this container is newer than its database. The current MISP Docker image runs this upgrade by itself when the container starts, so this container was started from an older image.'),
+        'heading' => __('Get the new MISP image'),
+        'toggle' => __('Running MISP in Docker?'),
+        'intro' => __('Run these on the Docker host, in the directory that holds your %s. The %s explains what the upgrade changes.', '<code>docker-compose.yml</code>', $guideLink),
+        'steps' => $dockerSteps,
+        'outro' => [
+            'text' => __('Built your own image? Run the upgrade inside the container instead, then restart the containers.'),
+            'commands' => [$dockerManual, 'docker compose restart'],
+        ],
+    ],
+];
+// `/.dockerenv` is the reliable marker; the cgroup check only works on cgroup v1.
+$isDocker = file_exists('/.dockerenv');
+if (!$isDocker && is_readable('/proc/1/cgroup')) {
+    $isDocker = strpos((string)@file_get_contents('/proc/1/cgroup'), 'docker') !== false;
+}
+$primary = $variants[$isDocker ? 'docker' : 'host'];
+$alternate = $variants[$isDocker ? 'host' : 'docker'];
+$renderSteps = function (array $variant) {
+    ?>
+        <p class="note intro"><?= $variant['intro'] ?></p>
+        <ol>
+            <?php foreach ($variant['steps'] as $step): ?>
+            <li>
+                <h3><?= h($step['title']) ?></h3>
+                <pre><code><?= h(implode("\n", $step['commands'])) ?></code></pre>
+                <?php if (!empty($step['note'])): ?>
+                <p class="note"><?= $step['note'] ?></p>
+                <?php endif; ?>
+            </li>
+            <?php endforeach; ?>
+        </ol>
+        <?php if (!empty($variant['outro'])): ?>
+        <div class="outro">
+            <p class="note"><?= h($variant['outro']['text']) ?></p>
+            <pre><code><?= h(implode("\n", $variant['outro']['commands'])) ?></code></pre>
+        </div>
+        <?php endif; ?>
+    <?php
+};
 $started = $isSiteAdmin && ($progress['running'] || $progress['stopped'] || !$isLive);
 $duration = function ($seconds) {
     if ($seconds < 120) {
@@ -43,7 +119,7 @@ $duration = function ($seconds) {
 <head>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
-    <link rel="shortcut icon" href="<?= $baseurl ?>/img/favicon.png">
+    <link rel="shortcut icon" href="<?= $baseurl ?>/img/faviconOvermind.png">
     <title><?= h($title_for_layout), ' - ', h(Configure::read('MISP.title_text') ?: 'MISP') ?></title>
     <?php if ($started && ($progress['running'] || !$isLive)): ?>
     <meta http-equiv="refresh" content="15">
@@ -59,6 +135,8 @@ $duration = function ($seconds) {
             --warn-bg: #fff4e5;
             --warn-border: #f0a202;
             --warn-text: #7a4b00;
+            --info-bg: #e8f4fa;
+            --info-text: #0d4d66;
             --accent: #1b8db3;
         }
         @media (prefers-color-scheme: dark) {
@@ -72,6 +150,8 @@ $duration = function ($seconds) {
                 --warn-bg: #2b2112;
                 --warn-border: #d68f00;
                 --warn-text: #f7c873;
+                --info-bg: #132a35;
+                --info-text: #a6dcef;
                 --accent: #3fb5dc;
             }
         }
@@ -94,7 +174,7 @@ $duration = function ($seconds) {
         .logo img { height: 44px; width: auto; }
         h1 { margin: 24px 0 8px; font-size: 24px; }
         .lead { margin: 0 0 24px; color: var(--muted); font-size: 16px; }
-        .warning {
+        .warning, .duration {
             margin: 0 0 28px;
             padding: 14px 18px;
             background: var(--warn-bg);
@@ -102,8 +182,14 @@ $duration = function ($seconds) {
             border-radius: 4px;
             color: var(--warn-text);
         }
-        .warning strong { display: block; margin-bottom: 4px; font-size: 16px; }
-        .warning p { margin: 0; }
+        .duration {
+            margin-bottom: 12px;
+            background: var(--info-bg);
+            border-left-color: var(--accent);
+            color: var(--info-text);
+        }
+        .warning strong, .duration strong { display: block; margin-bottom: 4px; font-size: 16px; }
+        .warning p, .duration p { margin: 0; }
         h2 { margin: 0 0 12px; font-size: 17px; }
         ol { margin: 0; padding: 0; list-style: none; counter-reset: step; }
         li { position: relative; padding: 0 0 18px 40px; counter-increment: step; }
@@ -137,6 +223,11 @@ $duration = function ($seconds) {
         p code { padding: 1px 4px; background: var(--code-bg); border-radius: 3px; font-size: 13px; }
         .note { margin: 6px 0 0; color: var(--muted); font-size: 14px; }
         .note.intro { margin: -6px 0 16px; }
+        .outro { margin: 0 0 20px; }
+        .outro .note { margin: 0 0 6px; }
+        details.alternate { margin: 0 0 18px; padding: 12px 16px; border: 1px solid var(--border); border-radius: 6px; }
+        details.alternate summary { cursor: pointer; color: var(--accent); font-weight: 600; }
+        details.alternate[open] summary { margin-bottom: 16px; }
         a { color: var(--accent); }
         .progress { margin: 0 0 28px; padding: 16px 18px; border: 1px solid var(--border); border-radius: 6px; }
         .progress h2 { margin-bottom: 10px; }
@@ -164,7 +255,7 @@ $duration = function ($seconds) {
         <p class="lead"><?= h($message) ?></p>
         <p class="footer"><a href="<?= $baseurl ?>/users/logout"><?= __('Log out') ?></a></p>
         <?php else: ?>
-        <p class="lead"><?= __('The MISP code on this instance is newer than its database. The rest of the upgrade can take hours, so it only runs from the command line. MISP stays unavailable until it is done.') ?></p>
+        <p class="lead"><?= h($primary['lead']) ?></p>
 
         <?php if ($started): ?>
         <section class="progress" aria-live="polite">
@@ -199,24 +290,24 @@ $duration = function ($seconds) {
         </section>
         <?php endif; ?>
 
+        <div class="duration">
+            <strong><?= __('The upgrade can take a long time.') ?></strong>
+            <p><?= __('Depending on the size of the database, it runs from a few minutes to several hours, and MISP is unavailable the whole time. Plan for the downtime, and let it finish.') ?></p>
+        </div>
+
         <div class="warning" role="alert">
             <strong><?= __('This is a one-way process. Make a database backup first.') ?></strong>
             <p><?= __('Once upgraded, the database can no longer be used by the previous MISP version, and it cannot be downgraded. The only way back is to restore a backup taken before the upgrade.') ?></p>
         </div>
 
-        <h2><?= __('Upgrade steps') ?></h2>
-        <p class="note intro"><?= __('Run these from the MISP installation directory (for example %s), as the user your web server runs as. The %s explains each step and what changes; it is also in %s in that directory.', '<code>/var/www/MISP</code>', '<a href="' . h($guideUrl) . '" target="_blank" rel="noopener">' . __('upgrade guide') . '</a>', '<code>docs/UPGRADE.md</code>') ?></p>
-        <ol>
-            <?php foreach ($steps as $step): ?>
-            <li>
-                <h3><?= h($step['title']) ?></h3>
-                <pre><code><?= h(implode("\n", $step['commands'])) ?></code></pre>
-                <?php if (!empty($step['note'])): ?>
-                <p class="note"><?= $step['note'] ?></p>
-                <?php endif; ?>
-            </li>
-            <?php endforeach; ?>
-        </ol>
+        <h2><?= h($primary['heading']) ?></h2>
+        <?php $renderSteps($primary); ?>
+
+        <details class="alternate">
+            <summary><?= h($alternate['toggle']) ?></summary>
+            <h2><?= h($alternate['heading']) ?></h2>
+            <?php $renderSteps($alternate); ?>
+        </details>
 
         <p class="footer"><?= __('This page goes away by itself once the upgrade has finished.') ?> <a href="<?= $baseurl ?>/users/logout"><?= __('Log out') ?></a></p>
         <?php endif; ?>

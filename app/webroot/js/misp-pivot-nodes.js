@@ -54,19 +54,19 @@ window.MispPivotNodes = (function () {
             canvas: '#171719', surface: '#252527', surfaceInset: '#313132',
             line: '#454547', ink: '#ECECED', ink2: '#B5B5B5', ink3: '#868687',
             event:     { core: '#1892B1', ink: '#1892B1', inkHi: '#41AECE',
-                         onCore: '#0B0B0C', wash: '#172B31', hair: '#174E5D' },
+                         onCore: '#FFFFFF', wash: '#172B31', hair: '#174E5D' },
             object:    { core: '#8A7A73', ink: '#8E7E77', inkHi: '#AEA09A',
-                         onCore: '#0B0B0C', wash: '#292727', hair: '#4B4442' },
+                         onCore: '#FFFFFF', wash: '#292727', hair: '#4B4442' },
             attribute: { core: '#6C9400', ink: '#6C9400', inkHi: '#87B134',
-                         onCore: '#0B0B0C', wash: '#252B15', hair: '#3D4F0E' },
+                         onCore: '#FFFFFF', wash: '#252B15', hair: '#3D4F0E' },
             galaxy:    { core: '#8B5CF6', ink: '#9163FE', inkHi: '#AB91FF',
-                         onCore: '#0B0B0C', wash: '#2A223C', hair: '#4B367C' },
+                         onCore: '#FFFFFF', wash: '#2A223C', hair: '#4B367C' },
             tag:       { core: '#DB6A47', ink: '#DB6A47', inkHi: '#F5815E',
-                         onCore: '#0B0B0C', wash: '#362420', hair: '#6F3C2E' },
+                         onCore: '#FFFFFF', wash: '#362420', hair: '#6F3C2E' },
             feed:      { core: '#D4A017', ink: '#D4A017', inkHi: '#E8C04A',
-                         onCore: '#0B0B0C', wash: '#2F2915', hair: '#5E4B14' },
+                         onCore: '#FFFFFF', wash: '#2F2915', hair: '#5E4B14' },
             server:    { core: '#D0539F', ink: '#D0539F', inkHi: '#E08FC0',
-                         onCore: '#0B0B0C', wash: '#2F1F2A', hair: '#5D2E4C' },
+                         onCore: '#FFFFFF', wash: '#2F1F2A', hair: '#5D2E4C' },
             mono: ['#766C9D', '#9B6269', '#966947', '#52815E', '#45836B', '#996274'],
             alarm: '#DC3545', meterTrack: '#454547', meterFill: '#B5B5B5',
             provInk: '#B5B5B5', badgeBg: '#313132', badgeInk: '#ECECED',
@@ -87,19 +87,19 @@ window.MispPivotNodes = (function () {
             canvas: '#FFFFFF', surface: '#FFFFFF', surfaceInset: '#F0F0F0',
             line: '#CECECE', ink: '#1F1F1F', ink2: '#59595A', ink3: '#767676',
             event:     { core: '#1892B1', ink: '#00809C', inkHi: '#006278',
-                         onCore: '#0B0B0C', wash: '#EAF5F8', hair: '#B5DCE6' },
+                         onCore: '#FFFFFF', wash: '#EAF5F8', hair: '#B5DCE6' },
             object:    { core: '#524948', ink: '#524948', inkHi: '#524948',
                          onCore: '#FFFFFF', wash: '#EFEFEF', hair: '#C8C5C4' },
             attribute: { core: '#6E9600', ink: '#5D8000', inkHi: '#466200',
-                         onCore: '#0B0B0C', wash: '#F2F6E8', hair: '#D1DDAD' },
+                         onCore: '#FFFFFF', wash: '#F2F6E8', hair: '#D1DDAD' },
             galaxy:    { core: '#8B5CF6', ink: '#8555EF', inkHi: '#6B34CE',
-                         onCore: '#0B0B0C', wash: '#F5F0FE', hair: '#DACBFC' },
+                         onCore: '#FFFFFF', wash: '#F5F0FE', hair: '#DACBFC' },
             tag:       { core: '#DB6A47', ink: '#C15330', inkHi: '#A0340C',
-                         onCore: '#0B0B0C', wash: '#FCF2EE', hair: '#F3CFC4' },
+                         onCore: '#FFFFFF', wash: '#FCF2EE', hair: '#F3CFC4' },
             feed:      { core: '#D4A017', ink: '#8A6500', inkHi: '#6B4E00',
-                         onCore: '#0B0B0C', wash: '#FBF5E4', hair: '#EEDCA6' },
+                         onCore: '#FFFFFF', wash: '#FBF5E4', hair: '#EEDCA6' },
             server:    { core: '#D0539F', ink: '#A02C73', inkHi: '#80235C',
-                         onCore: '#0B0B0C', wash: '#FAEEF5', hair: '#EDBEDB' },
+                         onCore: '#FFFFFF', wash: '#FAEEF5', hair: '#EDBEDB' },
             mono: ['#655B8A', '#885159', '#835836', '#41704E', '#33715A', '#865163'],
             alarm: '#DC3545', meterTrack: '#CECECE', meterFill: '#59595A',
             provInk: '#59595A', badgeBg: '#F0F0F0', badgeInk: '#1F1F1F',
@@ -2884,8 +2884,8 @@ window.MispPivotNodes = (function () {
            -------------------------------------------------------------- */
         taxonomy: {
 
-            /* sel-taxonomy-s-misp. Not a proposal — a reproduction. MISP
-               already renders tags as graph nodes in event-graph.js: a box
+            /* sel-taxonomy-s-misp. Not a proposal — a reproduction. MISP's
+               classic event graph drew tags as nodes: a box
                with background AND border both set to the tag's raw colour,
                bold text in TextColourHelper::getTextColour, borderRadius 6. At
                32px there is no room for the name, so what survives is the bare
@@ -2893,7 +2893,7 @@ window.MispPivotNodes = (function () {
                honest result: tlp:white, the most-used tag on the instance,
                becomes a white square.
 
-               Native, because that is literally what event-graph.js does: the
+               Native, because that is literally what that graph did: the
                colour is the shape's fill and its stroke, and the initials are
                pivotick's own `text`. */
             S: {
@@ -3100,7 +3100,7 @@ window.MispPivotNodes = (function () {
         /* Taxonomy S is deliberately not here. Its `text` channel is already
            spent on the three initials inside the swatch, there is only one
            such channel, and that renderer is a faithful reproduction of what
-           event-graph.js draws today — initials included. Labelling it means
+           the classic event graph drew — initials included. Labelling it means
            choosing to lose them. The line, if that trade is ever wanted:
              attachLabel('taxonomy', function (d) { return (d && d.name) || ''; }); */
     }
@@ -3114,10 +3114,11 @@ window.MispPivotNodes = (function () {
 
        nw  WARNINGLIST HIT — attributes (and objects, see below). `warnings[]`
            is already in the JSON the explorer fetches: view() sets
-           includeWarninglistHits unconditionally (EventsController.php:1853).
+           includeWarninglistHits unconditionally (__viewEventConditions).
            MISP marks these with fa-exclamation-triangle
-           (row_attribute.ctp:59) and separates the two categories by colour
-           (main.css: .false_positive red, .known_identifier orange). Both the
+           (Attributes/value_flags.ctp), and the classic event view split
+           the two categories by colour (main.css: .false_positive red,
+           .known_identifier orange). Both the
            mark and the split are reproduced. The distinction is the point —
            `false_positive` means MISP thinks this is probably benign, which
            is a reason not to pivot; `known` is merely informational.

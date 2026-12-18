@@ -1,7 +1,7 @@
 /* Overmind events index — table view (the event_* field elements), on top of
    the shared ix-table look in index-table.css. Shared pieces (state, markings,
    org tile, chips, distribution, popover) are the card's dk- classes in
-   events-index-cards.css. */
+   index-cards.css. */
 
 .te-index { --te-top: 0px; }
 
@@ -61,7 +61,7 @@
 .te-index .te-table .te-c-sel .checkbox-actions-wrapper { display: flex !important; }
 
 /* rows */
-.te-index .te-table tbody tr.te-row { height: var(--ix-row-h); cursor: pointer; }
+.te-index .te-table tbody tr.te-row { height: var(--ix-row-h); }
 .te-index .te-table tbody tr.te-row > td { max-height: var(--ix-row-h); background-color: var(--ix-bg); }
 .te-index .te-table tbody tr.te-row:hover > td,
 .te-index .te-table tbody tr.te-row:focus-within > td { background-color: var(--ix-hover); }
@@ -78,25 +78,34 @@
 
 /* id, title */
 .te-index .te-table td.te-c-id > div { display: block !important; }
-.te-index .te-table td.te-c-id a {
-    font-family: var(--bs-font-monospace); font-size: .75rem; font-weight: 400;
+/* a link, or plain text where the row has no page (Fields/id without a url) */
+.te-index .te-table td.te-c-id :is(a, .idx-id) {
+    font-family: var(--bs-font-monospace); font-size: .75rem; font-weight: 400 !important;
     color: var(--bs-secondary-color) !important; text-decoration: none !important; font-variant-numeric: tabular-nums;
 }
-.te-index .te-table tr:hover td.te-c-id a { color: var(--bs-body-color) !important; }
+.te-index .te-table tr:hover td.te-c-id :is(a, .idx-id) { color: var(--bs-body-color) !important; }
 .te-titlewrap { display: flex; align-items: center; gap: 5px; min-width: 0; }
-.te-title { min-width: 0; overflow: hidden; text-overflow: ellipsis; color: var(--bs-body-color); font-weight: 600; text-decoration: none; }
-.te-title:hover, tr:hover .te-title { color: color-mix(in srgb, var(--dk-accent) 72%, var(--bs-body-color)); }
+.te-title { min-width: 0; overflow: hidden; text-overflow: ellipsis; color: var(--bs-link-color); font-weight: 600; text-decoration: none; }
+.te-title:hover { color: var(--bs-link-hover-color); text-decoration: underline; }
 .te-title:focus-visible { outline: 2px solid var(--dk-accent); outline-offset: 1px; border-radius: 2px; }
+/* The title is the row's link: the orgs beside it read as plain text until hovered. */
+.te-index .te-table a.org-id-name { color: var(--bs-body-color); font-weight: 400; }
+.te-index .te-table a.org-id-name:hover { color: var(--bs-link-hover-color); }
 .te-extmark { flex: none; font-size: .7rem; color: var(--bs-tertiary-color); cursor: default; }
 
-/* org */
-.te-org { display: flex; align-items: center; gap: 7px; min-width: 0; }
-.te-org .dk-logo { width: 20px; height: 20px; border-radius: 4px; }
-.te-org .dk-logo img { max-width: 20px; max-height: 20px; }
-.te-org .dk-logo.is-mono { font-size: 8.5px; }
-.te-org a { min-width: 0; overflow: hidden; text-overflow: ellipsis; color: var(--bs-body-color); text-decoration: none; }
-.te-org a:hover { color: var(--dk-accent); text-decoration: underline; }
-.te-org .dk-grade { margin-left: auto; }
+/* proposals (the proposal index): count, then the proposing orgs' tiles */
+.te-prop { display: inline-flex; align-items: center; gap: 6px; min-width: 0; color: var(--bs-body-color); text-decoration: none; white-space: nowrap; }
+.te-prop > i { font-size: .8rem; color: var(--bs-tertiary-color); }
+.te-prop b { font-weight: 650; font-variant-numeric: tabular-nums; }
+.te-prop:hover b { color: var(--dk-accent); text-decoration: underline; }
+.te-prop-orgs { display: inline-flex; align-items: center; margin-left: 2px; }
+.te-prop-orgs .dk-logo { width: 18px; height: 18px; border-radius: 4px; box-shadow: 0 0 0 2px var(--bs-body-bg); }
+.te-prop-orgs .dk-logo + .dk-logo { margin-left: -3px; }
+.te-prop-orgs .dk-logo img { max-width: 18px; max-height: 18px; }
+.te-prop-orgs .dk-logo.is-mono { font-size: 7.5px; }
+.te-prop-more { margin-left: 5px; font-size: .7rem; color: var(--bs-secondary-color); }
+/* ...which the extras column then leaves out */
+.te-index.is-proposals .te-table .dk-x-proposals { display: none; }
 .te-quiet { color: var(--bs-secondary-color); }
 .te-faint { color: var(--bs-tertiary-color); }
 
@@ -119,20 +128,38 @@
 .te-index .te-table .te-lane.te-c-classif { border-right: 1px solid var(--te-lane-line); }
 .te-ctx { display: flex; align-items: center; gap: 4px; height: 22px; overflow: hidden; min-width: 0; }
 .te-ctx .dk-chip { height: 20px; max-width: 100%; padding: 0 6px; }
-.te-ctx .dk-chip.is-tid, .te-ctx .dk-chip.is-mit { padding: 0 5px; }
 .te-ctx .dk-chip.is-tag { padding-left: 5px; }
 .te-ctx .dk-chip.dk-pref { padding-right: 10px; }
-.te-tn {
-    flex: none; min-width: 1.6em; padding-right: 2px; text-align: right;
-    font-size: .74rem; font-weight: 700; font-variant-numeric: tabular-nums; color: var(--dk-gx-ink); cursor: default;
-}
 .te-ctx .dk-more { flex: none; position: relative; z-index: 2; padding: 0 3px; }
 .te-index .te-table tbody tr.te-row > td.te-lane.is-popped { background-color: color-mix(in srgb, var(--dk-accent) 7%, var(--ix-bg)); }
+/* a lane ending in a + menu (Fields/event_lane `add`: the attribute tables) */
+.te-lane-in { display: flex; align-items: center; gap: 4px; min-width: 0; }
+.te-lane-in > .te-ctx { flex: 1 1 auto; }
+.te-add { flex: none; }
+.te-add-btn {
+    display: inline-grid; place-items: center; width: 20px; height: 20px; padding: 0;
+    border: 1px dashed var(--ix-line, var(--bs-border-color)); border-radius: 5px;
+    background: transparent; color: var(--bs-secondary-color); font-size: .66rem;
+}
+.te-add-btn:hover, .te-add-btn[aria-expanded="true"] {
+    border-style: solid; border-color: var(--dk-accent); color: var(--dk-accent);
+    background: color-mix(in srgb, var(--dk-accent) 8%, transparent);
+}
+.te-add-btn:focus-visible { outline: 2px solid var(--dk-accent); outline-offset: 1px; }
+@media (hover: hover) {
+    .ix-table td .te-add-btn { opacity: 0; }
+    .ix-table tr:hover .te-add-btn,
+    .ix-table tr:focus-within .te-add-btn,
+    .ix-table .te-add-btn[aria-expanded="true"] { opacity: 1; }
+}
 
 /* counts */
 .te-num { text-align: right; font-variant-numeric: tabular-nums; }
 .te-index .te-table td.te-num { font-weight: 600; }
 .te-zero { color: var(--bs-tertiary-color); font-weight: 400; opacity: .7; }
+.te-count, .te-count:hover { color: inherit; text-decoration: none; }
+.te-count:focus-visible { outline: 2px solid var(--dk-accent); outline-offset: 1px; border-radius: 2px; }
+.te-pending { color: var(--bs-tertiary-color); font-weight: 400; }
 .te-xtra { display: flex; gap: 7px; align-items: center; color: var(--bs-secondary-color); font-variant-numeric: tabular-nums; font-size: .76rem; overflow: hidden; }
 .te-xtra > * { display: inline-flex; align-items: center; gap: 3px; flex: none; cursor: default; }
 .te-xtra .misp-icon { width: 13px; height: 13px; }

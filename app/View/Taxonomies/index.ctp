@@ -1,161 +1,249 @@
-<div class="taxonomies index">
-<?= $this->element('/genericElements/IndexTable/index_table', ['data' => array(
-    'title' => __('Taxonomies'),
-    'data' => $taxonomies,
-    'top_bar' => array(
-        'children' => array(
-            array(
-                'type' => 'simple',
-                'children' => array(
-                    array(
-                        'url' => $baseurl . '/taxonomies/index',
-                        'text' => __('All'),
-                        'active' => !isset($passedArgsArray['enabled']),
-                    ),
-                    array(
-                        'url' => $baseurl . '/taxonomies/index/enabled:1',
-                        'text' => __('Enabled'),
-                        'active' => isset($passedArgsArray['enabled']) && $passedArgsArray['enabled'] === "1",
-                    ),
-                    array(
-                        'url' => $baseurl . '/taxonomies/index/enabled:0',
-                        'text' => __('Disabled'),
-                        'active' => isset($passedArgsArray['enabled']) && $passedArgsArray['enabled'] === "0",
-                    )
-                )
-            ),
-            array(
-                'type' => 'search',
-                'button' => __('Filter'),
-                'placeholder' => __('Enter value to search'),
-                'searchKey' => 'value',
-            )
-        )
-    ),
-    'fields' => array(
-        array(
-            'name' => __('ID'),
-            'sort' => 'id',
-            'class' => 'short',
-            'data_path' => 'Taxonomy.id'
-        ),
-        array(
-            'name' => __('Namespace'),
-            'sort' => 'namespace',
-            'class' => 'short',
-            'data_path' => 'Taxonomy.namespace'
-        ),
-        array(
-            'name' => __('Description'),
-            'sort' => 'description',
-            'data_path' => 'Taxonomy.description'
-        ),
-        array(
-            'name' => __('Version'),
-            'sort' => 'version',
-            'class' => 'short',
-            'data_path' => 'Taxonomy.version'
-        ),
-        array(
-            'name' => __('Enabled'),
-            'element' => 'boolean',
-            'sort' => 'enabled',
-            'class' => 'short',
-            'data_path' => 'Taxonomy.enabled',
-        ),
-        array(
-            'name' => __('Required'),
-            'element' => 'toggle',
-            'url' => $baseurl . '/taxonomies/toggleRequired',
-            'url_params_data_paths' => array(
-                'Taxonomy.id'
-            ),
-            'sort' => 'required',
-            'class' => 'short',
-            'data_path' => 'Taxonomy.required',
-            'disabled' => !$isSiteAdmin,
-        ),
-        array(
-            'name' => __('Highlighted'),
-            'element' => 'toggle',
-            'url' => $baseurl . '/taxonomies/toggleHighlighted',
-            'url_params_data_paths' => array(
-                'Taxonomy.id'
-            ),
-            'sort' => 'highlighted',
-            'class' => 'short',
-            'data_path' => 'Taxonomy.highlighted',
-            'disabled' => !$isSiteAdmin,
-        ),
-        array(
-            'name' => __('Active Tags'),
-            'element' => 'custom',
-            'class' => 'shortish',
-            'function' => function (array $item) use ($isSiteAdmin) {
-                $content = '<strong>' . h($item['current_count']) . '</strong> / ' . h($item['total_count']);
-                if ($item['current_count'] != $item['total_count'] && $isSiteAdmin && $item['Taxonomy']['enabled']) {
-                    $content .= ' (' . $this->Form->postLink(__('enable all'), array('action' => 'addTag', h($item['Taxonomy']['id'])), array('title' => __('Enable all tags')), __('Are you sure you want to enable every tag associated to this taxonomy?')) . ')';
-                }
-                return $content;
-            }
-        ),
-    ),
-    'actions' => array(
-        array(
-            'title' => __('Enable'),
-            'icon' => 'play',
-            'postLink' => true,
-            'url' => $baseurl . '/taxonomies/enable',
-            'url_params_data_paths' => ['Taxonomy.id'],
-            'postLinkConfirm' => __('Are you sure you want to enable this taxonomy library?'),
-            'complex_requirement' => array(
-                'function' => function ($row, $options) use ($isSiteAdmin) {
-                    return $isSiteAdmin && !$options['datapath']['enabled'];
-                },
-                'options' => array(
-                    'datapath' => array(
-                        'enabled' => 'Taxonomy.enabled'
-                    )
-                )
-            ),
-        ),
-        array(
-            'title' => __('Disable'),
-            'icon' => 'stop',
-            'postLink' => true,
-            'url' => $baseurl . '/taxonomies/disable',
-            'url_params_data_paths' => ['Taxonomy.id'],
-            'postLinkConfirm' => __('Are you sure you want to disable this taxonomy library?'),
-            'complex_requirement' => array(
-                'function' => function ($row, $options) use ($isSiteAdmin) {
-                    return $isSiteAdmin && $options['datapath']['enabled'];
-                },
-                'options' => array(
-                    'datapath' => array(
-                        'enabled' => 'Taxonomy.enabled'
-                    )
-                )
-            ),
-        ),
-        array(
-            'onclick' => "deleteObject('taxonomies', 'delete', '[onclick_params_data_path]', '[onclick_params_data_path]');",
-            'onclick_params_data_path' => 'Taxonomy.id',
-            'icon' => 'trash',
-            'title' => __('Delete taxonomy'),
-            'requirement' => $isSiteAdmin,
-        ),
-        array(
-            'url' => $baseurl . '/taxonomies/view',
-            'url_params_data_paths' => array(
-                'Taxonomy.id'
-            ),
-            'icon' => 'eye',
-            'title' => __('View taxonomy'),
-            'dbclickAction' => true,
-        )
-    )
-)
+<?php
+// Title of the index displayed in the header section, leaving it empty will fallback to controller name
+$headerTitle = __('');
+
+// Description displayed under the title in the header section, leave empty if not needed
+$headerDescription = __('');
+
+// Actions displayed as buttons in the header section, leave empty if not needed
+$headerActions = [];
+if ($this->Acl->canAccess('taxonomies', 'add')) {
+    $headerActions[] = [
+        'type' => 'action',
+        'label' => __('Update Taxonomies'),
+        'icon' => 'sync',
+        'url' => $baseurl . '/taxonomies/update'
+    ];
+}
+
+$this->set('headerTitle', $headerTitle);
+$this->set('headerDescription', $headerDescription);
+$this->set('headerActions', $headerActions);
+
+/*
+ * The Filters panel's lists (TaxonomyIndexFilters): each value with the
+ * taxonomies it keeps beside the other filters.
+ */
+App::uses('TaxonomyIndexFilters', 'Tools');
+$panelCounts = $panelCounts ?? [];
+$panelFilters = $panelFilters ?? [];
+$line = function ($icon, $text, $class = '') {
+    return '<i class="fa-fw ' . h($icon) . ($class ? ' ' . h($class) : '') . '" aria-hidden="true"></i><span>' . h($text) . '</span>';
+};
+$none = function ($text) {
+    return '<span class="text-body-secondary fst-italic">' . h($text) . '</span>';
+};
+$panelList = function ($name, $label, $icon, $group, array $labels, array $html) use ($panelCounts, $panelFilters) {
+    return TaxonomyIndexFilters::panelList(
+        $panelCounts[$name] ?? [],
+        $panelFilters[$name] ?? null,
+        compact('name', 'label', 'icon', 'group', 'labels', 'html') + ['always' => true]
+    );
+};
+$groupInstance = __('On this instance');
+$groupTags = __('Tags');
+$panelLists = array_values(array_filter([
+    $panelList('enabled', __('Enabled'), 'fas fa-power-off', $groupInstance, [
+        '1' => __('Enabled'),
+        '0' => __('Disabled'),
+    ], [
+        '1' => $line('fas fa-check-circle', __('Enabled'), 'text-success'),
+        '0' => $line('fas fa-times-circle', __('Disabled'), 'text-danger'),
+    ]),
+    $panelList('required', __('Required'), 'fas fa-asterisk', $groupInstance, [
+        '1' => __('Required'),
+        '0' => __('Not required'),
+    ], [
+        '1' => $line('fas fa-asterisk', __('Required on events')),
+        '0' => $none(__('Not required')),
+    ]),
+    $panelList('highlighted', __('Highlighted'), 'fas fa-highlighter', $groupInstance, [
+        '1' => __('Highlighted'),
+        '0' => __('Not highlighted'),
+    ], [
+        '1' => $line('fas fa-highlighter', __('Highlighted on events')),
+        '0' => $none(__('Not highlighted')),
+    ]),
+    $panelList('tags', __('Active tags'), 'fas fa-tags', $groupTags, [
+        'all' => __('Every tag exists'),
+        'some' => __('Some tags exist'),
+        'none' => __('No tag exists'),
+    ], [
+        'all' => $line('fas fa-circle-check', __('Every tag exists'), 'text-success'),
+        'some' => $line('fas fa-circle-half-stroke', __('Some tags exist'), 'text-primary'),
+        'none' => $none(__('No tag exists yet')),
+    ]),
+    $panelList('exclusive', __('Mutually exclusive'), 'fas fa-code-fork', $groupTags, [
+        'taxonomy' => __('The whole taxonomy'),
+        'predicates' => __('Within some predicates'),
+        'none' => __('No'),
+    ], [
+        'taxonomy' => $line('fas fa-lock', __('One tag of the whole taxonomy')),
+        'predicates' => $line('fas fa-code-fork', __('One tag per exclusive predicate')),
+        'none' => $none(__('Tags combine freely')),
+    ]),
+]));
+
+// The card view draws its own card (Taxonomies/index_card).
+$fields = [
+    [
+        'element' => 'checkbox',
+        'data_path' => 'Taxonomy.id',
+        'enable_path' => 'Taxonomy.enabled',
+        'require_path' => 'Taxonomy.required',
+        'highlight_path' => 'Taxonomy.highlighted',
+        'card_section' => 'selector',
+    ],
+    [
+        'name' => __('ID'),
+        'sort' => 'Taxonomy.id',
+        'data_path' => 'Taxonomy.id',
+        'element' => 'id',
+        'url' => $baseurl . '/taxonomies/view/%id%',
+        'display_in' => ['table'],
+    ],
+    [
+        'name' => __('Namespace'),
+        'sort' => 'Taxonomy.namespace',
+        'data_path' => 'Taxonomy.namespace, Taxonomy.description',
+        'element' => 'taxonomy_name',
+        'link_to_view' => true,
+        'display_in' => ['table'],
+    ],
+    [
+        'name' => __('Provided by'),
+        'element' => 'taxonomy_source',
+        'display_in' => ['table'],
+    ],
+    [
+        'name' => __('Version'),
+        'data_path' => 'Taxonomy.version',
+        'element' => 'version',
+        'display_in' => ['table'],
+    ],
+    [
+        'name' => __('Enabled'),
+        'sort' => 'Taxonomy.enabled',
+        'data_path' => 'Taxonomy.enabled',
+        'element' => 'enabled',
+        'display_in' => ['table'],
+    ],
+    [
+        'name' => __('Required'),
+        'sort' => 'Taxonomy.required',
+        'data_path' => 'Taxonomy.required',
+        'element' => 'required',
+        'display_in' => ['table'],
+    ],
+    [
+        'name' => __('Highlighted'),
+        'sort' => 'Taxonomy.highlighted',
+        'data_path' => 'Taxonomy.highlighted',
+        'element' => 'highlighted',
+        'display_in' => ['table'],
+    ],
+    [
+        'name' => __('Active Tags'),
+        'element' => 'taxonomy_active_tags',
+        'display_in' => ['table'],
+    ],
+    [
+        'name' => __('Actions'),
+        'element' => 'row_actions',
+        'data_path' => 'Taxonomy.id',
+        'enable_path' => 'Taxonomy.enabled',
+        'require_path' => 'Taxonomy.required',
+        'highlight_path' => 'Taxonomy.highlighted',
+        'card_section' => 'extra',
+        'actions' => [
+            [
+                'type' => 'navigate',
+                'label' => __('View'),
+                'icon' => 'eye',
+                'url' => $baseurl . '/taxonomies/view/%id%'
+            ],
+            [
+                'type' => 'divider',
+                'url' => '#',
+                'requirement' => $isSiteAdmin
+            ],
+            [
+                'type' => 'toggle',
+                'label_on' => __('Disable'),
+                'label_off' => __('Enable'),
+                'icon_on' => 'stop',
+                'icon_off' => 'play',
+                'url' => '/taxonomies/%action%/%id%',
+                'state_path' => 'Taxonomy.enabled',
+                'action_on' => 'toggleEnable',
+                'action_off' => 'toggleEnable',
+                'requirement' => $isSiteAdmin
+            ],
+            [
+                'type' => 'toggle',
+                'label_on' => __('Optional'),
+                'label_off' => __('Require'),
+                'icon_on' => 'question',
+                'icon_off' => 'asterisk',
+                'url' => '/taxonomies/%action%/%id%',
+                'state_path' => 'Taxonomy.required',
+                'action_on' => 'toggleRequired',
+                'action_off' => 'toggleRequired',
+                'requirement' => $isSiteAdmin
+            ],
+            [
+                'type' => 'toggle',
+                'label_on' => __('Remove Highlight'),
+                'label_off' => __('Highlight'),
+                'icon_on' => 'down-long',
+                'icon_off' => 'highlighter',
+                'url' => '/taxonomies/%action%/%id%',
+                'state_path' => 'Taxonomy.highlighted',
+                'action_on' => 'toggleHighlighted',
+                'action_off' => 'toggleHighlighted',
+                'requirement' => $isSiteAdmin
+            ]
+        ]
+    ],
+];
+
+echo $this->element('genericElements/assetLoader', [
+    'css' => ['index-cards', 'taxonomies-index'],
+    'js' => ['events-index-cards'],
 ]);
-?>
-</div>
-<?= $this->element('/genericElements/SideMenu/side_menu', array('menuList' => 'taxonomies', 'menuItem' => 'index'));
+// The events index's cards and grid (index-cards.css) hang off .dk-index
+echo '<div class="dk-index txk-index">';
+echo $this->element('genericElementsBS5/IndexTable/scaffold', [
+    'scaffold_data' => [
+        'data' => [
+            'data' => $data,
+            'card_element' => 'Taxonomies/index_card',
+            'filter_bar' => [
+                'pull' => 'right',
+                'children' => [
+                    [
+                        'type' => 'search',
+                        'button' => 'Search',
+                        'placeholder' => 'Search by taxonomies name',
+                        'name'        => 'value',
+                        'mode'        => 'legacy',
+                    ],
+                    [
+                        'type' => 'more_filters',
+                        'label' => __('More filters'),
+                        'children' => $panelLists,
+                    ],
+                ],
+                'delete' => '/deleteSelection',
+                'enable' => 1,
+                'require' => 1,
+                'highlight' => 1,
+            ],
+            'fields' => $fields,
+            'primary_id_path' => 'Taxonomy.id',
+            'row_dblclick_url' => $baseurl . '/taxonomies/view/%id%',
+        ]
+    ],
+    'item_url' => '/taxonomies'
+]);
+echo '</div>';

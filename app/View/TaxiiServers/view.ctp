@@ -1,88 +1,42 @@
 <?php
-echo $this->element(
-    'genericElements/SingleViews/single_view',
-    [
-        'title' => 'Taxii Server view',
-        'data' => $data,
-        'fields' => [
-            [
-                'key' => __('Id'),
-                'path' => 'TaxiiServer.id'
+$server = $data['TaxiiServer'] ?? [];
+$serverId = (int)($server['id'] ?? 0);
+
+$this->set('headerIdentity', $server);
+$this->set('headerTitle', $server['name'] ?? '');
+$this->set('headerDescription', '');
+
+echo $this->element('genericElementsBS5/Layout/view_layout', [
+    'data' => $data,
+    'tabs' => [
+        [
+            'id' => 'general',
+            'title' => __('General'),
+            'icon' => 'fas fa-info-circle',
+            'left' => [
+                'TaxiiServers/View/taxiiServers_general',
             ],
-            [
-                'key' => __('Name'),
-                'path' => 'TaxiiServer.name'
-            ],
-            [
-                'key' => __('Owner'),
-                'path' => 'TaxiiServer.owner'
-            ],
-            [
-                'key' => __('Skip Proxy'),
-                'path' => 'TaxiiServer.skip_proxy',
-                'type' => 'json'
-            ],
-            [
-                'key' => __('Enabled'),
-                'path' => 'TaxiiServer.enabled',
-                'type' => 'json'
-            ],
-            [
-                'key' => __('Discovery URL'),
-                'path' => 'TaxiiServer.discovery_url'
-            ],
-            [
-                'key' => __('API Root'),
-                'path' => 'TaxiiServer.api_root'
-            ],
-            [
-                'key' => __('Selected Collection'),
-                'path' => 'TaxiiServer.collection'
-            ],
-            [
-                'key' => __('Description'),
-                'path' => 'TaxiiServer.description'
-            ],
-            [
-                'key' => __('Filters'),
-                'path' => 'TaxiiServer.filters',
-                'type' => 'json'
-            ],
-            [
-                'key' => __('Owner Organisation'),
-                'path' => 'TaxiiServer.Cerebrate.org_id',
-                'pathName' => 'Organisation.name',
-                'type' => 'model',
-                'model' => 'organisations'
-            ],
-            [
-                'key' => __('Authentication Type'),
-                'path' => 'TaxiiServer.auth_type',
-                'callback' => 'ucfirst'
-            ],
-            [
-                'key' => __('Token'),
-                'path' => 'TaxiiServer.api_key',
-                'privacy' => true
-            ],
-            [
-                'key' => __('Description'),
-                'path' => 'TaxiiServer.Cerebrate.description'
+            'right' => [
+                'TaxiiServers/View/taxiiServers_actions',
             ],
         ],
-        'children' => [
-            [
-                'url' => '/taxii_servers/collectionsIndex/{{0}}/',
-                'url_params' => ['TaxiiServer.id'],
-                'title' => __('Collections'),
-                'elementId' => 'taxii_collections'
+        [
+            'id' => 'collections',
+            'title' => __('Collections'),
+            'icon' => 'fas fa-folder',
+            'description' => __('The collections advertised by the remote TAXII server.'),
+            'left' => [
+                ['ajax' => sprintf('%s/taxii_servers/collectionsIndex/%s', $baseurl, $serverId)],
             ],
-            [
-                'url' => '/taxii_servers/objectsIndex/{{0}}/{{1}}/',
-                'url_params' => ['TaxiiServer.id', 'TaxiiServer.collection'],
-                'title' => __('Objects in selected Collection'),
-                'elementId' => 'taxii_objects'
+        ],
+        [
+            'id' => 'objects',
+            'title' => __('Objects in selected Collection'),
+            'icon' => 'fas fa-cube',
+            'description' => __('STIX objects retrieved from the remote TAXII collection.'),
+            'left' => [
+                ['ajax' => rtrim(sprintf('%s/taxii_servers/objectsIndex/%s/%s', $baseurl, $serverId, rawurlencode((string)($server['collection'] ?? ''))), '/')],
             ],
-        ]
-    ]
-);
+        ],
+    ],
+]);

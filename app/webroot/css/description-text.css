@@ -1,0 +1,247 @@
+/*
+ * A record's description at the head of its General card
+ * (genericElementsBS5/Cards/description): a reading column and a margin
+ * holding its length, source, references and actions. The margin drops
+ * below the text when the card is narrow.
+ */
+.dt {
+    --dt-tint: var(--bs-primary);
+    --dt-hot: color-mix(in srgb, var(--dt-tint) 18%, transparent);
+    container-type: inline-size;
+}
+.dt-none {
+    margin-left: 6px;
+    font-size: .8rem;
+    font-weight: 400;
+    font-style: italic;
+    text-transform: none;
+}
+.dt-grid {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) 15.5rem;
+    gap: 1.625rem;
+    align-items: start;
+}
+
+/* Text */
+.dt-text {
+    min-width: 0;
+    max-width: 70ch;
+    font-size: .97rem;
+    line-height: 1.65;
+    overflow-wrap: anywhere;
+}
+.dt-p {
+    margin: 0;
+}
+.dt-p + .dt-p {
+    margin-top: .7em;
+}
+.dt-self {
+    font-weight: 600;
+    color: var(--bs-emphasis-color);
+}
+.dt-ext {
+    text-decoration: underline dotted;
+    text-underline-offset: 3px;
+}
+/* A cluster known here, in its galaxy's colours (GalaxyColour palette) */
+.dt-cluster {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    padding: 0 .45em;
+    border: 1px solid;
+    border-radius: 50rem;
+    font-size: .86em;
+    font-weight: 600;
+    line-height: 1.45;
+    white-space: nowrap;
+    vertical-align: baseline;
+    text-decoration: none;
+}
+.dt-cluster:hover {
+    filter: brightness(.97);
+}
+.dt-cluster i {
+    font-size: .8em;
+    opacity: .8;
+}
+.dt-cite {
+    margin-left: 1px;
+    font-size: .68em;
+    line-height: 0;
+    vertical-align: super;
+    font-variant-numeric: tabular-nums;
+}
+.dt-cite a {
+    padding: 0 1px;
+    border-radius: 3px;
+    font-weight: 600;
+    text-decoration: none;
+}
+.dt-cite a.is-hot,
+.dt-ref.is-hot {
+    background: var(--dt-hot);
+}
+
+/* Fold */
+.dt-clamp {
+    position: relative;
+    overflow: hidden;
+    max-height: calc(var(--dt-lines, 9) * 1.65em);
+    max-height: calc(var(--dt-lines, 9) * 1lh);
+}
+.dt-clamp.is-open {
+    max-height: none;
+}
+.dt-clamp.is-over:not(.is-open)::after {
+    content: "";
+    position: absolute;
+    inset: auto 0 0 0;
+    height: 2.2em;
+    pointer-events: none;
+    background: linear-gradient(to bottom, transparent, var(--bs-card-bg, var(--bs-body-bg)));
+}
+.dt-toggle {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 14px;
+    margin-top: 6px;
+}
+.dt-toggle:not(:has(.dt-more:not([hidden]))) {
+    display: none;
+}
+.dt-more {
+    padding: 0;
+    border: 0;
+    background: none;
+    color: var(--bs-link-color);
+    font-size: .82rem;
+    font-weight: 600;
+    cursor: pointer;
+}
+.dt-more:hover .dt-more-label {
+    text-decoration: underline;
+}
+.dt-more-dim {
+    color: var(--bs-secondary-color);
+    font-weight: 400;
+}
+
+/* Margin */
+.dt-margin {
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+    min-width: 0;
+    padding: 2px 0 2px 14px;
+    border-left: 2px solid var(--dt-tint);
+    font-size: .8rem;
+}
+.dt-margin-label {
+    display: block;
+    margin-bottom: 3px;
+    color: var(--bs-secondary-color);
+    font-size: .64rem;
+    font-weight: 700;
+    text-transform: uppercase;
+}
+.dt-stat {
+    color: var(--bs-secondary-color);
+    font-variant-numeric: tabular-nums;
+    overflow-wrap: anywhere;
+}
+.dt-stat a {
+    text-decoration: none;
+}
+.dt-stat a:hover {
+    text-decoration: underline;
+}
+.dt-stat b {
+    color: var(--bs-body-color);
+    font-weight: 600;
+}
+.dt-refs {
+    display: flex;
+    flex-direction: column;
+    gap: 5px;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+}
+.dt-ref {
+    display: grid;
+    grid-template-columns: 1.3rem minmax(0, 1fr);
+    gap: 4px;
+    padding: 1px 2px;
+    border-radius: 4px;
+    scroll-margin: 4rem;
+}
+.dt-ref .dt-n {
+    color: var(--dt-tint);
+    font-weight: 700;
+    font-variant-numeric: tabular-nums;
+}
+.dt-ref a {
+    display: -webkit-box;
+    overflow: hidden;
+    color: var(--bs-body-color);
+    text-decoration: none;
+    -webkit-line-clamp: 2;
+    -webkit-box-orient: vertical;
+}
+.dt-ref a:hover {
+    text-decoration: underline;
+}
+.dt-acts {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+}
+.dt-btn {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    padding: 2px 8px;
+    border: 1px solid var(--bs-border-color);
+    border-radius: 5px;
+    background: var(--bs-body-bg);
+    color: var(--bs-body-color);
+    font-size: .76rem;
+    cursor: pointer;
+}
+.dt-btn:hover {
+    background: var(--bs-secondary-bg);
+}
+
+@container (max-width: 46rem) {
+    .dt-grid {
+        grid-template-columns: minmax(0, 1fr);
+        gap: 12px;
+    }
+    .dt-margin {
+        padding: 10px 0 0;
+        border-left: 0;
+        border-top: 2px solid var(--dt-tint);
+    }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+    .dt-cite a,
+    .dt-ref {
+        transition: background-color .15s;
+    }
+}
+
+@media print {
+    .dt-clamp {
+        max-height: none;
+    }
+    .dt-clamp::after,
+    .dt-toggle,
+    .dt-acts {
+        display: none;
+    }
+}

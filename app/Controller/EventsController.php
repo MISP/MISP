@@ -10,7 +10,10 @@ App::uses('EventContextTool', 'Tools/EventOverview');
 App::uses('EventMatrixTool', 'Tools/EventOverview');
 App::uses('EventSeenTimelineTool', 'Tools/EventOverview');
 App::uses('GalaxyMatrixLayout', 'Tools');
+App::uses('ModuleTopics', 'Tools');
 App::uses('SyncTool', 'Tools');
+App::uses('StixImportOptions', 'Tools');
+App::uses('EventDateStrip', 'Tools');
 
 /**
  * @property Event $Event
@@ -36,6 +39,14 @@ class EventsController extends AppController
             'SharingGroup' => array('fields' => array('id', 'name', 'uuid'))
         )
     );
+
+    /**
+     * The index's Event date filter: from, to, and the keys of its
+     * conditions in the paginate conditions, which the date strip leaves out.
+     *
+     * @var array|null
+     */
+    private $eventDateFilter = null;
 
     // private
     const ACCEPTED_FILTERING_NAMED_PARAMS = array(
@@ -67,12 +78,6 @@ class EventsController extends AppController
     );
 
     // private
-    const DEFAULT_HIDDEN_INDEX_COLUMNS = [
-        'is_extension',
-        'timestamp',
-        'publish_timestamp'
-    ];
-
     // Overmind's table shows and sorts by the last change.
     const OVERMIND_HIDDEN_INDEX_COLUMNS = [
         'is_extension',
@@ -85,27 +90,21 @@ class EventsController extends AppController
     {
         parent::beforeFilter();
 
-        $this->Security->unlockedActions[] = 'viewEventAttributes';
-        // Posted by hand-built AJAX (the UiBeta publish toggle, the collections
-        // panel, the Overmind tag/galaxy/relationship modals, the pivot
-        // explorer), which sends the CSRF token as a header. None of them
+        // Posted by hand-built AJAX (the collections panel, the Overmind
+        // tag/galaxy/relationship modals, the pivot explorer), which
+        // sends the CSRF token as a header. None of them
         // take body fields a form hash would protect - they post a JSON
         // document
         $this->_csrfTokenHeaderOnly([
-            'publish', 'unpublish', 'restSearch', 'getEventTimeline',
+            'publish', 'unpublish', 'restSearch',
             'editEventTags', 'editEventGalaxies',
             'editEventTagRelationships', 'editEventGalaxyRelationships',
-            'getEventGraphReferences','getEventGraphTags','getEventGraphGeneric',
             'correlatedAttributes', 'correlationCounts', 'cardElements',
             'taggedEvents', 'saveEnrichment', 'graph',
         ]);
 
-        if (in_array($this->request->action, ['checkLocks', 'getDistributionGraph'], true)) {
+        if ($this->request->action === 'checkLocks') {
             $this->Security->doNotGenerateToken = true;
-        }
-
-        if (Configure::read('Plugin.CustomAuth_enable') && in_array($this->request->action, ['saveFreeText'], true)) {
-            $this->Security->csrfCheck = false;
         }
     }
 
@@ -262,6 +261,59 @@ class EventsController extends AppController
     }
 
     /**
+     * Event-level marking filter, every piece required: a tag name the event
+     * carries, `!name` one it does not, `!namespace` no visible tag of that
+     * namespace at all (the index's absent marking slot).
+     *
+     * @param array $pieces
+     * @return array|false conditions, false when a required tag is unknown
+     */
+    private function __markingFilterConditions(array $pieces)
+    {
+        $Tag = $this->Event->EventTag->Tag;
+        $table = $this->Event->EventTag->table;
+        $conditions = [];
+        foreach ($pieces as $piece) {
+            $piece = trim((string)$piece);
+            $excluded = $piece !== '' && $piece[0] === '!';
+            $name = $excluded ? trim(substr($piece, 1)) : $piece;
+            if ($name === '') {
+                continue;
+            }
+            if (strpos($name, ':') === false) {
+                if (!$excluded) {
+                    continue;
+                }
+                $like = addcslashes(mb_strtolower($name), '%_\\') . ':%';
+                $tagIds = $Tag->find('column', [
+                    'conditions' => ['LOWER(Tag.name) LIKE' => $like, 'Tag.hide_tag' => false],
+                    'fields' => ['Tag.id'],
+                ]);
+            } else {
+                $tagIds = $Tag->find('column', [
+                    'conditions' => ['Tag.name' => $name],
+                    'fields' => ['Tag.id'],
+                ]);
+            }
+            if (empty($tagIds)) {
+                if (!$excluded) {
+                    return false;
+                }
+                continue;
+            }
+            $conditions[] = sprintf(
+                'Event.id %s (SELECT %s.event_id FROM %s WHERE %s.tag_id IN (%s))',
+                $excluded ? 'NOT IN' : 'IN',
+                $table,
+                $table,
+                $table,
+                implode(',', array_map('intval', $tagIds))
+            );
+        }
+        return $conditions;
+    }
+
+    /**
      * @param string|array $value
      * @return array Event ID that match filter
      */
@@ -310,7 +362,7 @@ class EventsController extends AppController
         $tags = $this->Event->EventTag->Tag->find('all', array(
             'conditions' => $subconditions,
             'fields' => array('id'),
-            'contain' => array('EventTag' => ['fields' => 'event_id'], 'AttributeTag' => ['fields' => 'event_id']),
+            'contain' => array('EventTag' => ['fields' => 'event_id']),
         ));
         foreach ($tags as $tag) {
             foreach ($tag['EventTag'] as $eventTag) {
@@ -318,9 +370,15 @@ class EventsController extends AppController
                     $result[] = $eventTag['event_id'];
                 }
             }
-            foreach ($tag['AttributeTag'] as $attributeTag) {
-                if (!in_array($attributeTag['event_id'], $result)) {
-                    $result[] = $attributeTag['event_id'];
+        }
+        if (!empty($tags)) {
+            $attributeTagged = $this->Event->visibleAttributeTagEventIds(
+                $this->Auth->user(),
+                Hash::extract($tags, '{n}.Tag.id')
+            );
+            foreach ($attributeTagged as $eventId) {
+                if (!in_array($eventId, $result)) {
+                    $result[] = $eventId;
                 }
             }
         }
@@ -452,6 +510,22 @@ class EventsController extends AppController
                     }
                     $this->paginate['conditions']['AND'][] = array('Event.date <=' => $v);
                     break;
+                case 'date':
+                    // A period [from, to] (the Event date strip) or a "since".
+                    $range = is_array($v) ? array_values($v) : [$v];
+                    $from = EventDateStrip::day($range[0] ?? '');
+                    $to = EventDateStrip::day($range[1] ?? '');
+                    if ($from === null && $to === null) {
+                        continue 2;
+                    }
+                    $this->eventDateFilter = ['from' => $from, 'to' => $to, 'keys' => []];
+                    foreach (['>=' => $from, '<=' => $to] as $operator => $day) {
+                        if ($day !== null) {
+                            $this->paginate['conditions']['AND'][] = ['Event.date ' . $operator => $day];
+                            $this->eventDateFilter['keys'][] = array_key_last($this->paginate['conditions']['AND']);
+                        }
+                    }
+                    break;
                 case 'timestamp':
                     if ($v == "") {
                         continue 2;
@@ -568,13 +642,18 @@ class EventsController extends AppController
                     $pieces = explode('|', $v);
                     $test = array();
                     foreach ($pieces as $piece) {
+                        if ($piece === '') {
+                            continue; // an empty component, e.g. from "a||b", matches nothing and has no first character
+                        }
                         if ($piece[0] === '!') {
                             $this->paginate['conditions']['AND'][] = array('lower(Event.info) NOT LIKE' => '%' . mb_strtolower(substr($piece, 1)) . '%');
                         } else {
                             $test['OR'][] = array('lower(Event.info) LIKE' => '%' . mb_strtolower($piece) . '%');
                         }
                     }
-                    $this->paginate['conditions']['AND'][] = $test;
+                    if (!empty($test)) {
+                        $this->paginate['conditions']['AND'][] = $test;
+                    }
                     break;
                 case 'tag':
                 case 'tags':
@@ -642,7 +721,6 @@ class EventsController extends AppController
                         }
                     }
 
-                    $AttributeTag = ClassRegistry::init('AttributeTag');
                     if (!empty($tagRules['block'])) {
                         $block = $this->Event->EventTag->find('column', array(
                             'conditions' => array('EventTag.tag_id' => $tagRules['block']),
@@ -666,10 +744,9 @@ class EventsController extends AppController
                                 'conditions' => array('EventTag.tag_id' => $tagRules['include']),
                                 'fields' => ['EventTag.event_id'],
                             ));
-                            $includeAttr = $AttributeTag->find('column', array(
-                                'conditions' => array('AttributeTag.tag_id' => $tagRules['include']),
-                                'fields' => ['AttributeTag.event_id'],
-                            ));
+                            $includeAttr = $this->Event->visibleAttributeTagEventIds(
+                                $this->Auth->user(), $tagRules['include']
+                            );
                             $include = array_unique(array_merge($include, $includeAttr));
                         }
                         if (!empty($include)) {
@@ -689,16 +766,34 @@ class EventsController extends AppController
                     if ($v === '' || !Configure::read('MISP.tagging')) {
                         continue 2;
                     }
+                    // A cluster tag name (what the Galaxy picker sends) matches that
+                    // cluster on the event; anything else is a galaxy name.
                     $include = [];
                     $block = [];
+                    $clusterPieces = [];
                     foreach (is_array($v) ? $v : explode('|', $v) as $piece) {
+                        $piece = (string)$piece;
                         if ($piece === '' || $piece === '!') {
                             continue;
                         }
-                        if ($piece[0] === '!') {
-                            $block[] = substr($piece, 1);
+                        $negated = $piece[0] === '!';
+                        $name = $negated ? substr($piece, 1) : $piece;
+                        if (str_starts_with($name, 'misp-galaxy:')) {
+                            $clusterPieces[] = $piece;
+                        } elseif ($negated) {
+                            $block[] = $name;
                         } else {
-                            $include[] = $piece;
+                            $include[] = $name;
+                        }
+                    }
+                    if (!empty($clusterPieces)) {
+                        $galaxyConditions = $this->__galaxyFilterConditions($clusterPieces);
+                        if ($galaxyConditions === false) {
+                            $nothing = true;
+                            break;
+                        }
+                        foreach ($galaxyConditions as $galaxyCondition) {
+                            $this->paginate['conditions']['AND'][] = $galaxyCondition;
                         }
                     }
                     if (!empty($block)) {
@@ -860,17 +955,17 @@ class EventsController extends AppController
                         }
                     }
                     break;
-                case 'galaxy':
+                case 'marking':
                     if ($v === '' || $v === [] || !Configure::read('MISP.tagging')) {
                         continue 2;
                     }
-                    $galaxyConditions = $this->__galaxyFilterConditions(is_array($v) ? $v : explode('|', $v));
-                    if ($galaxyConditions === false) {
+                    $markingConditions = $this->__markingFilterConditions(is_array($v) ? $v : explode('&', $v));
+                    if ($markingConditions === false) {
                         $nothing = true;
                         break;
                     }
-                    foreach ($galaxyConditions as $galaxyCondition) {
-                        $this->paginate['conditions']['AND'][] = $galaxyCondition;
+                    foreach ($markingConditions as $markingCondition) {
+                        $this->paginate['conditions']['AND'][] = $markingCondition;
                     }
                     break;
                 case 'pending':
@@ -901,8 +996,8 @@ class EventsController extends AppController
     }
 
     /**
-     * IDs of the events carrying, on the event or on one of its attributes,
-     * a cluster of one of the named galaxies.
+     * IDs of the events carrying, on the event or on one of its attributes
+     * the user can see, a cluster of one of the named galaxies.
      *
      * @param array $galaxyNames
      * @return array
@@ -934,16 +1029,25 @@ class EventsController extends AppController
             'conditions' => ['EventTag.tag_id' => $tagIds],
             'fields' => ['EventTag.event_id'],
         ]);
-        $attributeEventIds = ClassRegistry::init('AttributeTag')->find('column', [
-            'conditions' => ['AttributeTag.tag_id' => $tagIds],
-            'fields' => ['AttributeTag.event_id'],
-        ]);
+        $attributeEventIds = $this->Event->visibleAttributeTagEventIds($this->Auth->user(), $tagIds);
         return array_values(array_unique(array_merge($eventIds, $attributeEventIds)));
     }
 
     public function index()
     {
+        return $this->__eventIndex();
+    }
 
+    /**
+     * The events index, over all the events the user may see or over a part
+     * of them: $scope['conditions'] narrows the list, and $scope['proposals']
+     * attaches each event's proposals (the Overmind proposal index).
+     *
+     * @param array $scope
+     * @return CakeResponse|null
+     */
+    private function __eventIndex(array $scope = [])
+    {
         // if not admin or own org, check private as well..
         if (!$this->_isSiteAdmin()) {
             $conditions = $this->Event->createEventConditions($this->Auth->user());
@@ -952,9 +1056,12 @@ class EventsController extends AppController
             }
             $this->paginate = Set::merge($this->paginate, array('conditions' => $conditions));
         }
+        if (!empty($scope['conditions'])) {
+            $this->paginate['conditions']['AND'][] = $scope['conditions'];
+        }
         // list the events
         $urlparams = "";
-        $overrideAbleParams = array('all', 'attribute', 'published', 'eventid', 'datefrom', 'dateuntil', 'org', 'eventinfo', 'tag', 'tags', 'distribution', 'sharinggroup', 'analysis', 'threatlevel', 'email', 'hasproposal', 'timestamp', 'publishtimestamp', 'publish_timestamp', 'minimal', 'value', 'is_extension', 'is_extended', 'include_event_tags_fingerprint', 'galaxy', 'pending', 'firstpublished');
+        $overrideAbleParams = array('all', 'attribute', 'published', 'eventid', 'datefrom', 'dateuntil', 'org', 'eventinfo', 'tag', 'tags', 'distribution', 'sharinggroup', 'analysis', 'threatlevel', 'email', 'hasproposal', 'timestamp', 'publishtimestamp', 'publish_timestamp', 'minimal', 'value', 'is_extension', 'is_extended', 'include_event_tags_fingerprint', 'galaxy', 'marking', 'pending', 'firstpublished');
         $paginationParams = array('limit', 'page', 'sort', 'direction', 'order');
         $passedArgs = $this->passedArgs;
 
@@ -1011,16 +1118,31 @@ class EventsController extends AppController
         }
         $this->Event->includeAnalystData = isset($passedArgs['includeAnalystData']) ? $passedArgs['includeAnalystData'] : false;
         $this->paginate['includeAnalystData'] = isset($passedArgs['includeAnalystData']) ? $passedArgs['includeAnalystData'] : false;
-        $withCards = $this->theme === 'Overmind';
-        if ($withCards) {
+        // ?stats=0: a page embedding the index shows its own figures instead.
+        $withStats = $this->request->query('stats') !== '0';
+        if ($withStats) {
             $this->Event->Behaviors->load('EventIndexStats', [
                 'lastLogin' => (int)$this->Auth->user('last_login'),
             ]);
         }
         $events = $this->paginate();
-        if ($withCards) {
+        if ($withStats) {
             $this->set('indexStats', $this->Event->indexStats());
             $this->Event->Behaviors->unload('EventIndexStats');
+        }
+        // ?strip=date: the Event date strip in the filter bar, its figures in the count line.
+        if ($this->request->query('strip') === 'date') {
+            $stripConditions = $this->paginate['conditions'] ?? [];
+            foreach ($this->eventDateFilter['keys'] ?? [] as $key) {
+                unset($stripConditions['AND'][$key]);
+            }
+            $this->set('indexDateStrip', EventDateStrip::build(
+                $this->Event,
+                $stripConditions,
+                $this->eventDateFilter['from'] ?? null,
+                $this->eventDateFilter['to'] ?? null,
+                date('Y-m-d')
+            ));
         }
 
         if (count($events) === 1 && isset($this->passedArgs['searchall'])) {
@@ -1028,17 +1150,17 @@ class EventsController extends AppController
         }
 
         list($possibleColumns, $enabledColumns, $savedHiddenColumns) = $this->__indexColumns();
-        $attachColumns = $enabledColumns;
-        if ($withCards) {
-            // The cards ignore the table's hidden columns; the optional counts
-            // still follow their MISP.show*OnIndex settings via $possibleColumns.
-            $attachColumns = array_unique(array_merge(
-                $enabledColumns,
-                array_intersect($possibleColumns, ['correlations', 'report_count', 'sightings', 'proposals', 'discussion']),
-                ['tags', 'clusters', 'attribute_count']
-            ));
-        }
+        // The cards ignore the table's hidden columns; the optional counts
+        // still follow their MISP.show*OnIndex settings via $possibleColumns.
+        $attachColumns = array_unique(array_merge(
+            $enabledColumns,
+            array_intersect($possibleColumns, ['correlations', 'report_count', 'sightings', 'proposals']),
+            ['tags', 'clusters', 'attribute_count']
+        ));
         $events = $this->__attachInfoToEvents($attachColumns, $events);
+        if (!empty($scope['proposals'])) {
+            $events = $this->__attachProposalsToEvents($events);
+        }
 
         $this->__noKeyNotification();
         App::uses('ValueLabelPriority', 'Tools/ValueIntelligence');
@@ -1052,10 +1174,9 @@ class EventsController extends AppController
         $this->set('analysisLevels', $this->Event->analysisLevels);
         $this->set('distributionLevels', $this->Event->distributionLevels);
         $this->set('shortDist', $this->Event->shortDist);
-        $this->set('distributionData', $this->__genDistributionGraph(-1));
         $this->set('urlparams', $urlparams);
         $this->set('passedArgsArray', $passedArgsArray);
-        $this->set('passedArgs', json_encode($passedArgs));
+        $this->set('passedArgs', JsonTool::encodeForScript($passedArgs));
 
         $extendedUuids = array_filter(array_map(fn($event) => $event['Event']['extends_uuid'] ?? null, $events));
 
@@ -1067,19 +1188,15 @@ class EventsController extends AppController
             ), 'Event', 'uuid');
         }
         $this->set('extendedEvents', $extendedEvents);
-        if ($withCards) {
-            $events = $this->__attachCardsToEvents(
-                $events,
-                $profile,
-                $labelPlan,
-                array_column($extendedEvents, null, 'uuid')
-            );
-        }
+        $events = $this->__attachCardsToEvents(
+            $events,
+            $profile,
+            $labelPlan,
+            array_column($extendedEvents, null, 'uuid')
+        );
         $this->set('events', $events);
-        if ($withCards) {
-            $this->set('filterLabels', $this->__indexFilterLabels($passedArgs));
-            $this->set('orgGrading', ClassRegistry::init('AnalystProfile')->gradingFor($this->Auth->user()));
-        }
+        $this->set('filterLabels', $this->__indexFilterLabels($passedArgs));
+        $this->set('orgGrading', ClassRegistry::init('AnalystProfile')->gradingFor($this->Auth->user()));
 
         if ($this->request->is('ajax')) {
             $this->autoRender = false;
@@ -1316,10 +1433,8 @@ class EventsController extends AppController
             $possibleColumns[] = 'correlations';
         }
 
-        // Overmind marks the events holding reports, as it does analyst graphs
-        if (Configure::read('MISP.showEventReportCountOnIndex') || $this->theme === 'Overmind') {
-            $possibleColumns[] = 'report_count';
-        }
+        // Events holding reports are always marked, as with analyst graphs
+        $possibleColumns[] = 'report_count';
 
         if (Configure::read('MISP.showSightingsCountOnIndex')) {
             $possibleColumns[] = 'sightings';
@@ -1344,9 +1459,7 @@ class EventsController extends AppController
                 UserSetting::EVENT_INDEX_HIDEABLE_COLUMNS
             );
         } else {
-            $userDisabledColumns = $this->theme === 'Overmind'
-                ? self::OVERMIND_HIDDEN_INDEX_COLUMNS
-                : self::DEFAULT_HIDDEN_INDEX_COLUMNS;
+            $userDisabledColumns = self::OVERMIND_HIDDEN_INDEX_COLUMNS;
         }
 
         $enabledColumns = array_diff($possibleColumns, $userDisabledColumns);
@@ -1373,17 +1486,18 @@ class EventsController extends AppController
                 $events,
                 Event::INDEX_OBJECT_LIMIT
             );
+            // Overmind's attribute count links to the tab that lists them.
+            $events = $this->Event->attachAttributesInObjectsOnlyToEvents($events);
         }
 
         if (in_array('correlations', $columns, true)) {
             // Overmind's column links straight to the Correlation tab, so it has
             // to count what that tab lists: correlations on an excluded or
-            // over-correlating value are dropped there. The legacy theme and the
-            // API keep the unfiltered count.
+            // over-correlating value are dropped there.
             $events = $this->Event->attachCorrelationCountToEvents(
                 $user,
                 $events,
-                $this->theme === 'Overmind'
+                true
             );
         }
 
@@ -1403,6 +1517,60 @@ class EventsController extends AppController
     }
 
     /**
+     * Each event's open proposals: how many, the last one's time, and the
+     * organisations that made them, most proposals first. One query for the
+     * page, one for the organisations.
+     *
+     * @param array $events
+     * @return array with Event.Proposals: count, last, orgs (id, name, uuid, count)
+     */
+    private function __attachProposalsToEvents(array $events)
+    {
+        $eventIds = array_map('intval', Hash::extract($events, '{n}.Event.id'));
+        if (empty($eventIds)) {
+            return $events;
+        }
+        $this->loadModel('ShadowAttribute');
+        $rows = $this->ShadowAttribute->find('all', [
+            'fields' => [
+                'ShadowAttribute.event_id', 'ShadowAttribute.org_id',
+                'COUNT(*) AS n', 'MAX(ShadowAttribute.timestamp) AS last',
+            ],
+            'conditions' => ['ShadowAttribute.event_id' => $eventIds, 'ShadowAttribute.deleted' => 0],
+            'group' => ['ShadowAttribute.event_id', 'ShadowAttribute.org_id'],
+            'recursive' => -1,
+            'callbacks' => false,
+        ]);
+        $orgs = $this->Event->Orgc->find('all', [
+            'conditions' => ['Orgc.id' => array_unique(Hash::extract($rows, '{n}.ShadowAttribute.org_id'))],
+            'fields' => ['Orgc.id', 'Orgc.name', 'Orgc.uuid'],
+            'recursive' => -1,
+        ]);
+        $orgs = Hash::combine($orgs, '{n}.Orgc.id', '{n}.Orgc');
+        $byEvent = [];
+        foreach ($rows as $row) {
+            $eventId = (int)$row['ShadowAttribute']['event_id'];
+            $orgId = (int)$row['ShadowAttribute']['org_id'];
+            $n = (int)$row[0]['n'];
+            $entry = $byEvent[$eventId] ?? ['count' => 0, 'last' => 0, 'orgs' => []];
+            $entry['count'] += $n;
+            $entry['last'] = max($entry['last'], (int)$row[0]['last']);
+            $entry['orgs'][] = ($orgs[$orgId] ?? ['id' => $orgId, 'name' => (string)$orgId, 'uuid' => null]) + ['count' => $n];
+            $byEvent[$eventId] = $entry;
+        }
+        foreach ($events as &$event) {
+            $entry = $byEvent[(int)$event['Event']['id']] ?? ['count' => 0, 'last' => 0, 'orgs' => []];
+            usort($entry['orgs'], function ($a, $b) {
+                return $b['count'] <=> $a['count'];
+            });
+            $event['Event']['Proposals'] = $entry;
+            $event['Event']['proposals_count'] = $entry['count'];
+        }
+        unset($event);
+        return $events;
+    }
+
+    /**
      * What the Overmind index card draws, as EventCard on each event. A fixed
      * number of queries for the page, whatever its size.
      *
@@ -1417,31 +1585,29 @@ class EventsController extends AppController
         if (empty($events)) {
             return $events;
         }
-        App::uses('EventContextTool', 'Tools/EventOverview');
-        App::uses('EventCardTool', 'Tools/EventOverview');
+        App::uses('EventCardBatch', 'Tools/EventOverview');
         $user = $this->Auth->user();
-        $permitted = ClassRegistry::init('AnalystProfile')->pivotLabels($user, $plan)['permitted'];
-        $markingNamespaces = ValueLabelPriority::markings($profile);
+        $cards = EventCardBatch::cards($events, $user, $profile, $plan);
         $uuids = array_column(array_column($events, 'Event'), 'uuid');
 
         // Callbacks off: AnalystData::afterFind resolves orgs and child notes per row.
-        $Workspace = ClassRegistry::init('Workspace');
-        $graphRows = $Workspace->find('all', [
+        $Graph = ClassRegistry::init('Graph');
+        $graphRows = $Graph->find('all', [
             'conditions' => ['AND' => [
-                ['Workspace.object_type' => 'Event', 'Workspace.object_uuid' => $uuids],
-                $Workspace->buildConditions($user),
+                ['Graph.object_type' => 'Event', 'Graph.object_uuid' => $uuids],
+                $Graph->buildConditions($user),
             ]],
-            'fields' => ['Workspace.uuid', 'Workspace.name', 'Workspace.object_uuid', 'Workspace.revision'],
-            'order' => ['Workspace.modified' => 'DESC'],
+            'fields' => ['Graph.uuid', 'Graph.name', 'Graph.object_uuid', 'Graph.revision'],
+            'order' => ['Graph.modified' => 'DESC'],
             'recursive' => -1,
             'callbacks' => false,
         ]);
         $graphs = [];
         foreach ($graphRows as $row) {
-            $graphs[$row['Workspace']['object_uuid']][] = [
-                'uuid' => $row['Workspace']['uuid'],
-                'name' => $row['Workspace']['name'],
-                'revision' => (int)$row['Workspace']['revision'],
+            $graphs[$row['Graph']['object_uuid']][] = [
+                'uuid' => $row['Graph']['uuid'],
+                'name' => $row['Graph']['name'],
+                'revision' => (int)$row['Graph']['revision'],
             ];
         }
 
@@ -1459,41 +1625,8 @@ class EventsController extends AppController
             $extendedBy[$row['Event']['extends_uuid']] = (int)$row[0]['children'];
         }
 
-        App::uses('ValueTrustTool', 'Tools/ValueIntelligence');
-        $grades = ValueTrustTool::planFor($profile)['grades'];
-        $pinned = EventCardTool::pinned($profile);
-        $pinnedExtras = array_diff($pinned, $markingNamespaces);
-
-        $contexts = [];
-        $pinnedTagNames = [];
-        foreach ($events as $k => $event) {
-            $contexts[$k] = EventContextTool::rows(
-                $event['EventTag'] ?? [],
-                $event['GalaxyCluster'] ?? [],
-                null,
-                [],
-                [],
-                $profile,
-                $permitted
-            );
-            foreach ($contexts[$k]['classification'] as $item) {
-                if ($item['kind'] === 'tag' && in_array($item['key'], $pinnedExtras, true)) {
-                    $pinnedTagNames[$item['name']] = true;
-                }
-            }
-        }
-        // Redis-cached, and bounded by the distinct pinned tags on the page.
-        $descriptions = [];
-        if ($pinnedTagNames) {
-            $Taxonomy = ClassRegistry::init('Taxonomy');
-            foreach (array_keys($pinnedTagNames) as $tagName) {
-                $descriptions[$tagName] = EventCardTool::tagDescription($Taxonomy->getTaxonomyForTag($tagName));
-            }
-        }
-
         foreach ($events as $k => $event) {
             $e = $event['Event'];
-            $context = $contexts[$k];
             $extends = null;
             if (!empty($e['extends_uuid'])) {
                 $parent = $extendedEvents[$e['extends_uuid']] ?? null;
@@ -1501,12 +1634,7 @@ class EventsController extends AppController
                     ? ['id' => (int)$parent['id'], 'info' => $parent['info'], 'uuid' => $e['extends_uuid']]
                     : ['id' => null, 'info' => null, 'uuid' => $e['extends_uuid']];
             }
-            $events[$k]['EventCard'] = [
-                'rows' => EventCardTool::rows($context, $profile),
-                'markings' => EventCardTool::markings($context, $markingNamespaces, $pinned, $descriptions),
-                'grade' => EventCardTool::grade($event['Orgc'] ?? [], $grades),
-                'state' => EventCardTool::state($e),
-                'distribution' => EventCardTool::distribution($e['distribution'], $event['SharingGroup'] ?? null),
+            $events[$k]['EventCard'] = $cards[$k] + [
                 'graphs' => $graphs[$e['uuid']] ?? [],
                 'extends' => $extends,
                 'extended_by' => $extendedBy[$e['uuid']] ?? 0,
@@ -1658,449 +1786,9 @@ class EventsController extends AppController
         $sharingGroups = $this->Event->SharingGroup->fetchAllAuthorised($this->Auth->user(), 'name', true);
         $this->set('sharingGroups', $sharingGroups);
         $this->set('tags', $tagNames);
-        $this->set('tagJSON', json_encode($tagJSON));
+        $this->set('tagJSON', JsonTool::encodeForScript($tagJSON));
         $this->set('rules', $rules);
         $this->layout = false;
-    }
-
-    public function viewEventAttributes($id, $all = false)
-    {
-        $filterData = array(
-            'paramArray' => self::ACCEPTED_FILTERING_NAMED_PARAMS,
-            'named_params' => $this->request->params['named']
-        );
-        $filters = $this->_harvestParameters($filterData, $exception);
-        if ($exception) {
-            return $exception;
-        }
-
-        // Remove default filters
-        foreach ($filters as $filterName => $filterValue) {
-            if (isset(self::DEFAULT_FILTERING_RULE[$filterName]) && self::DEFAULT_FILTERING_RULE[$filterName] == $filterValue) {
-                unset($filters[$filterName]);
-            }
-        }
-
-        $this->Event->Attribute->includeAnalystData = true;
-        $this->Event->Attribute->includeAnalystDataRecursive = true;
-
-        if (isset($filters['focus'])) {
-            $this->set('focus', $filters['focus']);
-        }
-        $conditions = [
-            'eventid' => $id,
-            'includeFeedCorrelations' => true,
-            'includeWarninglistHits' => true,
-            'fetchFullClusters' => false,
-            'includeAllTags' => true,
-            'includeGranularCorrelations' => true,
-            'includeEventCorrelations' => true, // event correlations are need for filtering
-            'noEventReports' => true, // event reports for view are loaded dynamically
-            'noSightings' => true,
-            'includeServerCorrelations' => $filters['includeServerCorrelations'] ?? 1,
-        ];
-        if (isset($filters['extended'])) {
-            $conditions['extended'] = 1;
-            $this->set('extended', 1);
-        } else {
-            $this->set('extended', 0);
-        }
-        if (!empty($filters['extending'])) {
-            $conditions['extending'] = 1;
-            $this->set('extending', 1);
-        } else {
-            $this->set('extending', 0);
-        }
-        if (!empty($filters['overrideLimit'])) {
-            $conditions['overrideLimit'] = 1;
-        }
-        if (isset($filters['deleted'])) {
-            if ($filters['deleted'] == 1) { // both
-                $conditions['deleted'] = [0, 1];
-            } elseif ($filters['deleted'] == 0) { // not-deleted only (default)
-                $conditions['deleted'] = 0;
-            } else { // only deleted
-                $conditions['deleted'] = 1;
-            }
-        }
-        if (isset($filters['toIDS']) && $filters['toIDS'] != 0) {
-            $conditions['to_ids'] = $filters['toIDS'] == 2 ? 0 : 1;
-        }
-        if (!empty($filters['includeRelatedTags'])) {
-            $this->set('includeRelatedTags', 1);
-            $conditions['includeRelatedTags'] = 1;
-        } else {
-            $this->set('includeRelatedTags', 0);
-        }
-        if (!empty($filters['includeDecayScore'])) {
-            $this->set('includeDecayScore', 1);
-            $conditions['includeDecayScore'] = 1;
-        } else {
-            $this->set('includeDecayScore', 0);
-        }
-
-        // Site admin can view event as different user
-        if ($this->_isSiteAdmin() && isset($this->request->params['named']['viewAs'])) {
-            $user = $this->User->getAuthUser($this->request->params['named']['viewAs']);
-            if (empty($user)) {
-                throw new NotFoundException(__("User not found"));
-            }
-        } else {
-            $user = $this->Auth->user();
-        }
-
-        $results = $this->Event->fetchEvent($user, $conditions);
-        if (empty($results)) {
-            throw new NotFoundException(__('Invalid event'));
-        }
-        $event = $results[0];
-
-        $emptyEvent = empty($event['Object']) && empty($event['Attribute']);
-        $this->set('emptyEvent', $emptyEvent);
-
-        $attributeTagsName = $this->Event->Attribute->AttributeTag->extractAttributeTagsNameFromEvent($event);
-        $this->set('attributeTags', array_values($attributeTagsName['tags']));
-        $this->set('attributeClusters', array_values($attributeTagsName['clusters']));
-
-        if (isset($filters['distribution'])) {
-            if (!is_array($filters['distribution'])) {
-                $filters['distribution'] = array($filters['distribution']);
-            }
-            $temp = implode('|', $filters['distribution']);
-            $this->__applyQueryString($event, $temp, 'distribution');
-        }
-        if (isset($filters['searchFor']) && $filters['searchFor'] !== '') {
-            if (isset($filters['filterColumnsOverwrite'])) {
-                $this->__applyQueryString($event, $filters['searchFor'], $filters['filterColumnsOverwrite']);
-            } else {
-                $this->__applyQueryString($event, $filters['searchFor']);
-            }
-            $this->set('passedArgsArray', array('all' => $filters['searchFor']));
-        }
-        if (isset($filters['attributeType']) && $filters['attributeType'] !== '') {
-            $this->__applyQueryString($event, $filters['attributeType'], 'type');
-        }
-        if (isset($filters['taggedAttributes']) && $filters['taggedAttributes'] !== '') {
-            $this->__applyQueryString($event, $filters['taggedAttributes'], 'Tag.name');
-        }
-        if (isset($filters['galaxyAttachedAttributes']) && $filters['galaxyAttachedAttributes'] !== '') {
-            $this->__applyQueryString($event, $filters['galaxyAttachedAttributes'], 'Tag.name');
-        }
-
-        // remove galaxies tags
-        $containsProposals = !empty($event['ShadowAttribute']);;
-        $this->loadModel('Taxonomy');
-        foreach ($event['Object'] as $k => $object) {
-            if (isset($object['Attribute'])) {
-                foreach ($object['Attribute'] as $k2 => $attribute) {
-                    if (!empty($attribute['AttributeTag'])) {
-                        $this->Event->Attribute->removeGalaxyClusterTags($event['Object'][$k]['Attribute'][$k2]);
-
-                        $tagConflicts = $this->Taxonomy->checkIfTagInconsistencies($attribute['AttributeTag']);
-                        $event['Object'][$k]['Attribute'][$k2]['tagConflicts'] = $tagConflicts;
-                    }
-                    if (!$containsProposals && !empty($attribute['ShadowAttribute'])) {
-                        $containsProposals = true;
-                    }
-                }
-            }
-        }
-
-        foreach ($event['Attribute'] as &$attribute) {
-            if (!empty($attribute['AttributeTag'])) {
-                $this->Event->Attribute->removeGalaxyClusterTags($attribute);
-
-                $tagConflicts = $this->Taxonomy->checkIfTagInconsistencies($attribute['AttributeTag']);
-                $attribute['tagConflicts'] = $tagConflicts;
-            }
-            if (!$containsProposals && !empty($attribute['ShadowAttribute'])) {
-                $containsProposals = true;
-            }
-        }
-        if (empty($this->passedArgs['sort'])) {
-            $filters['sort'] = 'timestamp';
-            $filters['direction'] = 'desc';
-        }
-        $sightingsData = $this->Event->Sighting->eventsStatistic([$event], $user);
-        $this->set('sightingsData', $sightingsData);
-        $params = $this->Event->rearrangeEventForView($event, $filters, $all, $sightingsData);
-        if (!empty($filters['includeSightingdb']) && Configure::read('Plugin.Sightings_sighting_db_enable')) {
-            $this->loadModel('Sightingdb');
-            $event = $this->Sightingdb->attachToEvent($event, $this->Auth->user());
-        }
-        $this->params->params['paging'] = array($this->modelClass => $params);
-        $this->set('event', $event);
-        $this->set('includeOrgColumn', (isset($conditions['extended']) || isset($conditions['extending']) || $containsProposals));
-        $this->set('includeSightingdb', (!empty($filters['includeSightingdb']) && Configure::read('Plugin.Sightings_sighting_db_enable')));
-        $this->set('deleted', isset($filters['deleted']) && $filters['deleted'] != 0);
-        $this->set('attributeFilter', isset($filters['attributeFilter']) ? $filters['attributeFilter'] : 'all');
-        $this->set('filters', $filters);
-        $advancedFiltering = $this->__checkIfAdvancedFiltering($filters);
-        $this->set('advancedFilteringActive', $advancedFiltering['active'] ? 1 : 0);
-        $this->set('advancedFilteringActiveRules', $advancedFiltering['activeRules']);
-        $this->set('mayModify', $this->__canModifyEvent($event, $user));
-        $this->set('mayPublish', $this->__canPublishEvent($event, $user));
-        $this->response->disableCache();
-
-        // Remove `focus` attribute from URI
-        $uriArray = explode('/', $this->request->here);
-        foreach ($uriArray as $k => $v) {
-            if (strpos($v, 'focus:') === 0) {
-                unset($uriArray[$k]);
-            }
-            $this->request->here = implode('/', $uriArray);
-        }
-
-        if (!empty($filters['includeSightingdb']) && Configure::read('Plugin.Sightings_sighting_db_enable')) {
-            $this->set('sightingdbs', $this->Sightingdb->getSightingdbList($user));
-        }
-        $this->set('currentUri', $this->request->here);
-        $this->layout = false;
-        $this->__eventViewCommon($user);
-        $this->render('/Elements/eventattribute');
-    }
-
-    /**
-     * @param array $user
-     * @param array $event
-     * @param bool $continue
-     * @param int $fromEvent
-     */
-    private function __viewUI(array $user, $event, $continue, $fromEvent)
-    {
-        $this->loadModel('Taxonomy');
-        $filterData = array(
-            'request' => $this->request,
-            'paramArray' => self::ACCEPTED_FILTERING_NAMED_PARAMS,
-            'named_params' => $this->request->params['named']
-        );
-        $exception = false;
-        $warningTagConflicts = array();
-        $filters = $this->_harvestParameters($filterData, $exception);
-        $analystData = $this->Event->attachAnalystData($event['Event']);
-        $event['Event'] = array_merge($event['Event'], $analystData);
-        $emptyEvent = (empty($event['Object']) && empty($event['Attribute']));
-        $this->set('emptyEvent', $emptyEvent);
-
-        // set the data for the contributors / history field
-        $contributors = $this->Event->ShadowAttribute->getEventContributors($event['Event']['id']);
-        $this->set('contributors', $contributors);
-
-        // set the pivot data
-        $this->helpers[] = 'Pivot';
-        if ($continue) {
-            $this->__continuePivoting($event['Event']['id'], $event['Event']['info'], $event['Event']['date'], $fromEvent);
-        } else {
-            $this->__startPivoting($event['Event']['id'], $event['Event']['info'], $event['Event']['date']);
-        }
-        $pivot = $this->Session->read('pivot_thread');
-        $this->__arrangePivotVertical($pivot);
-        $this->__setDeletable($pivot, $event['Event']['id'], true);
-        $this->set('allPivots', $this->Session->read('pivot_thread'));
-        $this->set('pivot', $pivot);
-
-        // workaround to get number of correlation per related event
-        $relatedEventCorrelationCount = array();
-        if (!empty($event['RelatedAttribute'])) {
-            foreach ($event['RelatedAttribute'] as $relatedAttribute) {
-                foreach ($relatedAttribute as $relation) {
-                    $relatedEventCorrelationCount[$relation['id']][$relation['value']] = true;
-                }
-            }
-        }
-        foreach ($relatedEventCorrelationCount as $key => $relation) {
-            $relatedEventCorrelationCount[$key] = count($relation);
-        }
-
-        $this->Event->removeGalaxyClusterTags($event);
-
-        $tagConflicts = $this->Taxonomy->checkIfTagInconsistencies($event['EventTag']);
-        foreach ($tagConflicts['global'] as $tagConflict) {
-            $warningTagConflicts[$tagConflict['taxonomy']['Taxonomy']['namespace']] = $tagConflict['taxonomy'];
-        }
-        foreach ($tagConflicts['local'] as $tagConflict) {
-            $warningTagConflicts[$tagConflict['taxonomy']['Taxonomy']['namespace']] = $tagConflict['taxonomy'];
-        }
-        $this->set('tagConflicts', $tagConflicts);
-
-        $attributeCount = isset($event['Attribute']) ? count($event['Attribute']) : 0;
-        $objectCount = isset($event['Object']) ? count($event['Object']) : 0;
-        $oldestTimestamp = PHP_INT_MAX;
-        $containsProposals = !empty($event['ShadowAttribute']);
-        $modDate = date("Y-m-d", $event['Event']['timestamp']);
-        $modificationMap = array($modDate => 1);
-        foreach ($event['Attribute'] as $k => $attribute) {
-            if ($oldestTimestamp > $attribute['timestamp']) {
-                $oldestTimestamp = $attribute['timestamp'];
-            }
-            $modDate = date("Y-m-d", $attribute['timestamp']);
-            $modificationMap[$modDate] = !isset($modificationMap[$modDate]) ? 1 : $modificationMap[$modDate] + 1;
-
-            $this->Event->Attribute->removeGalaxyClusterTags($event['Attribute'][$k]);
-
-            if (!empty($attribute['AttributeTag'])) {
-                $tagConflicts = $this->Taxonomy->checkIfTagInconsistencies($attribute['AttributeTag']);
-                foreach ($tagConflicts['global'] as $tagConflict) {
-                    $warningTagConflicts[$tagConflict['taxonomy']['Taxonomy']['namespace']] = $tagConflict['taxonomy'];
-                }
-                foreach ($tagConflicts['local'] as $tagConflict) {
-                    $warningTagConflicts[$tagConflict['taxonomy']['Taxonomy']['namespace']] = $tagConflict['taxonomy'];
-                }
-                $event['Attribute'][$k]['tagConflicts'] = $tagConflicts;
-            }
-            if (!$containsProposals && !empty($attribute['ShadowAttribute'])) {
-                $containsProposals = true;
-            }
-        }
-        foreach ($event['Object'] as $k => $object) {
-            $modDate = date("Y-m-d", $object['timestamp']);
-            $modificationMap[$modDate] = !isset($modificationMap[$modDate])? 1 : $modificationMap[$modDate] + 1;
-            if (!empty($object['Attribute'])) {
-                $attributeCount += count($object['Attribute']);
-                foreach ($object['Attribute'] as $k2 => $attribute) {
-                    if ($oldestTimestamp > $attribute['timestamp']) {
-                        $oldestTimestamp = $attribute['timestamp'];
-                    }
-
-                    $modDate = date("Y-m-d", $attribute['timestamp']);
-                    $modificationMap[$modDate] = !isset($modificationMap[$modDate])? 1 : $modificationMap[$modDate] + 1;
-
-                    $this->Event->Attribute->removeGalaxyClusterTags($event['Object'][$k]['Attribute'][$k2]);
-
-                    if (!empty($attribute['AttributeTag'])) {
-                        $tagConflicts = $this->Taxonomy->checkIfTagInconsistencies($attribute['AttributeTag']);
-                        foreach ($tagConflicts['global'] as $tagConflict) {
-                            $warningTagConflicts[$tagConflict['taxonomy']['Taxonomy']['namespace']] = $tagConflict['taxonomy'];
-                        }
-                        foreach ($tagConflicts['local'] as $tagConflict) {
-                            $warningTagConflicts[$tagConflict['taxonomy']['Taxonomy']['namespace']] = $tagConflict['taxonomy'];
-                        }
-                        $event['Object'][$k]['Attribute'][$k2]['tagConflicts'] = $tagConflicts;
-                    }
-                    if (!$containsProposals && !empty($attribute['ShadowAttribute'])) {
-                        $containsProposals = true;
-                    }
-                }
-            }
-        }
-        if ($containsProposals && $this->__canPublishEvent($event, $user)) {
-            $mess = $this->Session->read('Message');
-            if (empty($mess)) {
-                $this->Flash->info(__('This event has active proposals for you to accept or discard.'));
-            }
-        }
-
-        $attributeTagsName = $this->Event->Attribute->AttributeTag->extractAttributeTagsNameFromEvent($event);
-        $this->set('attributeTags', array_values($attributeTagsName['tags']));
-        $this->set('attributeClusters', array_values($attributeTagsName['clusters']));
-
-        $this->set('warningTagConflicts', $warningTagConflicts);
-        $filters['sort'] = 'timestamp';
-        $filters['direction'] = 'desc';
-        if (isset($filters['distribution'])) {
-            if (!is_array($filters['distribution'])) {
-                $filters['distribution'] = array($filters['distribution']);
-            }
-            $temp = implode('|', $filters['distribution']);
-            $this->__applyQueryString($event, $temp, 'distribution');
-        }
-        $modificationMapCSV = 'Date,Close\n';
-        $startDate = array_keys($modificationMap);
-        sort($startDate);
-        $startDate = $startDate[0];
-        $this->set('startDate', $startDate);
-        $today = strtotime(date('Y-m-d'));
-        if (($today - 172800) > $startDate) {
-            $startDate = date('Y-m-d', $today - 172800);
-        }
-        for ($date = $startDate; strtotime($date) <= $today; $date = date('Y-m-d', strtotime("+1 day", strtotime($date)))) {
-            if (isset($modificationMap[$date])) {
-                $modificationMapCSV .= $date . ',' . $modificationMap[$date] . '\n';
-            } else {
-                $modificationMapCSV .= $date . ',0\n';
-            }
-        }
-        unset($modificationMap);
-        $this->loadModel('Sighting');
-        $sightingsData = $this->Sighting->eventsStatistic([$event], $user);
-        $this->set('sightingsData', $sightingsData);
-        $params = $this->Event->rearrangeEventForView($event, $filters, false, $sightingsData);
-        if (!empty($filters['includeSightingdb']) && Configure::read('Plugin.Sightings_sighting_db_enable')) {
-            $this->loadModel('Sightingdb');
-            $event = $this->Sightingdb->attachToEvent($event, $user);
-        }
-        $this->params->params['paging'] = array($this->modelClass => $params);
-        $this->set('event', $event);
-        $extensionParams = array(
-            'conditions' => array(
-                'Event.extends_uuid' => $event['Event']['uuid']
-            )
-        );
-        $extensions = $this->Event->fetchSimpleEvents($user, $extensionParams);
-        $this->set('extensions', $extensions);
-        if (!empty($event['Event']['extends_uuid'])) {
-            $extendedEvent = $this->Event->fetchSimpleEvents($user, array('conditions' => array('Event.uuid' => $event['Event']['extends_uuid'])));
-            if (empty($extendedEvent)) {
-                $extendedEvent = $event['Event']['extends_uuid'];
-            }
-            $this->set('extendedEvent', $extendedEvent);
-        }
-        if (Configure::read('MISP.delegation')) {
-            $this->loadModel('EventDelegation');
-            $delegationConditions = array('EventDelegation.event_id' => $event['Event']['id']);
-            if (!$this->_isSiteAdmin() && $this->userRole['perm_publish']) {
-                $delegationConditions['OR'] = array('EventDelegation.org_id' => $user['org_id'],
-                                                    'EventDelegation.requester_org_id' => $user['org_id']);
-            }
-            $this->set('delegationRequest', $this->EventDelegation->find('first', array(
-                'conditions' => $delegationConditions,
-                'recursive' => -1,
-                'contain' => array('Org', 'RequesterOrg')
-            )));
-        }
-
-        $attributeUri = $this->baseurl . '/events/viewEventAttributes/' . $event['Event']['id'];
-        foreach ($this->params->named as $k => $v) {
-            if (!is_numeric($k)) {
-                if (is_array($v)) {
-                    foreach ($v as $value) {
-                        $attributeUri .= sprintf('/%s[]:%s', $k, $value);
-                    }
-                } else {
-                    $attributeUri .= sprintf('/%s:%s', $k, $v);
-                }
-            }
-        }
-
-        if (!empty($filters['includeSightingdb']) && Configure::read('Plugin.Sightings_sighting_db_enable')) {
-            $this->set('sightingdbs', $this->Sightingdb->getSightingdbList($user));
-        }
-        $this->set('includeOrgColumn', $this->viewVars['extended'] || $this->viewVars['extending'] || $containsProposals);
-        $this->set('includeSightingdb', !empty($filters['includeSightingdb']) && Configure::read('Plugin.Sightings_sighting_db_enable'));
-        $this->set('relatedEventCorrelationCount', $relatedEventCorrelationCount);
-        $this->set('oldest_timestamp', $oldestTimestamp === PHP_INT_MAX ? false : $oldestTimestamp);
-        $this->set('missingTaxonomies', $this->Event->missingTaxonomies($event));
-        $this->set('currentUri', $attributeUri);
-        $this->set('filters', $filters);
-        $advancedFiltering = $this->__checkIfAdvancedFiltering($filters);
-        $this->set('advancedFilteringActive', $advancedFiltering['active'] ? 1 : 0);
-        $this->set('advancedFilteringActiveRules', $advancedFiltering['activeRules']);
-        $this->set('modificationMapCSV', $modificationMapCSV);
-        $this->set('title_for_layout', __('Event #%s', $event['Event']['id']));
-        $this->set('attribute_count', $attributeCount);
-        $this->set('object_count', $objectCount);
-        $this->set('warnings', $this->Event->generateWarnings($event));
-        $this->set('menuData', array('menuList' => 'event', 'menuItem' => 'viewEvent'));
-        $this->set('mayModify', $this->__canModifyEvent($event, $user));
-        $this->set('mayPublish', $this->__canPublishEvent($event, $user));
-        $this->set('eventReportSummary', $this->Event->EventReport->getSummaryForEvent($user, $event['Event']['id']));
-        try {
-            $instanceKey = $event['Event']['protected'] ? $this->Event->CryptographicKey->ingestInstanceKey() : null;
-        } catch (Exception $e) {
-            $instanceKey = null;
-        }
-        $this->set('instanceFingerprint', $instanceKey);
-        $this->__eventViewCommon($user);
     }
 
     private function __eventViewCommon(array $user)
@@ -2109,27 +1797,9 @@ class EventsController extends AppController
         $this->set('typeGroups', array_keys(MispAttribute::TYPE_GROUPINGS));
 
         /*
-         * Which labels this reader's analyst profile asks to see first.
-         *
-         * **Here and not in `__viewUI`**, because the attribute rows —
-         * where the tag and galaxy columns actually are — are rendered
-         * by `viewEventAttributes`, which is its own action and never
-         * runs `__viewUI`. This method is what all three event-view
-         * paths share, so setting it once here is what reaches the
-         * fragment as well as the page.
-         *
-         * A view variable rather than an element parameter:
-         * `View::_renderElement` merges the view variables into every
-         * element's scope, so `ajaxTags` and `galaxyQuickViewNew` —
-         * several elements deep, behind `eventattribute` and
-         * `row_attribute` — read it without the elements between them
-         * carrying something they have no use for.
-         *
-         * One statement. `resolveFor()` memoises per request, and both
-         * elements treat an absent or empty plan as *render what you
-         * were handed*, so an instance whose profile declares no
-         * priority draws exactly what it draws today.
-         * prd/personas/04-label-surfaces.md §6, D52.
+         * Which labels this reader's analyst profile asks to see first. A
+         * view variable, so the tag and galaxy elements several levels down
+         * read it directly; an absent or empty plan renders what it is handed.
          */
         App::uses('ValueLabelPriority', 'Tools/ValueIntelligence');
         $this->set('labelPlan', ValueLabelPriority::planFor(
@@ -2170,8 +1840,8 @@ class EventsController extends AppController
     }
 
     /**
-     * Routes an event view to the API payload (view1), the theme's own event
-     * page (view2) or the legacy page (viewLegacy), keeping this URL.
+     * Routes an event view to the API payload (view1) or the event page
+     * (view2), keeping this URL.
      *
      * @param int|string $id Event ID or UUID
      * @param bool $continue legacy pivot thread: continue it
@@ -2191,9 +1861,6 @@ class EventsController extends AppController
             // The view2 chrome (breadcrumb, `here`, BS5) keys off the action
             $this->request->params['action'] = $target;
         }
-        if ($target === 'viewLegacy') {
-            return $this->viewLegacy($id, $continue, $fromEvent);
-        }
         return $this->{$target}($id);
     }
 
@@ -2211,10 +1878,7 @@ class EventsController extends AppController
         if ($this->_isRest()) {
             return 'view1';
         }
-        if (MispTheme::carriesView($this->theme, 'Events', 'view2')) {
-            return 'view2';
-        }
-        return 'viewLegacy';
+        return 'view2';
     }
 
     /**
@@ -2228,7 +1892,7 @@ class EventsController extends AppController
             return $this->view($id);
         }
         $namedParams = $this->request->params['named'];
-        $conditions = $this->__viewEventConditions($id, true);
+        $conditions = $this->__viewEventConditions($id);
         $conditions['includeAnalystData'] = true;
         $conditions['includeAttachments'] =
             $namedParams['includeAttachments'] ?? true;
@@ -2248,59 +1912,11 @@ class EventsController extends AppController
         $event = $this->__fetchViewEvent($user, $conditions);
         if ($event['Event']['protected']) {
             $this->RestResponse->signContents = true;
+            // Signed along: a receiver that knows it then refuses this body
+            // without its exact-byte signature
+            $event['Event']['signature_version'] = 2;
         }
         return $this->__restResponse($event);
-    }
-
-    /**
-     * The event page of themes that do not ship their own (Events/view2.ctp).
-     *
-     * @param int|string $id Event ID or UUID
-     * @param bool $continue continue the pivot thread
-     * @param int|null $fromEvent event pivoted from
-     */
-    public function viewLegacy(
-        $id = null,
-        $continue = false,
-        $fromEvent = null
-    ) {
-        if ($this->__viewTarget() !== 'viewLegacy') {
-            return $this->view($id, $continue, $fromEvent);
-        }
-        $namedParams = $this->request->params['named'];
-        $conditions = $this->__viewEventConditions($id, false);
-        $conditions['includeAllTags'] = true;
-        // event reports for view are loaded dynamically
-        $conditions['noEventReports'] = true;
-        $conditions['noSightings'] = true;
-        $conditions['fetchFullClusters'] = false;
-        if (!empty($namedParams['overrideLimit'])) {
-            $conditions['overrideLimit'] = 1;
-        }
-        $user = $this->__viewAsUser(true);
-        $event = $this->__fetchViewEvent($user, $conditions);
-
-        $this->set('extended', empty($conditions['extended']) ? 0 : 1);
-        $this->set('extending', empty($conditions['extending']) ? 0 : 1);
-        $this->set('deleted', $this->__viewDeletedParam() > 0);
-        $this->set(
-            'includeRelatedTags',
-            empty($namedParams['includeRelatedTags']) ? 0 : 1
-        );
-        $this->set(
-            'includeDecayScore',
-            empty($namedParams['includeDecayScore']) ? 0 : 1
-        );
-
-        $this->__setHighlightedTags($event);
-
-        if (
-            $this->_isSiteAdmin() &&
-            $event['Event']['orgc_id'] !== $this->Auth->user('org_id')
-        ) {
-            $this->Flash->info(__('You are currently logged in as a site administrator and about to edit an event not belonging to your organisation. This goes against the sharing model of MISP. Use a normal user account for day to day work.'));
-        }
-        $this->__viewUI($user, $event, $continue, $fromEvent);
     }
 
     /**
@@ -2319,14 +1935,12 @@ class EventsController extends AppController
     }
 
     /**
-     * fetchEvent() conditions shared by view1 and viewLegacy; $isRest picks
-     * the defaults that differ between the two.
+     * fetchEvent() conditions of view1, the event as served to API clients.
      *
      * @param int|string $id Event ID or UUID
-     * @param bool $isRest
      * @return array
      */
-    private function __viewEventConditions($id, $isRest)
+    private function __viewEventConditions($id)
     {
         if (is_numeric($id)) {
             $conditions = array('eventid' => $id);
@@ -2340,7 +1954,7 @@ class EventsController extends AppController
         $data = $this->request->data;
         $deleted = $this->__viewDeletedParam();
         // old instances pull deleted and non-deleted data in one go
-        $legacySyncPull = $this->userRole['perm_sync'] && $isRest &&
+        $legacySyncPull = $this->userRole['perm_sync'] &&
             !$this->userRole['perm_site_admin'];
         if ($legacySyncPull && $deleted == 1) {
             $conditions['deleted'] = array(0, 1);
@@ -2388,11 +2002,11 @@ class EventsController extends AppController
             $conditions['excludeLocalTags'] = $namedParams['excludeLocalTags'];
         }
         $conditions['includeFeedCorrelations'] = 1;
-        if (!$isRest || !empty($namedParams['includeGranularCorrelations'])) {
+        if (!empty($namedParams['includeGranularCorrelations'])) {
             $conditions['includeGranularCorrelations'] = 1;
         }
         $conditions['includeServerCorrelations'] =
-            $namedParams['includeServerCorrelations'] ?? ($isRest ? 0 : 1);
+            $namedParams['includeServerCorrelations'] ?? 0;
         return $conditions;
     }
 
@@ -2554,12 +2168,20 @@ class EventsController extends AppController
             array_column($withCounts, 'Event'), 'object_count'
         ));
         $this->set('object_count', $objectCount);
-        $this->set('has_object_references', $objectCount > 0
-            && (new EventOverviewTool())->hasReferences($extensionSet['ids']));
+        $overviewTool = new EventOverviewTool();
+        $this->set('has_object_references', ($objectCount > 0 && $overviewTool->hasReferences($extensionSet['ids']))
+            || $overviewTool->hasRelationships($user, $extensionSet['ids']));
         //non-object attributes only (object_id = 0)
         $this->set('attribute_count', array_sum(array_column(
             array_column($withCounts, 'Event'), 'attribute_count_no_objects'
         )));
+        // The Attributes tab opened with its Object attributes switch on counts those too
+        if (!empty($this->request->params['named']['flatten'])) {
+            $this->set('attribute_tab_count', $this->Event->Attribute->find('count', [
+                'conditions' => ['Attribute.event_id' => $extensionSet['ids'], 'Attribute.deleted' => 0],
+                'recursive' => -1,
+            ]));
+        }
 
         $this->loadModel('EventReport');
         $withReportCount = $this->EventReport->attachReportCountsToEvents($user, $countShells);
@@ -2579,7 +2201,7 @@ class EventsController extends AppController
         $this->set('correlation_count', $this->Event->getRelatedEventCount($user, $event['Event']['id'], $sgids, true));
 
         $this->set('event', $event);
-        $this->set('contributors', $this->Event->ShadowAttribute->getEventContributors($event['Event']['id']));
+        $this->set('contributors', $this->Event->ShadowAttribute->getEventContributors($event['Event']['id'], true));
 
         // The checks only ask whether the event has content, so counts stand in for the rows.
         $eventWarnings = [];
@@ -2592,23 +2214,14 @@ class EventsController extends AppController
         $this->set('eventWarnings', $eventWarnings);
 
         $this->loadModel('AnalystProfile');
-        $profile = $this->AnalystProfile->resolveFor($user);
         $this->set('orgGrading', $this->AnalystProfile->gradingFor($user));
-        $pivotLabels = $this->AnalystProfile->pivotLabels(
-            $user, ValueLabelPriority::planFor($profile)
-        );
-        $context = EventContextTool::rows(
+        $this->set('overviewMarkings', $this->__overviewMarkings(
+            $user,
             count($extensionSet['ids']) > 1
                 ? $this->__extensionSetEventTags($extensionSet['ids'])
                 : $event['EventTag'],
-            $this->__flattenClusters($event),
-            null, [], [], $profile, $pivotLabels['permitted']
-        );
-        $this->set('overviewMarkings', [
-            'declared' => ValueLabelPriority::markings($profile),
-            'present' => $context['markings'],
-            'absent' => $context['markings_absent'],
-        ]);
+            $this->__flattenClusters($event)
+        ));
         $sharingGroupOrgCount = null;
         if ((int)$event['Event']['distribution'] === 4 && !empty($event['Event']['sharing_group_id'])) {
             $sharingGroupOrgCount = $this->Event->SharingGroup->SharingGroupOrg->find('count', [
@@ -2617,6 +2230,7 @@ class EventsController extends AppController
             ]);
         }
         $this->set('sharingGroupOrgCount', $sharingGroupOrgCount);
+        $this->set('distributionOutliers', $this->Event->distributionOutliers($user, $event));
 
         $this->set('analysisLevels',
             $this->Event->analysisLevels
@@ -2634,7 +2248,7 @@ class EventsController extends AppController
         if (Configure::read('MISP.delegation')) {
             $this->loadModel('EventDelegation');
             $delegationConditions = ['EventDelegation.event_id' => $event['Event']['id']];
-            if (!$this->_isSiteAdmin() && $this->userRole['perm_publish']) {
+            if (empty($user['Role']['perm_site_admin'])) {
                 $delegationConditions['OR'] = [
                     'EventDelegation.org_id' => $user['org_id'],
                     'EventDelegation.requester_org_id' => $user['org_id'],
@@ -2659,13 +2273,13 @@ class EventsController extends AppController
      * from another.
      *
      * `extended:1` merges the events extending the one being viewed,
-     * `extending:1` merges the event it extends; both may be on at once. The
-     * modes are carried between the event view and its ajax tabs through
-     * $extensionSuffix, so a tab reload never silently drops back to the
-     * atomic view.
+     * `extendedIds:<id>,<id>` only those of them listed, `extending:1` merges
+     * the event it extends; both may be on at once. The modes are carried
+     * between the event view and its ajax tabs through $extensionSuffix, so a
+     * tab reload never silently drops back to the atomic view.
      *
      * View vars set:
-     *   extended         int    1 when the extending events are merged in
+     *   extended         int    1 when extending events are merged in
      *   extending        int    1 when the extended event is merged in
      *   extensionView    bool   true when either mode is on
      *   extensionEvents  array  [id => id/uuid/info/Orgc/role/palette plus
@@ -2689,6 +2303,14 @@ class EventsController extends AppController
         $extending = (
             !empty($namedParams['extending']) || !empty($data['extending'])
         ) ? 1 : 0;
+        $extendedIds = $namedParams['extendedIds'] ?? $data['extendedIds'] ?? '';
+        $extendedIds = array_values(array_unique(array_filter(array_map(
+            'intval',
+            is_array($extendedIds) ? $extendedIds : explode(',', (string)$extendedIds)
+        ))));
+        if (!empty($extendedIds)) {
+            $extended = $extendedIds;
+        }
 
         $set = $this->Event->getExtensionEventSet(
             $user, $event, $extended, $extending
@@ -2711,17 +2333,46 @@ class EventsController extends AppController
                 $this->ACL->canModifyTag($user, $shell);
         }
 
-        $this->set('extended', $extended);
+        $this->set('extended', empty($extended) ? 0 : 1);
         $this->set('extending', $extending);
         $this->set('extensionView', (bool)($extended || $extending));
         $this->set('extensionEvents', $set['events']);
         $this->set(
             'extensionSuffix',
-            ($extended ? '/extended:1' : '')
+            (is_array($extended)
+                ? '/extendedIds:' . implode(',', $extended)
+                : ($extended ? '/extended:1' : ''))
                 . ($extending ? '/extending:1' : '')
         );
 
         return $set;
+    }
+
+    /**
+     * The marking taxonomies the reader's analyst profile declares, split
+     * into those the event carries and those it lacks.
+     *
+     * @param array $user
+     * @param array $eventTags EventTag rows, each with its Tag
+     * @param array $clusters the event's clusters, as __flattenClusters() gives them
+     * @return array ['declared' => [], 'present' => [], 'absent' => []]
+     */
+    private function __overviewMarkings(array $user, array $eventTags, array $clusters = [])
+    {
+        $this->loadModel('AnalystProfile');
+        $profile = $this->AnalystProfile->resolveFor($user);
+        $pivotLabels = $this->AnalystProfile->pivotLabels(
+            $user, ValueLabelPriority::planFor($profile)
+        );
+        $context = EventContextTool::rows(
+            $eventTags, $clusters, null, [], [], $profile,
+            $pivotLabels['permitted']
+        );
+        return [
+            'declared' => ValueLabelPriority::markings($profile),
+            'present' => $context['markings'],
+            'absent' => $context['markings_absent'],
+        ];
     }
 
     /**
@@ -3202,14 +2853,14 @@ class EventsController extends AppController
         // of rows its filter leaves — over the whole extension set, like the
         // list itself.
         $countedEventIds = $extensionSet['ids'];
+        $countedScope = empty($options['flatten']) ? ['Attribute.object_id' => 0] : [];
         $proposedIds = $this->Event->proposedAttributeIds($countedEventIds);
         $proposalCount = empty($proposedIds) ? 0 : $this->Event->Attribute->find('count', [
             'conditions' => [
                 'Attribute.event_id' => $countedEventIds,
                 'Attribute.id' => $proposedIds,
-                'Attribute.object_id' => 0,
                 'Attribute.deleted' => 0,
-            ],
+            ] + $countedScope,
             'recursive' => -1,
         ]);
         // Standalone "new attribute" proposals are rows of their own.
@@ -3223,7 +2874,7 @@ class EventsController extends AppController
         ]);
         $this->set('proposalCount', $proposalCount);
         $this->set('deletedCount', $this->Event->Attribute->find('count', [
-            'conditions' => ['Attribute.event_id' => $countedEventIds, 'Attribute.deleted' => 1, 'Attribute.object_id' => 0],
+            'conditions' => ['Attribute.event_id' => $countedEventIds, 'Attribute.deleted' => 1] + $countedScope,
             'recursive' => -1,
         ]));
 
@@ -3307,11 +2958,18 @@ class EventsController extends AppController
             'pageCount' => $pageCount,
             'order'     => null,
             'limit'     => $limit,
-            'options'   => [],
+            // For the sortable headings to know which one is active.
+            'options'   => [
+                'sort' => $options['sort'] ?? 'timestamp',
+                'direction' => strtolower($options['direction'] ?? '') === 'asc' ? 'asc' : 'desc',
+            ],
             'paramType' => 'named',
         ];
 
         $this->set('objects', $result['Object']);
+        $objectIds = array_map('intval', array_column($result['Object'], 'id'));
+        $this->set('referencesIn', empty($objectIds)
+            ? [] : $this->Event->Object->indexReferenceCounts($user, $objectIds)[1]);
         $focusId = null;
         if (!empty($options['focus'])) {
             foreach ($result['Object'] as $object) {
@@ -3485,7 +3143,11 @@ class EventsController extends AppController
             'pageCount' => $pageCount,
             'order'     => null,
             'limit'     => $limit,
-            'options'   => [],
+            // For the sortable headings to know which one is active.
+            'options'   => [
+                'sort' => $options['sort'] ?? 'timestamp',
+                'direction' => strtolower($options['direction'] ?? '') === 'asc' ? 'asc' : 'desc',
+            ],
             'paramType' => 'named',
         ];
 
@@ -3609,10 +3271,53 @@ class EventsController extends AppController
     }
 
     /**
+     * The ownership card's Marking section on its own, redrawn after the
+     * event's tags change.
+     *
+     * @param int|string $id Event ID or UUID
+     */
+    public function viewEventMarkings($id = null)
+    {
+        $user = $this->Auth->user();
+        $event = $this->Event->fetchSimpleEvent(
+            $user, $id,
+            [
+                'fields'  => ['Event.id', 'Event.orgc_id', 'Event.org_id',
+                              'Event.user_id', 'Event.uuid', 'Event.info',
+                              'Event.extends_uuid', 'Event.protected'],
+                'contain' => [
+                    'EventTag' => [
+                        'Tag'   => ['order' => false],
+                        'order' => false
+                    ]
+                ],
+            ]
+        );
+        if (empty($event)) {
+            throw new NotFoundException(__('Invalid event'));
+        }
+
+        $extensionSet = $this->__extensionViewContext($user, $event);
+        if (count($extensionSet['ids']) > 1) {
+            $event['EventTag'] = $this->__extensionSetEventTags(
+                $extensionSet['ids']
+            );
+        }
+
+        $markings = $this->__overviewMarkings($user, $event['EventTag'] ?? []);
+        if ($this->__canModifyTag($event)) {
+            $markings['editUrl'] = $this->baseurl
+                . '/events/editEventTags/' . $event['Event']['id'];
+        }
+        $this->set('markings', $markings);
+        $this->layout = false;
+    }
+
+    /**
      * Overmind modal for editing the tags attached to an event.
      *
-     * GET  → renders the Bootstrap 5 modal with two TomSelect inputs
-     *        (global tags + local tags) pre-selected with the current state.
+     * GET  → renders the Bootstrap 5 modal: the tag browser of the index
+     *        filters, over the global and local tags currently attached.
      * POST → accepts { global_ids: int[], local_ids: int[] } as JSON,
      *        diffs against the current state and calls attach/detach.
      *
@@ -3679,6 +3384,15 @@ class EventsController extends AppController
             $toRemoveGlobal = array_diff(array_keys($currentGlobal), $desiredGlobal);
             $toRemoveLocal  = array_diff(array_keys($currentLocal),  $desiredLocal);
 
+            $attachable = $this->Event->EventTag->Tag->attachableTagIdsForUser(
+                $user, array_merge($toAddGlobal, $toAddLocal));
+            $toAddGlobal = array_filter($toAddGlobal, function ($tagId) use ($attachable) {
+                return isset($attachable[$tagId]) && !$attachable[$tagId];
+            });
+            $toAddLocal = array_filter($toAddLocal, function ($tagId) use ($attachable) {
+                return isset($attachable[$tagId]);
+            });
+
             foreach ($toAddGlobal as $tagId) {
                 $this->Event->EventTag->attachTagToEvent(
                     $eventId, ['id' => $tagId, 'local' => false]);
@@ -3709,47 +3423,9 @@ class EventsController extends AppController
             ]);
         }
 
-        /* ── GET: build the category-keyed option lists for the modal ── */
-        $tagModel = $this->Event->EventTag->Tag;
-
-        /* All Tags: non-galaxy, visible, globally attachable */
-        $allTags = $tagModel->getAllTagsForPicker($user);
-
-        /* Custom Tags: tags that do not belong to any taxonomy */
-        $customTags = $tagModel->getCustomTagsForPicker($user);
-
-        /* One category per enabled taxonomy, with its enabled tags */
-        $taxonomies = $tagModel->getTaxonomiesForPicker($allTags);
-
-        /* Tag Collections: each expands to its member tags */
+        /* ── GET: the modal browses the tags itself; only the collections come from here ── */
         $this->loadModel('TagCollection');
-        $collRaw = $this->TagCollection->fetchTagCollection($user, [
-            'contain' => [
-                'TagCollectionTag' => [
-                    'Tag' => ['fields' => ['id', 'name', 'colour', 'hide_tag']],
-                ],
-            ],
-        ]);
-        $tagCollections = [];
-        foreach ($collRaw as $c) {
-            $members = [];
-            foreach ($c['TagCollectionTag'] ?? [] as $cct) {
-                $tg = $cct['Tag'] ?? null;
-                if (empty($tg) || !empty($tg['hide_tag'])) {
-                    continue;
-                }
-                $members[] = [
-                    'id'     => (int)$tg['id'],
-                    'name'   => $tg['name'],
-                    'colour' => !empty($tg['colour']) ? $tg['colour'] : '#0088cc',
-                ];
-            }
-            $tagCollections[] = [
-                'id'   => (int)$c['TagCollection']['id'],
-                'name' => $c['TagCollection']['name'],
-                'tags' => $members,
-            ];
-        }
+        $tagCollections = $this->TagCollection->pickerList($user);
 
         /* Currently attached non-galaxy tags, split by locality (pre-selected) */
         $currentGlobalTags = [];
@@ -3760,9 +3436,10 @@ class EventsController extends AppController
             }
             $tag   = $et['Tag'];
             $entry = [
-                'id'     => (int)$tag['id'],
-                'name'   => $tag['name'],
-                'colour' => !empty($tag['colour']) ? $tag['colour'] : '#0088cc',
+                'id'         => (int)$tag['id'],
+                'name'       => $tag['name'],
+                'colour'     => !empty($tag['colour']) ? $tag['colour'] : '#0088cc',
+                'local_only' => !empty($tag['local_only']),
             ];
             if (!empty($et['local'])) {
                 $currentLocalTags[] = $entry;
@@ -3771,23 +3448,22 @@ class EventsController extends AppController
             }
         }
 
-        $this->set('allTags',           $allTags);
-        $this->set('customTags',        $customTags);
         $this->set('tagCollections',    $tagCollections);
-        $this->set('taxonomies',        $taxonomies);
         $this->set('currentGlobalTags', $currentGlobalTags);
         $this->set('currentLocalTags',  $currentLocalTags);
         $this->set('eventId',           $eventId);
         $this->set('mayModify',         $mayModify);
+        $openTaxonomy = $this->request->query['taxonomy'] ?? null;
+        $this->set('openTaxonomy', is_string($openTaxonomy) ? $openTaxonomy : null);
         $this->layout = false;
     }
 
     /**
-     * Overmind modal that puts one relationship type on a selection of the
+     * Modal that puts one relationship type on a selection of the
      * event's tags.
      *
-     * The stock theme edits a relationship one tag at a time, from a pencil on
-     * every chip (/tags/modifyTagRelationship/event/<eventTagId>, a generic
+     * A chip's pencil edits a relationship one tag at a time
+     * (/tags/modifyTagRelationship/event/<eventTagId>, a generic
      * select whose "custom" entry carries a second free-text field). This is
      * the same write the other way round - the relationship is picked once,
      * then the tags it lands on - which is what a card listing every tag at
@@ -3883,7 +3559,7 @@ class EventsController extends AppController
     }
 
     /**
-     * Overmind modal that puts one relationship type on a selection of the
+     * Modal that puts one relationship type on a selection of the
      * event's galaxy clusters - the galaxies-card counterpart of
      * editEventTagRelationships(), and the same write: a cluster rides on an
      * EventTag row like any tag, so the relationship is that row's
@@ -4124,10 +3800,11 @@ class EventsController extends AppController
                 $cid        = (int)$gc['id'];
                 $galaxyName = $gc['Galaxy']['name'] ?? '';
                 $entry = [
-                    'id'     => $cid,
-                    'name'   => $gc['value'],
-                    'galaxy' => $galaxyName,
-                    'hue'    => GalaxyColour::hue($galaxyName),
+                    'id'       => $cid,
+                    'name'     => $gc['value'],
+                    'galaxy'   => $galaxyName,
+                    'hue'      => GalaxyColour::hue($galaxyName),
+                    'tag_name' => $gc['tag_name'],
                 ];
                 if (!empty($et['local'])) {
                     $currentLocalClusters[] = $entry;
@@ -4211,25 +3888,8 @@ class EventsController extends AppController
         }
 
         /* ── GET: build the modal ── */
-        /* Galaxy list for the per-galaxy category buttons */
-        $this->loadModel('Galaxy');
-        $galaxyRows = $this->Galaxy->find('all', [
-            'recursive' => -1,
-            'fields'    => ['Galaxy.id', 'Galaxy.name', 'Galaxy.icon'],
-            'order'     => ['Galaxy.name asc'],
-        ]);
-        $galaxyList = [];
-        foreach ($galaxyRows as $g) {
-            $galaxyList[] = [
-                'id'   => (int)$g['Galaxy']['id'],
-                'name' => $g['Galaxy']['name'],
-                'icon' => !empty($g['Galaxy']['icon']) ? $g['Galaxy']['icon'] : 'meteor',
-            ];
-        }
-
         $this->set('currentGlobalClusters', $currentGlobalClusters);
         $this->set('currentLocalClusters',  $currentLocalClusters);
-        $this->set('galaxyList',            $galaxyList);
         $this->set('eventId',               $eventId);
         $this->set('mayModify',             $mayModify);
         $this->layout = false;
@@ -4726,9 +4386,10 @@ class EventsController extends AppController
      * The Timeline tab's data, as JSON: how many attributes and objects are
      * seen across the event's span, and those seen within a window of it.
      *
-     * Query: from, to (`Y-m-d`), q, kind (attribute|object), types[],
-     * objects[], categories[], events[]; or object (an object id) for that
-     * object's dated attributes alone. Honours extended:1 / extending:1.
+     * Query: from, to (`Y-m-d`), q, kind (attribute|object) or kinds[]
+     * (attribute, object, analyst: the rows shown), types[], objects[],
+     * categories[], events[]; or object (an object id) for that object's
+     * dated attributes alone. Honours extended:1 / extending:1.
      *
      * @param int|string $id Event ID or UUID
      */
@@ -4769,6 +4430,7 @@ class EventsController extends AppController
             'to' => $query['to'] ?? null,
             'q' => isset($query['q']) ? (string)$query['q'] : null,
             'kind' => $query['kind'] ?? null,
+            'kinds' => isset($query['kinds']) ? $list('kinds') : null,
             'types' => $list('types'),
             'objects' => $list('objects'),
             'categories' => $list('categories'),
@@ -4806,7 +4468,9 @@ class EventsController extends AppController
         $event = $this->Event->fetchSimpleEvent(
             $user,
             $id,
-            ['fields' => ['Event.id', 'Event.orgc_id', 'Event.org_id']]
+            ['fields' => [
+                'Event.id', 'Event.orgc_id', 'Event.org_id', 'Event.user_id',
+            ]]
         );
         if (empty($event)) {
             throw new NotFoundException(__('Invalid event'));
@@ -4872,11 +4536,106 @@ class EventsController extends AppController
     }
 
     /**
-     * Returns an event-level warninglist hit summary.
+     * The event's pictures: image attachments the user can see, loose or in
+     * an object, in creation order.
      *
-     * Only checks whether the user can see the event —
-     * individual attribute ACL is intentionally skipped
-     * for performance (we only SELECT value/type fields).
+     * @param int|string $id Event ID or UUID
+     * @return CakeResponse
+     */
+    public function viewEventPictures($id = null)
+    {
+        $user = $this->Auth->user();
+        $event = $this->Event->fetchSimpleEvent(
+            $user,
+            $id,
+            ['fields' => ['Event.id']]
+        );
+        if (empty($event)) {
+            throw new NotFoundException(__('Invalid event'));
+        }
+        $eventId = (int)$event['Event']['id'];
+
+        $this->loadModel('MispAttribute');
+        $rows = $this->MispAttribute->fetchAttributes($user, [
+            'conditions' => [
+                'Attribute.event_id' => $eventId,
+                'Attribute.type' => 'attachment',
+                'Attribute.deleted' => 0,
+            ],
+            'fields' => [
+                'Attribute.id', 'Attribute.uuid', 'Attribute.type',
+                'Attribute.category', 'Attribute.value', 'Attribute.comment',
+                'Attribute.timestamp', 'Attribute.distribution',
+                'Attribute.object_id',
+            ],
+            'flatten' => true,
+        ]);
+        $attributes = array_values(array_filter(
+            array_column($rows, 'Attribute'),
+            [$this->MispAttribute, 'isImage']
+        ));
+        usort($attributes, function ($a, $b) {
+            return (int)$a['id'] - (int)$b['id'];
+        });
+
+        $objectIds = array_values(array_unique(array_filter(array_map(
+            function ($attribute) {
+                return (int)$attribute['object_id'];
+            },
+            $attributes
+        ))));
+        $objects = [];
+        if (!empty($objectIds)) {
+            $objects = $this->MispAttribute->Object->find('all', [
+                'recursive' => -1,
+                'conditions' => ['Object.id' => $objectIds],
+                'fields' => ['Object.id', 'Object.name', 'Object.distribution'],
+            ]);
+            $objects = array_column(
+                array_column($objects, 'Object'),
+                null,
+                'id'
+            );
+        }
+
+        $baseurl = $this->baseurl;
+        $pictures = [];
+        foreach ($attributes as $attribute) {
+            $attributeId = (int)$attribute['id'];
+            $object = $objects[$attribute['object_id']] ?? null;
+            $pictures[] = [
+                'id' => $attributeId,
+                'filename' => $attribute['value'],
+                'comment' => $attribute['comment'],
+                'category' => $attribute['category'],
+                'distribution' => (int)($object === null
+                    ? $attribute['distribution']
+                    : $object['distribution']),
+                'timestamp' => (int)$attribute['timestamp'],
+                'object' => $object === null ? null : [
+                    'id' => (int)$object['id'],
+                    'name' => $object['name'],
+                ],
+                'src' => $baseurl . '/attributes/viewPicture/' . $attributeId,
+                'thumb' => $baseurl . '/attributes/viewPicture/'
+                    . $attributeId . '/webp',
+                'download' => $baseurl . '/attributes/download/' . $attributeId,
+                'attributeUrl' => sprintf(
+                    '%s/events/view/%d/focus:%s',
+                    $baseurl,
+                    $eventId,
+                    $attribute['uuid']
+                ),
+            ];
+        }
+
+        return $this->RestResponse->viewData($pictures, 'json');
+    }
+
+    /**
+     * Returns an event-level warninglist hit summary over the
+     * attributes the user can see: a hit on a hidden attribute
+     * tells what kind of value it holds.
      *
      * Response format:
      * {
@@ -4892,7 +4651,7 @@ class EventsController extends AppController
         $event = $this->Event->fetchSimpleEvent(
             $user,
             $id,
-            ['fields' => ['Event.id']]
+            ['fields' => ['Event.id', 'Event.org_id']]
         );
         if (empty($event)) {
             throw new NotFoundException(__('Invalid event'));
@@ -4901,10 +4660,10 @@ class EventsController extends AppController
 
         $this->loadModel('Warninglist');
         $attributes = $this->Event->Attribute->find('all', [
-            'conditions' => [
+            'conditions' => array_merge([
                 'Attribute.event_id' => $eventId,
                 'Attribute.deleted' => 0,
-            ],
+            ], $this->Event->Attribute->buildConditionsInEvent($user, $event['Event']['org_id'])),
             'fields' => [
                 'Attribute.value',
                 'Attribute.type',
@@ -5115,130 +4874,6 @@ class EventsController extends AppController
     }
 
     /**
-     * @param int $id
-     * @param string $info
-     * @param string $date
-     */
-    private function __startPivoting($id, $info, $date)
-    {
-        $initialPivot = [
-            'id' => $id,
-            'info' => $info,
-            'date' => $date,
-            'depth' => 0,
-            'height' => 0,
-            'children' => [],
-            'deletable' => true,
-        ];
-        $this->Session->write('pivot_thread', $initialPivot);
-    }
-
-    /**
-     * @param int $id
-     * @param string $info
-     * @param string $date
-     * @param int $fromEvent
-     */
-    private function __continuePivoting($id, $info, $date, $fromEvent)
-    {
-        $pivot = $this->Session->read('pivot_thread');
-        if (!is_array($pivot)) {
-            $this->__startPivoting($id, $info, $date);
-            return;
-        }
-
-        $newPivot = [
-            'id' => $id,
-            'info' => $info,
-            'date' => $date,
-            'depth' => null,
-            'children' => [],
-            'deletable' => true,
-        ];
-        if (!$this->__checkForPivot($pivot, $id)) {
-            $pivot = $this->__insertPivot($pivot, $fromEvent, $newPivot, 0);
-        }
-        $this->Session->write('pivot_thread', $pivot);
-    }
-
-    /**
-     * @param array $pivot
-     * @param int $oldId
-     * @param array $newPivot
-     * @param int $depth
-     * @return array
-     */
-    private function __insertPivot(array $pivot, $oldId, array $newPivot, $depth)
-    {
-        $depth++;
-        if ($pivot['id'] == $oldId) {
-            $newPivot['depth'] = $depth;
-            $pivot['children'][] = $newPivot;
-            return $pivot;
-        }
-        if (!empty($pivot['children'])) {
-            foreach ($pivot['children'] as $k => $v) {
-                $pivot['children'][$k] = $this->__insertPivot($v, $oldId, $newPivot, $depth);
-            }
-        }
-        return $pivot;
-    }
-
-    /**
-     * @param array $pivot
-     * @param int $id
-     * @return bool
-     */
-    private function __checkForPivot(array $pivot, $id)
-    {
-        if ($id == $pivot['id']) {
-            return true;
-        }
-        foreach ($pivot['children'] as $k => $v) {
-            if ($this->__checkForPivot($v, $id)) {
-                return true;
-            }
-        }
-        return false;
-    }
-
-    private function __arrangePivotVertical(&$pivot)
-    {
-        if (empty($pivot)) {
-            return null;
-        }
-        $max = count($pivot['children']) - 1;
-        if ($max < 0) {
-            $max = 0;
-        }
-        $temp = 0;
-        $pivot['children'] = array_values($pivot['children']);
-        foreach ($pivot['children'] as $k => $v) {
-            $pivot['children'][$k]['height'] = ($temp+$k)*50;
-            $temp += $this->__arrangePivotVertical($pivot['children'][$k]);
-            if ($k == $max) {
-                $temp = $pivot['children'][$k]['height'] / 50;
-            }
-        }
-        return $temp;
-    }
-
-    public function removePivot($id, $eventId, $self = false)
-    {
-        $pivot = $this->Session->read('pivot_thread');
-        if ($pivot['id'] == $id) {
-            $pivot = null;
-            $this->Session->write('pivot_thread', null);
-            $this->redirect(array('controller' => 'events', 'action' => 'view', $eventId));
-        } else {
-            $pivot = $this->__doRemove($pivot, $id);
-        }
-        $this->Session->write('pivot_thread', $pivot);
-        $pivot = $this->__arrangePivotVertical($pivot);
-        $this->redirect(array('controller' => 'events', 'action' => 'view', $eventId, true, $eventId));
-    }
-
-    /**
      * @param array $event
      * @param string $searchFor
      * @param string|false $filterColumnsOverwrite
@@ -5337,68 +4972,6 @@ class EventsController extends AppController
         return false;
     }
 
-    // look in the parameters if we are doing advanced filtering or not
-    private function __checkIfAdvancedFiltering($filters)
-    {
-        $advancedFilteringActive = array_diff_key($filters, array('sort'=>0, 'direction'=>0, 'focus'=>0, 'overrideLimit'=>0, 'filterColumnsOverwrite'=>0, 'attributeFilter'=>0, 'is_extended' => 0, 'page' => 0));
-
-        if (count($advancedFilteringActive) > 0) {
-            if (count(array_diff_key($advancedFilteringActive, array('deleted', 'includeRelatedTags', 'includeDecayScore'))) > 0) {
-                $res =  true;
-            } else if (
-                (isset($advancedFilteringActive['deleted']) && $advancedFilteringActive['deleted'] == 2) ||
-                (isset($advancedFilteringActive['includeRelatedTags']) && $advancedFilteringActive['includeRelatedTags'] == 1) ||
-                (isset($advancedFilteringActive['includeDecayScore']) && $advancedFilteringActive['includeDecayScore'] == 1)
-            ) {
-                $res =  true;
-            } else {
-                $res =  false;
-            }
-        } else {
-            $res = false;
-        }
-
-        unset($filters['sort']);
-        unset($filters['direction']);
-        $activeRules = array();
-        foreach ($filters as $k => $v) {
-            if (isset(self::DEFAULT_FILTERING_RULE[$k]) && self::DEFAULT_FILTERING_RULE[$k] != $v) {
-                $activeRules[$k] = $v;
-            }
-        }
-        return array('active' => $activeRules > 0 ? $res : false, 'activeRules' => $activeRules);
-    }
-
-    private function __doRemove(&$pivot, $id)
-    {
-        foreach ($pivot['children'] as $k => $v) {
-            if ($v['id'] == $id) {
-                unset($pivot['children'][$k]);
-                return $pivot;
-            } else {
-                $pivot['children'][$k] = $this->__doRemove($pivot['children'][$k], $id);
-            }
-        }
-        return $pivot;
-    }
-
-    private function __setDeletable(&$pivot, $id, $root=false)
-    {
-        if ($pivot['id'] == $id && !$root) {
-            $pivot['deletable'] = false;
-            return true;
-        }
-        if (!empty($pivot['children'])) {
-            foreach ($pivot['children'] as $k => $v) {
-                $containsCurrent = $this->__setDeletable($pivot['children'][$k], $id);
-                if ($containsCurrent && !$root) {
-                    $pivot['deletable'] = false;
-                }
-            }
-        }
-        return !$pivot['deletable'];
-    }
-
     public function add()
     {
         $sgs = $this->Event->SharingGroup->fetchAllAuthorised($this->Auth->user(), 'name', 1);
@@ -5421,6 +4994,8 @@ class EventsController extends AppController
                 // Distribution, reporter for the events pushed will be the owner of the authentication key
                 $this->request->data['Event']['user_id'] = $this->Auth->user('id');
             }
+            // Local users, site admins and internal sync need no signature, as on edit
+            $fingerprint = true;
             if (
                 !empty($this->request->data['Event']['protected']) &&
                 $this->Auth->user('Role')['perm_sync'] &&
@@ -5428,18 +5003,19 @@ class EventsController extends AppController
                 !$this->Auth->user('Role')['perm_sync_internal']
             ) {
                 $pgp_signature = $this->request->header('x-pgp-signature');
-                if (empty($pgp_signature)) {
+                $exact_signature = $this->request->header('x-pgp-signature-v2');
+                if (empty($pgp_signature) && empty($exact_signature)) {
                     throw new MethodNotAllowedException(__('Protected event failed signature validation as no key was provided.'));
                 }
                 $raw_data = $this->request->input();
-                if (
-                    !$this->Event->CryptographicKey->validateProtectedEvent(
-                        $raw_data,
-                        $this->Auth->user(),
-                        $pgp_signature,
-                        $this->request->data
-                    )
-                ) {
+                $fingerprint = $this->Event->CryptographicKey->validateProtectedEvent(
+                    $raw_data,
+                    $this->Auth->user(),
+                    $pgp_signature,
+                    $this->request->data,
+                    $exact_signature
+                );
+                if (!$fingerprint) {
                     throw new MethodNotAllowedException(__('Protected event failed signature validation.'));
                 }
             }
@@ -5479,7 +5055,7 @@ class EventsController extends AppController
                 }
                 $validationErrors = array();
                 $created_id = 0;
-                $add = $this->Event->_add($this->request->data, $this->_isRest(), $this->Auth->user(), '', null, false, null, $created_id, $validationErrors);
+                $add = $this->Event->_add($this->request->data, $this->_isRest(), $this->Auth->user(), '', null, false, null, $created_id, $validationErrors, $fingerprint);
                 if ($add === true) {
                     if ($this->_isRest()) {
                         // REST users want to see the newly created event
@@ -5516,11 +5092,9 @@ class EventsController extends AppController
                     } else {
                         if ($add === 'blocked') {
                             $this->Flash->error(__('A blocklist entry is blocking you from creating any events. Please contact the administration team of this instance') . (Configure::read('MISP.contact') ? ' at ' . Configure::read('MISP.contact') : '') . '.');
-                        } else if ($this->theme === "Overmind") {
+                        } else {
                             $this->Flash->error($this->__saveFailMessage($validationErrors));
                             $this->redirect(array('action' => 'index'));
-                        } else {
-                            $this->Flash->error(__('The event could not be saved. Please, try again.'), 'default', array(), 'error');
                         }
                     }
                 }
@@ -5569,14 +5143,10 @@ class EventsController extends AppController
             $fieldDesc['analysis'][$key] = $this->Event->analysisDescriptions[$key]['formdesc'];
         }
 
-        if ($this->theme === "Overmind" && $this->request->is('ajax')) {
+        if ($this->request->is('ajax')) {
             $this->layout = false;
-        } else {
-            if (Configure::read('MISP.unpublishedprivate')) {
-                $this->Flash->info(__('The event created will be visible only to your organisation until it is published.'));
-            } else {
-                $this->Flash->info(__('The event created will be visible to the organisations having an account on this platform, but not synchronised to other MISP instances until it is published.'));
-            }
+        } elseif (Configure::read('MISP.unpublishedprivate')) {
+            $this->Flash->info(__('The event created will be visible only to your organisation until it is published.'));
         }
         $this->set('fieldDesc', $fieldDesc);
         if (isset($this->params['named']['extends'])) {
@@ -5644,7 +5214,7 @@ class EventsController extends AppController
                     $file = $this->request->data['Event']['submittedfile'];
                     if ($file['error'] === UPLOAD_ERR_NO_FILE) {
                         $this->Flash->error(__('No file was uploaded.'));
-                        $this->redirect(['controller' => 'events', 'action' => $this->theme === 'Overmind' ? 'index' : 'add_misp_export']);
+                        $this->redirect(['controller' => 'events', 'action' => !$this->_isRest() ? 'index' : 'add_misp_export']);
                     }
 
                     $ext = strtolower(pathinfo($file['name'], PATHINFO_EXTENSION));
@@ -5671,10 +5241,15 @@ class EventsController extends AppController
                     if (!empty($this->request->data['Event']['signature'])) {
                         $signature = $this->request->data['Event']['signature'];
                         $this->loadModel('CryptographicKey');
-                        $fingerprint = $this->CryptographicKey->validateString($data, $signature, $this->Auth->user());
+                        $fingerprint = $this->CryptographicKey->validateString(
+                            $data,
+                            $signature,
+                            $this->Auth->user(),
+                            $isXml
+                        );
                         if (empty($fingerprint)) {
                             $this->Flash->error(__('The signature could not be validated.'));
-                            $this->redirect(['controller' => 'events', 'action' => $this->theme === 'Overmind' ? 'index' : 'add_misp_export']);
+                            $this->redirect(['controller' => 'events', 'action' => !$this->_isRest() ? 'index' : 'add_misp_export']);
                         }
                     }
                 } else {
@@ -5691,11 +5266,11 @@ class EventsController extends AppController
                 } catch (Exception $e) {
                     $this->log("Exception during processing MISP file import: {$e->getMessage()}");
                     $this->Flash->error(__('Could not process MISP export file. %s', $e->getMessage()));
-                    $this->redirect(['controller' => 'events', 'action' => $this->theme === 'Overmind' ? 'index' : 'add_misp_export']);
+                    $this->redirect(['controller' => 'events', 'action' => !$this->_isRest() ? 'index' : 'add_misp_export']);
                 }
             }
             $this->set('results', $results);
-            if ($this->theme === 'Overmind') {
+            if (!$this->_isRest()) {
                 $created = [];
                 $existing = 0;
                 $failed = 0;
@@ -5737,7 +5312,7 @@ class EventsController extends AppController
         $this->set('title_for_layout', __('Import from MISP Export File'));
     }
 
-    public function upload_stix($stix_version = '1', $publish = false, $force_contextual_data = true, $galaxies_as_tags = false, $debug = false)
+    public function upload_stix($stix_version = '1')
     {
         $sgs = $this->Event->SharingGroup->fetchAllAuthorised($this->Auth->user(), 'name', 1);
         $initialDistribution = 0;
@@ -5746,71 +5321,29 @@ class EventsController extends AppController
         }
         $distributionLevels = $this->Event->distributionLevels;
         if ($this->request->is('post')) {
+            $importOptions = new StixImportOptions(
+                $this->_isSiteAdmin(),
+                array_keys($distributionLevels),
+                Event::DISTRIBUTION_SHARING_GROUP,
+                array_keys($sgs),
+                (int)$initialDistribution
+            );
             if ($this->_isRest()) {
-                if (isset($this->params['named']['publish'])) {
-                    $publish = $this->params['named']['publish'];
+                try {
+                    list($document, $options) = $importOptions->fromRest(
+                        $this->request->data,
+                        $this->request->input(),
+                        array_slice($this->request->params['pass'], 1),
+                        $this->request->params['named'],
+                        $this->request->query
+                    );
+                } catch (InvalidArgumentException $e) {
+                    throw new BadRequestException($e->getMessage());
                 }
-                if (isset($this->params['named']['distribution'])) {
-                    $distribution = intval($this->params['named']['distribution']);
-                    if (!array_key_exists($distribution, $distributionLevels)) {
-                        throw new BadRequestException(__('Wrong distribution level'));
-                    }
-                } else {
-                    $distribution = $initialDistribution;
-                }
-                $sharingGroupId = null;
-                if ($distribution == 4) {
-                    if (!isset($this->params['named']['sharing_group_id'])) {
-                        throw new BadRequestException(__('The sharing group id is needed when the distribution is set to 4 ("Sharing group").'));
-                    }
-                    $sharingGroupId = intval($this->params['named']['sharing_group_id']);
-                    if (!array_key_exists($sharingGroupId, $sgs)) {
-                        throw new BadRequestException(__('Please select a valid sharing group id.'));
-                    }
-                }
-                if (isset($this->params['named']['force_contextual_data'])) {
-                    $force_contextual_data = $this->params['named']['force_contextual_data'];
-                }
-                $clusterDistribution = $initialDistribution;
-                $clusterSharingGroupId = null;
-                if (isset($this->params['named']['galaxies_as_tags'])) {
-                    $galaxies_as_tags = $this->params['named']['galaxies_as_tags'];
-                }
-                // Cluster settings apply when galaxies are not imported as
-                // tags, so they are read whether or not galaxies_as_tags is set
-                if (isset($this->params['named']['cluster_distribution'])) {
-                    $clusterDistribution = intval($this->params['named']['cluster_distribution']);
-                    if (!array_key_exists($clusterDistribution, $distributionLevels)) {
-                        throw new BadRequestException(__('Wrong cluster distribution level'));
-                    }
-                    if ($clusterDistribution == 4) {
-                        if (!isset($this->params['named']['cluster_sharing_group_id'])) {
-                            throw new BadRequestException(__('The cluster sharing group id is needed when the cluster distribution is set to 4 ("Sharing group").'));
-                        }
-                        $clusterSharingGroupId = intval($this->params['named']['cluster_sharing_group_id']);
-                        if (!array_key_exists($clusterSharingGroupId, $sgs)) {
-                            throw new BadRequestException(__('Please select a valid cluster sharing group id.'));
-                        }
-                    }
-                }
-                if (isset($this->params['named']['debugging'])) {
-                    $debug = $this->params['named']['debugging'];
-                }
-                $filePath = FileAccessTool::writeToTempFile($this->request->input());
-                $result = $this->Event->upload_stix(
-                    $this->Auth->user(),
-                    $filePath,
-                    $stix_version,
-                    'uploaded_stix_file.' . ($stix_version == '1' ? 'xml' : 'json'),
-                    $publish,
-                    $distribution,
-                    $sharingGroupId,
-                    $force_contextual_data,
-                    $galaxies_as_tags,
-                    $clusterDistribution,
-                    $clusterSharingGroupId,
-                    $debug
-                );
+                $filePath = FileAccessTool::writeToTempFile($document);
+                unset($document);
+                $originalFile = $options['original_file'] ? 'uploaded_stix_file.' . ($stix_version == '1' ? 'xml' : 'json') : '';
+                $result = $this->__uploadStix($filePath, $stix_version, $originalFile, $options);
                 if (is_numeric($result)) {
                     $event = $this->Event->fetchEvent($this->Auth->user(), array('eventid' => $result));
                     if (!empty($event)) {
@@ -5822,29 +5355,21 @@ class EventsController extends AppController
                     return $this->RestResponse->saveFailResponse('Events', 'upload_stix', false, $result, $this->response->type());
                 }
             } else { // not REST request
-                $originalFile = !empty($this->data['Event']['original_file']) ? $this->data['Event']['stix']['name'] : '';
                 if (isset($this->data['Event']['stix']) && $this->data['Event']['stix']['size'] > 0 && is_uploaded_file($this->data['Event']['stix']['tmp_name'])) {
-                    $filePath = FileAccessTool::createTempFile();
-                    if (!move_uploaded_file($this->data['Event']['stix']['tmp_name'], $filePath)) {
-                        throw new Exception("Could not move uploaded STIX file.");
+                    try {
+                        $options = $importOptions->fromForm($this->data['Event']);
+                    } catch (InvalidArgumentException $e) {
+                        $options = null;
+                        $result = $e->getMessage();
                     }
-                    if (isset($this->data['Event']['debug'])) {
-                        $debug = $this->data['Event']['debug'];
+                    if ($options !== null) {
+                        $filePath = FileAccessTool::createTempFile();
+                        if (!move_uploaded_file($this->data['Event']['stix']['tmp_name'], $filePath)) {
+                            throw new Exception("Could not move uploaded STIX file.");
+                        }
+                        $originalFile = $options['original_file'] ? $this->data['Event']['stix']['name'] : '';
+                        $result = $this->__uploadStix($filePath, $stix_version, $originalFile, $options);
                     }
-                    $result = $this->Event->upload_stix(
-                        $this->Auth->user(),
-                        $filePath,
-                        $stix_version,
-                        $originalFile,
-                        $this->data['Event']['publish'],
-                        $this->data['Event']['distribution'],
-                        $this->data['Event']['sharing_group_id'] ?? null,
-                        $this->data['Event']['force_contextual_data'] ?? true,
-                        $this->data['Event']['galaxies_handling'] ?? false,
-                        $this->data['Event']['cluster_distribution'] ?? 0,
-                        $this->data['Event']['cluster_sharing_group_id'] ?? null,
-                        $debug
-                    );
                     if (is_numeric($result)) {
                         $this->Flash->success(__('STIX document imported.'));
                         $this->redirect(array('action' => 'view', $result));
@@ -5861,7 +5386,7 @@ class EventsController extends AppController
             }
             // Send the user back to the index (the standalone STIX form is replaced by
             // the import modal) with the flash error already set above.
-            if ($this->theme === 'Overmind' && !$this->_isRest()) {
+            if (!$this->_isRest()) {
                 $this->redirect(array('action' => 'index'));
             }
         }
@@ -5918,6 +5443,31 @@ class EventsController extends AppController
         }
         $this->set('sharingGroups', $sgs);
         $this->set('fieldDesc', $fieldDesc);
+    }
+
+    /**
+     * @param string $filePath
+     * @param string $stixVersion
+     * @param string $originalFile Attachment name, empty to skip the attachment
+     * @param array $options Import options resolved by StixImportOptions
+     * @return int|string|array Created event id or error
+     */
+    private function __uploadStix($filePath, $stixVersion, $originalFile, array $options)
+    {
+        return $this->Event->upload_stix(
+            $this->Auth->user(),
+            $filePath,
+            $stixVersion,
+            $originalFile,
+            $options['publish'],
+            $options['distribution'],
+            $options['sharing_group_id'],
+            $options['force_contextual_data'],
+            $options['galaxies_as_tags'],
+            $options['cluster_distribution'],
+            $options['cluster_sharing_group_id'],
+            $options['debug']
+        );
     }
 
     public function merge($target_id=null, $source_id=null)
@@ -6073,6 +5623,7 @@ class EventsController extends AppController
                 $this->redirect(array('controller' => 'events', 'action' => 'index'));
             }
         }
+        $this->Event->assertNotProtectedFromSyncUser($this->Auth->user(), $event);
         if ($this->request->is('post') || $this->request->is('put')) {
             if (isset($this->request->data['Event'])) {
                 $regenerateUUIDs = $this->request->data['Event']['regenerate_uuids'] ?? false;
@@ -6151,8 +5702,8 @@ class EventsController extends AppController
     }
 
     /**
-     * Renders the "Populate from…" modal (Overmind theme): a single accordion
-     * gathering every import method, each section posting to its own legacy
+     * Renders the "Populate from…" modal: a single accordion
+     * gathering every import method, each section posting to its own
      * action. Only supplies the data the inline forms need (templates list and
      * enabled import modules); the actual processing stays in the existing
      * per-import actions (populate, freeTextImport, …).
@@ -6207,7 +5758,8 @@ class EventsController extends AppController
             !$this->Auth->user('Role')['perm_sync_internal']
         ) {
             $pgp_signature = $this->request->header('x-pgp-signature');
-            if (empty($pgp_signature)) {
+            $exact_signature = $this->request->header('x-pgp-signature-v2');
+            if (empty($pgp_signature) && empty($exact_signature)) {
                 throw new MethodNotAllowedException(__('Protected event failed signature validation as no key was provided.'));
             }
             $raw_data = $this->request->input();
@@ -6216,7 +5768,8 @@ class EventsController extends AppController
                     $raw_data,
                     $this->Auth->user(),
                     $pgp_signature,
-                    $event
+                    $event,
+                    $exact_signature
                 )
             ) {
                 throw new MethodNotAllowedException(__('Protected event failed signature validation.'));
@@ -6239,6 +5792,9 @@ class EventsController extends AppController
                 }
                 if (!isset($this->request->data['Event'])) {
                     $this->request->data = array('Event' => $this->request->data);
+                }
+                if ($this->__bodyNamesAnotherEvent($this->request->data, $event)) {
+                    throw new BadRequestException(__('The event UUID in the request does not match the event being edited.'));
                 }
                 $fast_update = $this->request->param('named.fast_update');
                 if (!empty($this->request->data['Event']['fast_update'])) {
@@ -6313,10 +5869,8 @@ class EventsController extends AppController
             if ($this->Event->save($this->request->data, true, $fieldList)) {
                 $this->Flash->success(__('The event has been saved'));
                 $this->redirect(array('action' => 'view', $id));
-            } else if ($this->theme === "Overmind") {
-                $this->Flash->error($this->__saveFailMessage($this->Event->validationErrors));
             } else {
-                $this->Flash->error(__('The event could not be saved. Please, try again.'));
+                $this->Flash->error($this->__saveFailMessage($this->Event->validationErrors));
             }
         } else {
             $this->request->data = $event;
@@ -6358,10 +5912,25 @@ class EventsController extends AppController
         $this->set('fieldDesc', $fieldDesc);
         $this->set('eventDescriptions', $this->Event->fieldDescriptions);
         $this->set('event', $event);
-        if ($this->theme === "Overmind" && $this->request->is('ajax')) {
+        if (!$this->_isRest() && $this->request->is('ajax')) {
             $this->layout = false;
         }
         $this->render('add');
+    }
+
+    /**
+     * Event::_edit() saves the row named by the body's uuid whenever one is set, not the id it is given.
+     * @param array $data Request data as ['Event' => [...]]
+     * @param array $event The event the request was authorised for
+     * @return bool
+     */
+    private function __bodyNamesAnotherEvent(array $data, array $event)
+    {
+        if (!isset($data['Event']['uuid'])) {
+            return false;
+        }
+        $uuid = $data['Event']['uuid'];
+        return !is_string($uuid) || strtolower($uuid) !== strtolower($event['Event']['uuid']);
     }
 
     private function __saveFailMessage($validationErrors)
@@ -6735,8 +6304,13 @@ class EventsController extends AppController
                 $this->request->data = array('Event' => $this->request->data);
             }
             $message = $this->request->data['Event']['message'];
+            $error = null;
             if (empty($message)) {
                 $error = __('You must specify a message.');
+            } elseif (!is_string($message) || !mb_check_encoding($message, 'UTF-8')) {
+                $error = __('The message must be valid UTF-8 text.');
+            }
+            if ($error !== null) {
                 if ($this->_isRest()) {
                     throw new MethodNotAllowedException($error);
                 } else {
@@ -6805,21 +6379,25 @@ class EventsController extends AppController
         // generate the list of Attribute types
         $this->loadModel('MispAttribute');
         $this->set('sigTypes', array_keys($this->MispAttribute->typeDefinitions));
-        $this->loadModel('Server');
-        if (empty(Configure::read('Security.advanced_authkeys'))) {
-            $authkey = $this->Event->User->find('first', [
-                'fields' => ['authkey'],
-                'conditions' => ['User.id' => $this->Auth->user()['id']],
-                'recursive' => -1
-            ])['User']['authkey'];
-            $this->set('authkey', $authkey);
-        }
         $rpzSettings = $this->Server->retrieveCurrentSettings('Plugin', 'RPZ_');
         $this->set('rpzSettings', $rpzSettings);
         $this->set('hashTypes', array_keys(MispAttribute::FILE_HASH_TYPES));
         if ($legacy) {
             $this->render('legacy_automation');
         }
+    }
+
+    public function queryDescribe()
+    {
+        if (!$this->_isRest()) {
+            throw new MethodNotAllowedException(__('This action is only available via the API.'));
+        }
+        App::uses('ComplexEventQueryTool', 'Tools');
+        $tool = new ComplexEventQueryTool($this->Event->Attribute, $this->Auth->user(), ComplexQueryTool::limitsFromConfig());
+        return $this->RestResponse->viewData(
+            $tool->discovery('events', '/events/restSearch', Event::REST_SEARCH_ORDER_FIELDS, 'Event'),
+            'json'
+        );
     }
 
     public function restSearchExport($id = null, $returnFormat = null)
@@ -6978,6 +6556,16 @@ class EventsController extends AppController
 
     public function proposalEventIndex()
     {
+        if (!$this->_isRest()) {
+            // The events index, over the events with proposals: for a site
+            // admin all of them, for anyone else those of their organisation.
+            $proposals = 'exists (select id from shadow_attributes where shadow_attributes.event_id = Event.id'
+                . ' and shadow_attributes.deleted = FALSE'
+                . ($this->_isSiteAdmin() ? '' : ' and shadow_attributes.event_org_id = ' . (int)$this->Auth->user('org_id'))
+                . ')';
+            $this->set('indexAction', 'proposalEventIndex');
+            return $this->__eventIndex(['conditions' => $proposals, 'proposals' => true]);
+        }
         $this->loadModel('ShadowAttribute');
         $conditions = array('ShadowAttribute.deleted' => 0);
         if (!$this->_isSiteAdmin()) {
@@ -7065,17 +6653,7 @@ class EventsController extends AppController
         $isBulk = $id === 'selected';
         $event = false;
         if (!$isBulk) {
-            $conditions = ['Event.id' => $id];
-            if (Validation::uuid($id)) {
-                $conditions = ['Event.uuid' => $id];
-            }
-            $event = $this->Event->find(
-                'first',
-                [
-                    'recursive' => -1,
-                    'conditions' => $conditions
-                ]
-            );
+            $event = $this->Event->fetchSimpleEvent($this->Auth->user(), $id);
             if (empty($event)) {
                 return new CakeResponse(array('body'=> json_encode(array('saved' => false, 'errors' => 'Invalid event.')), 'status'=>200, 'type' => 'json'));
             }
@@ -7109,10 +6687,13 @@ class EventsController extends AppController
                         $tag_id_list[] = $tagCollectionTag['tag_id'];
                     }
                 } else {
-                    $tag_ids = json_decode($tag_id);
-                    if ($tag_ids !== null) { // can decode json
+                    $tag_ids = json_decode($tag_id, true);
+                    if (is_array($tag_ids) && !empty($tag_ids)) { // can decode json
                         $tag_id_list = array();
                         foreach ($tag_ids as $tag_id) {
+                            if (!is_string($tag_id) && !is_int($tag_id)) {
+                                return new CakeResponse(array('body'=> json_encode(array('saved' => false, 'errors' => 'Invalid Tag.')), 'status'=>200, 'type' => 'json'));
+                            }
                             if (preg_match('/^collection_[0-9]+$/i', $tag_id)) {
                                 $tagChoice = explode('_', $tag_id)[1];
                                 $this->loadModel('TagCollection');
@@ -7194,10 +6775,7 @@ class EventsController extends AppController
                 if ($isBulk) {
                     $event = false;
                     if (is_numeric($eventId)) {
-                        $event = $this->Event->find('first', [
-                            'recursive' => -1,
-                            'conditions' => ['Event.id' => $eventId],
-                        ]);
+                        $event = $this->Event->fetchSimpleEvent($this->Auth->user(), $eventId);
                     }
                     if (empty($event)) {
                         $failed += count($tag_id_list);
@@ -7409,8 +6987,12 @@ class EventsController extends AppController
             if (!is_numeric($id)) {
                 $id = $this->request->data['Event']['id'];
             }
-            $this->Event->recursive = -1;
-            $event = $this->Event->read(array(), $id);
+            $event = $this->Event->fetchSimpleEvent($this->Auth->user(), $id);
+            if (empty($event)) {
+                return new CakeResponse(array('body'=> json_encode(array('saved' => false, 'errors' => 'Invalid event.')), 'status'=>200, 'type' => 'json'));
+            }
+            // A uuid was authorised: MySQL would cast a digit-led one to another event's id.
+            $id = (int)$event['Event']['id'];
             $eventTag = $this->Event->EventTag->find('first', array(
                 'conditions' => array(
                     'event_id' => $id,
@@ -7463,7 +7045,7 @@ class EventsController extends AppController
         }
         $this->set('event_id', $event['Event']['id']);
         // Overmind "Populate from…" modal: openModalPostChained POSTs the IOCs
-        $overmindModal = $this->request->is('ajax') && $this->theme === 'Overmind';
+        $overmindModal = $this->request->is('ajax');
         if ($overmindModal) {
             $this->layout = false;
         }
@@ -7506,7 +7088,6 @@ class EventsController extends AppController
                         $resultArray,
                         $event,
                         isset($this->request->data['Attribute']['distribution']) ? $this->request->data['Attribute']['distribution'] : false,
-                        isset($this->request->data['Attribute']['sharing_group_id']) ? $this->request->data['Attribute']['sharing_group_id'] : false,
                         $adhereToWarninglists
                     );
                 }
@@ -7544,6 +7125,7 @@ class EventsController extends AppController
             $this->set('title', __('Freetext Import Results'));
             $this->set('missingTldLists', $this->Warninglist->missingTldLists());
             if ($overmindModal) {
+                $this->set('suggestObjectTemplates', $this->__canModifyEvent($event));
                 $this->render('freetext_resolution');
             } else {
                 $this->render('resolved_attributes');
@@ -7551,7 +7133,7 @@ class EventsController extends AppController
         }
     }
 
-    private function __pushFreetext($attributes, array $event, $distribution = false, $sg = false, $adhereToWarninglists = false)
+    private function __pushFreetext($attributes, array $event, $distribution = false, $adhereToWarninglists = false)
     {
         if ($distribution === false) {
             if (Configure::read('MISP.default_attribute_distribution') != null) {
@@ -7593,12 +7175,49 @@ class EventsController extends AppController
         if (!$event) {
             throw new NotFoundException(__('Invalid event.'));
         }
+        $id = (int)$event['Event']['id'];
+        if (isset($this->request->data['Attribute']['extension'])) {
+            $fields = $this->request->data['Attribute'];
+            $items = $this->__jsonField($fields['JsonObject'] ?? null);
+            if (!is_array($items)) {
+                return $this->__extensionImportRefused(400, ['JsonObject' => __('The results to import are missing.')]);
+            }
+            $comment = is_string($fields['default_comment'] ?? null) ? $fields['default_comment'] : '';
+            return $this->__importIntoExtension($event, $fields, function (array $origin, $targetId) use ($items, $comment) {
+                return $this->Event->saveFreeTextIntoExtension($this->Auth->user(), $origin, $targetId, $items, $comment);
+            });
+        }
 
         $this->Event->insertLock($this->Auth->user(), $id);
         $attributes = $this->_jsonDecode($this->request->data['Attribute']['JsonObject']);
         $defaultComment = $this->request->data['Attribute']['default_comment'];
         $proposals = !$this->__canModifyEvent($event) || (isset($this->request->data['Attribute']['force']) && $this->request->data['Attribute']['force']);
-        $flashMessage = $this->Event->processFreeTextDataRouter($this->Auth->user(), $attributes, $id, $defaultComment, $proposals);
+        $flashMessage = '';
+        $objectGroups = $this->request->data['Attribute']['ObjectGroups'] ?? '';
+        if ($objectGroups !== '') {
+            if ($proposals) {
+                throw new ForbiddenException(__('Objects can only be imported directly into events you can modify.'));
+            }
+            $groups = $this->_jsonDecode($objectGroups);
+            if (!is_array($groups) || !is_array($attributes)) {
+                throw new BadRequestException(__('Invalid freetext import data.'));
+            }
+            try {
+                $count = $this->Event->Object->importFreetextObjects($event, $this->Auth->user(), $attributes, $groups, $defaultComment);
+            } catch (BadRequestException $e) {
+                if (!$this->request->is('ajax')) {
+                    throw $e;
+                }
+                // The submitted form token was consumed. Let the user correct the rows and retry.
+                return $this->RestResponse->throwException(400, $e->getMessage(), '', 'json', false, [], [
+                    'csrfToken' => $this->request->params['_Token']['key'] ?? null,
+                ]);
+            }
+            $flashMessage = __n('%s object imported.', '%s objects imported.', $count, $count);
+        }
+        if ($attributes || $flashMessage === '') {
+            $flashMessage = trim($flashMessage . ' ' . $this->Event->processFreeTextDataRouter($this->Auth->user(), $attributes, $id, $defaultComment, $proposals));
+        }
         $this->Flash->success($flashMessage);
 
         if ($this->request->is('ajax')) {
@@ -7684,51 +7303,20 @@ class EventsController extends AppController
             throw new MethodNotAllowedException(__('You do not have the permission to do that.'));
         }
         if ($this->request->is('post')) {
-            $event = $this->Event->find('first', array(
-                    'conditions' => array('Event.uuid' => $uuid),
-                    'contains' => array('ShadowAttribute', 'Attribute' => array(
-                        'fields' => array('id', 'uuid', 'event_id'),
-                    )),
-                    'fields' => array('Event.uuid', 'Event.id'),
-            ));
+            $event = $this->Event->fetchSimpleEvent($this->Auth->user(), $uuid, [
+                'fields' => ['Event.id', 'Event.uuid', 'Event.org_id'],
+            ]);
             if (empty($event)) {
                 $message = "Event not found.";
                 $success = false;
             } else {
-                foreach ($this->request->data as $k => $sa) {
-                    if (isset($event['ShadowAttribute'])) {
-                        foreach ($event['ShadowAttribute'] as $oldk => $oldsa) {
-                            if ($sa['event_uuid'] == $oldsa['event_uuid'] && $sa['value'] == $oldsa['value'] && $sa['type'] == $oldsa['type'] && $sa['category'] == $oldsa['category'] && $sa['to_ids'] == $oldsa['to_ids']) {
-                                if ($oldsa['timestamp'] < $sa['timestamp']) {
-                                    $this->Event->ShadowAttribute->delete($oldsa['id']);
-                                } else {
-                                    continue 2;
-                                }
-                            }
-                        }
-                    }
-                    $sa['event_id'] = $event['Event']['id'];
-                    if ($sa['old_id'] != 0) {
-                        foreach ($event['Attribute'] as $attribute) {
-                            if ($sa['uuid'] == $attribute['uuid']) {
-                                $sa['old_id'] = $attribute['id'];
-                            }
-                        }
-                    }
-                    if (isset($sa['id'])) {
-                        unset($sa['id']);
-                    }
-                    $sa['org_id'] = $this->Event->Orgc->captureOrg($sa['Org'], $this->Auth->user());
-                    unset($sa['Org']);
-                    $this->Event->ShadowAttribute->create();
-                    if (!$this->Event->ShadowAttribute->save(array('ShadowAttribute' => $sa))) {
+                foreach ($this->request->data as $sa) {
+                    $result = $this->Event->ShadowAttribute->capture($sa, $this->Auth->user(), $event);
+                    if ($result) {
+                        $counter++;
+                    } else if ($result === false) {
                         $message = "Some of the proposals could not be saved.";
                         $success = false;
-                    } else {
-                        $counter++;
-                    }
-                    if (!$sa['deleted']) {
-                        $this->Event->ShadowAttribute->sendProposalAlertEmail($event['Event']['id']);
                     }
                 }
             }
@@ -8045,11 +7633,12 @@ class EventsController extends AppController
             $event = $this->Event->find('first', array(
                 'recursive' => -1,
                 'conditions' => $conditions,
-                'fields' => array('id'),
+                'fields' => array('id', 'protected'),
             ));
             if (empty($event)) {
                 throw new NotFoundException(__('Event not found.'));
             }
+            $this->Event->assertNotProtectedFromSyncUser($this->Auth->user(), $event);
             $this->Event->insertLock($this->Auth->user(), $event['Event']['id']);
             $this->Event->id = $data['settings']['event_id'];
             $date = new DateTime();
@@ -8177,30 +7766,6 @@ class EventsController extends AppController
         $this->render('view');
     }
 
-    public function viewGraph($id)
-    {
-        $event = $this->Event->fetchSimpleEvent($this->Auth->user(), $id);
-        if (empty($event)) {
-            throw new NotFoundException(__('Invalid Event.'));
-        }
-
-        $this->set('event', $event);
-        $this->set('scope', 'event');
-        $this->set('mayModify', $this->__canModifyEvent($event));
-        $this->set('mayPublish', $this->__canPublishEvent($event));
-        $this->set('id', $event['Event']['id']);
-    }
-
-    /*
-        public function deleteNode($id) {
-            if (!$this->request->is('post')) throw new MethodNotAllowedException(__('Only POST requests are allowed.'));
-            App::uses('CorrelationGraphTool', 'Tools');
-            $grapher = new CorrelationGraphTool();
-            $grapher->construct($this->Event, $this->Taxonomy, $this->GalaxyCluster, $this->Auth->user(), $this->request->data);
-            $json = $grapher->deleteNode($id);
-        }
-    */
-
     public function updateGraph($id, $type = 'event')
     {
         $user = $this->_closeSession();
@@ -8222,68 +7787,6 @@ class EventsController extends AppController
                 $item = utf8_encode($item);
             }
         });
-        return $this->RestResponse->viewData($json, 'json');
-    }
-
-    private function __genDistributionGraph($id, $type = 'event', $extended = 0, $user = null)
-    {
-        $validTools = array('event');
-        if (!in_array($type, $validTools)) {
-            throw new MethodNotAllowedException(__('Invalid type.'));
-        }
-
-        $this->loadModel('Server');
-        $servers = $this->Server->find('column', array(
-            'fields' => array('Server.name'),
-        ));
-
-        App::uses('DistributionGraphTool', 'Tools');
-        $user = $user ?: $this->Auth->user();
-        $grapher = new DistributionGraphTool($this->Event, $servers, $user, $extended);
-        $json = $grapher->get_distributions_graph($id);
-
-        array_walk_recursive($json, function (&$item, $key) {
-            if (!mb_detect_encoding($item, 'utf-8', true)) {
-                $item = utf8_encode($item);
-            }
-        });
-        return $json;
-    }
-
-    public function getEventTimeline($id, $type = 'event')
-    {
-        $validTools = array('event');
-        if (!in_array($type, $validTools)) {
-            throw new MethodNotAllowedException('Invalid type.');
-        }
-        App::uses('EventTimelineTool', 'Tools');
-        $grapher = new EventTimelineTool();
-        $data = $this->request->is('post') ? $this->request->data : array();
-        $dataFiltering = array_key_exists('filtering', $data) ? $data['filtering'] : array();
-        $scope = isset($data['scope']) ? $data['scope'] : 'seen';
-
-        $extended = isset($this->params['named']['extended']) ? 1 : 0;
-
-        $grapher->construct($this->Event, $this->Auth->user(), $dataFiltering, $extended);
-        if ($scope == 'seen') {
-            $json = $grapher->get_timeline($id);
-        } elseif ($scope == 'sightings') {
-            $json = $grapher->get_sighting_timeline($id);
-        }
-
-        array_walk_recursive($json, function (&$item, $key) {
-            if (!mb_detect_encoding($item, 'utf-8', true)) {
-                $item = utf8_encode($item);
-            }
-        });
-        return $this->RestResponse->viewData($json, 'json');
-    }
-
-    public function getDistributionGraph($id, $type = 'event')
-    {
-        $user = $this->_closeSession();
-        $extended = isset($this->params['named']['extended']) ? 1 : 0;
-        $json = $this->__genDistributionGraph($id, $type, $extended, $user);
         return $this->RestResponse->viewData($json, 'json');
     }
 
@@ -8485,124 +7988,6 @@ class EventsController extends AppController
         $mode = isset($data['mode']) && $data['mode'] === 'or' ? 'or' : 'and';
         $result = $this->Event->taggedEventCards($user, $eventId, $tags, $mode);
         return $this->RestResponse->viewData($result, 'json');
-    }
-
-    public function getEventGraphReferences($id, $type = 'event')
-    {
-        $validTools = array('event');
-        if (!in_array($type, $validTools)) {
-            throw new MethodNotAllowedException(__('Invalid type.'));
-        }
-        $this->loadModel('Tag');
-        App::uses('EventGraphTool', 'Tools');
-        $grapher = new EventGraphTool();
-        $data = $this->request->is('post') ? $this->request->data : array();
-
-        $extended = isset($this->params['named']['extended']) ? 1 : 0;
-
-        $grapher->construct($this->Event, $this->Tag, $this->Auth->user(), $data['filtering'], $extended);
-        $json = $grapher->get_references($id);
-
-        array_walk_recursive($json, function (&$item, $key) {
-            if (!mb_detect_encoding($item, 'utf-8', true)) {
-                $item = utf8_encode($item);
-            }
-        });
-        return $this->RestResponse->viewData($json, 'json');
-    }
-
-    public function getEventGraphTags($id, $type = 'event')
-    {
-        $validTools = array('event');
-        if (!in_array($type, $validTools)) {
-            throw new MethodNotAllowedException(__('Invalid type.'));
-        }
-        $this->loadModel('Tag');
-        App::uses('EventGraphTool', 'Tools');
-        $grapher = new EventGraphTool();
-        $data = $this->request->is('post') ? $this->request->data : array();
-
-        $extended = isset($this->params['named']['extended']) ? 1 : 0;
-
-        $grapher->construct($this->Event, $this->Tag, $this->Auth->user(), $data['filtering'], $extended);
-        $json = $grapher->get_tags($id);
-
-        array_walk_recursive($json, function (&$item, $key) {
-            if (!mb_detect_encoding($item, 'utf-8', true)) {
-                $item = utf8_encode($item);
-            }
-        });
-        return $this->RestResponse->viewData($json, 'json');
-    }
-
-    public function getEventGraphGeneric($id, $type = 'event')
-    {
-        $validTools = array('event');
-        if (!in_array($type, $validTools)) {
-            throw new MethodNotAllowedException(__('Invalid type.'));
-        }
-        $this->loadModel('Tag');
-        App::uses('EventGraphTool', 'Tools');
-        $grapher = new EventGraphTool();
-        $data = $this->request->is('post') ? $this->request->data : array();
-
-        $extended = isset($this->params['named']['extended']) ? 1 : 0;
-
-        $grapher->construct($this->Event, $this->Tag, $this->Auth->user(), $data['filtering'], $extended);
-        if (!array_key_exists('keyType', $data)) {
-            $keyType = ''; // empty key
-        } else {
-            $keyType = $data['keyType'];
-        }
-        $json = $grapher->get_generic_from_key($id, $keyType);
-
-        array_walk_recursive($json, function (&$item, $key) {
-            if (!mb_detect_encoding($item, 'utf-8', true)) {
-                $item = utf8_encode($item);
-            }
-        });
-        return $this->RestResponse->viewData($json, 'json');
-    }
-
-    public function getReferenceData($uuid, $type = 'reference')
-    {
-        $validTools = array('reference');
-        if (!in_array($type, $validTools)) {
-            throw new MethodNotAllowedException(__('Invalid type.'));
-        }
-        App::uses('EventGraphTool', 'Tools');
-        $grapher = new EventGraphTool();
-        $data = $this->request->is('post') ? $this->request->data : array();
-        $grapher->construct_for_ref($this->Event->Object, $this->Auth->user());
-        $json = $grapher->get_reference_data($uuid);
-
-        array_walk_recursive($json, function (&$item, $key) {
-            if (!mb_detect_encoding($item, 'utf-8', true)) {
-                $item = utf8_encode($item);
-            }
-        });
-        return $this->RestResponse->viewData($json, 'json');
-    }
-
-    public function getObjectTemplate($type = 'templates')
-    {
-        $validTools = array('templates');
-        if (!in_array($type, $validTools)) {
-            throw new MethodNotAllowedException(__('Invalid type.'));
-        }
-        App::uses('EventGraphTool', 'Tools');
-        $eventGraphTool = new EventGraphTool();
-
-        $data = $this->request->is('post') ? $this->request->data : array();
-        $eventGraphTool->construct_for_ref($this->Event->Object, $this->Auth->user());
-        $json = $eventGraphTool->get_object_templates();
-
-        array_walk_recursive($json, function (&$item, $key) {
-            if (!mb_detect_encoding($item, 'utf-8', true)) {
-                $item = utf8_encode($item);
-            }
-        });
-        return $this->RestResponse->viewData($json, 'json');
     }
 
     public function viewGalaxyMatrix($scope_id, $galaxy_id, $scope='event', $disable_picking=false, $extended=false)
@@ -8812,10 +8197,10 @@ class EventsController extends AppController
 
         // Overmind renders the whole expansion flow inside a modal:
         // - the module choice step is loaded via openModal without a module
-        //   (module === '0'/false) -> render the themed enrichmentChoice fragment.
+        //   (module === '0'/false) -> render the enrichmentChoice fragment.
         // - picking a module re-fetches this action WITH a module over ajax, which
         //   must render the results screen as a body-only fragment (layout = false).
-        $overmindModal = $this->request->is('ajax') && $this->theme === 'Overmind';
+        $overmindModal = $this->request->is('ajax') && !$this->_isRest();
         $isEnrichmentChoiceStep = $module === false || $module === null || $module === '' || $module === '0' || $module === 0;
 
         if ($this->request->is('ajax') && $isEnrichmentChoiceStep) {
@@ -8824,7 +8209,7 @@ class EventsController extends AppController
             if ($model === 'Attribute' || $model === 'ShadowAttribute') {
                 foreach ($enabledModules['modules'] as $module) {
                     if (in_array($attribute[0]['Attribute']['type'], $module['mispattributes']['input'])) {
-                        $modules[] = array('name' => $module['name'], 'description' => $module['meta']['description']);
+                        $modules[] = array('name' => $module['name'], 'description' => $module['meta']['description'], 'topics' => ModuleTopics::of($module));
                     }
                 }
             }
@@ -8835,7 +8220,7 @@ class EventsController extends AppController
                         in_array($object[0]['Object']['name'], $module['mispattributes']['input']) ||
                         in_array($object[0]['Object']['uuid'], $module['mispattributes']['input'])
                     ) {
-                        $modules[] = array('name' => $module['name'], 'description' => $module['meta']['description']);
+                        $modules[] = array('name' => $module['name'], 'description' => $module['meta']['description'], 'topics' => ModuleTopics::of($module));
                     }
                 }
             }
@@ -8849,10 +8234,21 @@ class EventsController extends AppController
             if ($overmindModal) {
                 $this->layout = false;
             }
-            // For the themed result view (allow the "Back" button to re-opens the module choice )
+            // For the result view (allow the "Back" button to re-opens the module choice )
             $this->set('type', $type);
             $this->set('model', $model);
             $this->set('sourceId', $id);
+            $extensionImport = null;
+            if ($type === 'Enrichment' && ($model === 'Attribute' || $model === 'Object')) {
+                $eventId = $model === 'Object' ? $object[0]['Object']['event_id'] : $attribute[0]['Attribute']['event_id'];
+                $extensionImport = $this->__extensionImportChoice($model, $id, $eventId);
+            }
+            $this->set('extensionImport', $extensionImport);
+            if ($extensionImport !== null) {
+                $threatLevels = array_column($this->Event->ThreatLevel->find('all', ['recursive' => -1]), 'ThreatLevel');
+                $this->set('threatLevels', array_column($threatLevels, 'name', 'id'));
+                $this->set('analysisLevels', $this->Event->analysisLevels);
+            }
             $options = [];
             $format = 'simplified';
             $moduleFound = false;
@@ -8860,7 +8256,7 @@ class EventsController extends AppController
                 if ($temp['name'] == $module) {
                     $moduleFound = true;
                     $format = !empty($temp['mispattributes']['format']) ? $temp['mispattributes']['format'] : 'simplified';
-                    $options = Module::moduleConfig($temp, $type);
+                    $options = $this->Module->getModuleConfig($temp, $type, $this->Auth->user());
                     break;
                 }
             }
@@ -8907,7 +8303,7 @@ class EventsController extends AppController
         if (isset($result['error'])) {
             // On an Overmind modal (ajax) a session flash would only surface on the
             // next full page load; the error is shown inside the modal instead.
-            if (!($this->request->is('ajax') && $this->theme === 'Overmind')) {
+            if (!($this->request->is('ajax') && !$this->_isRest())) {
                 $this->Flash->error($result['error']);
             }
         }
@@ -8961,7 +8357,7 @@ class EventsController extends AppController
         }
         if (isset($result['error'])) {
             //Don't show flash message for Overmind, message will be shown inside the modal instead.
-            if (!($this->request->is('ajax') && $this->theme === 'Overmind')) {
+            if (!($this->request->is('ajax') && !$this->_isRest())) {
                 $this->Flash->error($result['error']);
             }
         }
@@ -9011,7 +8407,7 @@ class EventsController extends AppController
         if (isset($result['error'])) {
             // On an Overmind modal (ajax) a session flash would only surface on the
             // next full page load; the error is shown inside the modal instead.
-            if (!($this->request->is('ajax') && $this->theme === 'Overmind')) {
+            if (!($this->request->is('ajax') && !$this->_isRest())) {
                 $this->Flash->error($result['error']);
             }
         }
@@ -9057,7 +8453,7 @@ class EventsController extends AppController
         $this->set('typeCategoryMapping', $typeCategoryMapping);
         $this->set('defaultAttributeDistribution', $this->Event->Attribute->defaultDistribution());
         $this->set('importComment', $importComment);
-        if ($this->request->is('ajax') && $this->theme === 'Overmind') {
+        if ($this->request->is('ajax') && !$this->_isRest()) {
             $this->layout = false;
             $this->set('proposals', false);
             $this->set('missingTldLists', []);
@@ -9078,6 +8474,17 @@ class EventsController extends AppController
         if (!$event) {
             throw new NotFoundException(__('Invalid event.'));
         }
+        if (isset($this->request->data['Event']['extension'])) {
+            $fields = $this->request->data['Event'];
+            $resolved = $this->__jsonField($fields['JsonObject'] ?? null);
+            if (!is_array($resolved)) {
+                return $this->__extensionImportRefused(400, ['JsonObject' => __('The results to import are missing.')]);
+            }
+            $comment = is_string($fields['default_comment'] ?? null) ? $fields['default_comment'] : '';
+            return $this->__importIntoExtension($event, $fields, function (array $origin, $targetId) use ($resolved, $comment) {
+                return $this->Event->saveModuleResultsIntoExtension($this->Auth->user(), $origin, $targetId, $resolved, $comment);
+            });
+        }
         if (!$this->__canModifyEvent($event)) {
             throw new ForbiddenException(__('You don\'t have permission to do that.'));
         }
@@ -9097,6 +8504,212 @@ class EventsController extends AppController
         } else {
             $this->redirect(array('controller' => 'events', 'action' => 'view', $event['Event']['id']));
         }
+    }
+
+    /**
+     * What the results screen offers as the place the results go, when they
+     * go to the user's organisation's extension of the event: unless the
+     * event is the user's organisation's and the user may modify it.
+     *
+     * @param string $model Attribute or Object
+     * @param int $id What was enriched
+     * @param int $eventId The event it is in
+     * @return array|null See Event::extensionImportChoice(); null when the
+     *   results go to the event itself
+     */
+    private function __extensionImportChoice($model, $id, $eventId)
+    {
+        $user = $this->Auth->user();
+        $event = $this->Event->fetchSimpleEvent($user, $eventId);
+        if (empty($event) || ((int)$event['Event']['orgc_id'] === (int)$user['org_id'] && $this->__canModifyEvent($event))) {
+            return null;
+        }
+        $extendedIds = $this->request->params['named']['extendedIds'] ?? '';
+        $mergedIds = array_values(array_filter(array_map('intval', explode(',', (string)$extendedIds))));
+        try {
+            return $this->Event->extensionImportChoice(
+                $user,
+                ['model' => $model, 'id' => $id],
+                function (array $candidate) use ($user) {
+                    return $this->ACL->canModifyEvent($user, $candidate);
+                },
+                $this->__mayTagOwnEvent($user),
+                $mergedIds
+            );
+        } catch (NotFoundException $e) {
+            return null;
+        }
+    }
+
+    /**
+     * Whether the user may tag an event they created, as a new extension is
+     * and a candidate they may modify counts as.
+     *
+     * @param array $user
+     * @return bool
+     */
+    private function __mayTagOwnEvent(array $user)
+    {
+        return $this->ACL->canModifyTag($user, ['Event' => [
+            'id' => 0,
+            'org_id' => $user['org_id'],
+            'orgc_id' => $user['org_id'],
+            'user_id' => $user['id'],
+            'protected' => false,
+        ]]);
+    }
+
+    /**
+     * Save an enrichment's results into the user's organisation's extension
+     * of $base, an existing one or one created for them, and say what became
+     * of each. A new extension that received nothing is deleted again.
+     *
+     * @param array $base The event the results came from, as the user sees it
+     * @param array $fields `extension` (new, or an id or uuid),
+     *   `extension_event`, `extension_tags`, `origin`
+     * @param callable $save Given the origin and the extension's id, saves the
+     *   results and returns the outcome
+     * @return CakeResponse
+     * @throws Exception
+     */
+    private function __importIntoExtension(array $base, array $fields, callable $save)
+    {
+        $user = $this->Auth->user();
+        if (empty($user['Role']['perm_add'])) {
+            return $this->__extensionImportRefused(403, ['extension' => __('You do not have permission to add events.')]);
+        }
+        $origin = $this->__jsonField($fields['origin'] ?? null);
+        if (!is_array($origin)) {
+            return $this->__extensionImportRefused(400, ['origin' => __('Name the attribute or object that was enriched.')]);
+        }
+        try {
+            $source = $this->Event->extensionEnrichmentOrigin($user, $origin);
+        } catch (NotFoundException $e) {
+            return $this->__extensionImportRefused(404, ['origin' => $e->getMessage()]);
+        }
+        if ((int)$source['event']['id'] !== (int)$base['Event']['id']) {
+            return $this->__extensionImportRefused(400, ['origin' => __('The enriched attribute or object is not in this event.')]);
+        }
+
+        $tagNames = $this->__jsonField($fields['extension_tags'] ?? null, []);
+        if (!is_array($tagNames) || count(array_filter($tagNames, 'is_string')) !== count($tagNames)) {
+            return $this->__extensionImportRefused(400, ['extension_tags' => __('Give a list of tag names.')]);
+        }
+        $tagNames = array_values(array_unique($tagNames));
+        if (!empty($tagNames)) {
+            $offered = $this->Event->extendedEventTags($user);
+            if ($offered === null) {
+                return $this->__extensionImportRefused(400, ['extension_tags' => __('The %s taxonomy is not enabled.', Event::EXTENDED_EVENT_TAXONOMY)]);
+            }
+            $known = array_flip(array_map('mb_strtolower', array_column($offered, 'name')));
+            $unknown = array_filter($tagNames, function ($name) use ($known) {
+                return !isset($known[mb_strtolower($name)]);
+            });
+            if (!empty($unknown)) {
+                return $this->__extensionImportRefused(400, ['extension_tags' => __('Not a tag of the %s taxonomy you may set: %s', Event::EXTENDED_EVENT_TAXONOMY, implode(', ', $unknown))]);
+            }
+            if (!$this->__mayTagOwnEvent($user)) {
+                return $this->__extensionImportRefused(403, ['extension_tags' => __('You do not have permission to tag events.')]);
+            }
+        }
+
+        $choice = $fields['extension'];
+        $created = false;
+        if ($choice === 'new') {
+            $eventFields = $this->__jsonField($fields['extension_event'] ?? null, []);
+            if (!is_array($eventFields)) {
+                return $this->__extensionImportRefused(400, ['extension_event' => __('Give the new extension\'s fields as an object.')]);
+            }
+            $result = $this->Event->createEnrichmentExtension($user, $source['event'], $eventFields);
+            if (isset($result['errors'])) {
+                return $this->__extensionImportRefused(400, $result['errors']);
+            }
+            $target = $this->Event->fetchSimpleEvent($user, $result['id']);
+            if (empty($target)) {
+                throw new InternalErrorException(__('The new extension could not be read back.'));
+            }
+            $created = true;
+        } else {
+            $target = is_scalar($choice) ? $this->Event->fetchSimpleEvent($user, (string)$choice) : null;
+            if (empty($target)) {
+                return $this->__extensionImportRefused(404, ['extension' => __('Invalid extension.')]);
+            }
+            if (strtolower((string)$target['Event']['extends_uuid']) !== strtolower($base['Event']['uuid'])
+                || (int)$target['Event']['orgc_id'] !== (int)$user['org_id']
+            ) {
+                return $this->__extensionImportRefused(403, ['extension' => __('The target is not your organisation\'s extension of this event.')]);
+            }
+            if (!$this->__canModifyEvent($target) || (!empty($tagNames) && !$this->ACL->canModifyTag($user, $target))) {
+                return $this->__extensionImportRefused(403, ['extension' => __('You don\'t have permission to modify this extension.')]);
+            }
+        }
+
+        $targetId = (int)$target['Event']['id'];
+        $this->Event->insertLock($user, $targetId);
+        try {
+            $outcome = $save($origin, $targetId);
+        } catch (Exception $e) {
+            if ($created) {
+                $this->__dropNewExtension($target);
+            }
+            throw $e;
+        }
+        $tags = ['added' => [], 'present' => [], 'refused' => []];
+        $extension = ['id' => $targetId, 'uuid' => $target['Event']['uuid'], 'info' => $target['Event']['info'], 'created' => $created];
+        if ($created && $outcome['counts']['saved'] === 0) {
+            $this->__dropNewExtension($target);
+            $outcome['event_id'] = null;
+            $extension = null;
+        } elseif (!empty($tagNames)) {
+            $tags = $this->Event->attachExtensionTags($user, $target, $tagNames);
+        }
+        return $this->RestResponse->viewData([
+            'extension' => $extension,
+            'base_event_id' => (int)$base['Event']['id'],
+            'outcome' => $outcome,
+            'tags' => $tags,
+        ], 'json');
+    }
+
+    /**
+     * @param array $event A new extension nothing was saved into
+     */
+    private function __dropNewExtension(array $event)
+    {
+        $this->Event->skipBlocklist = true;
+        $this->Event->quickDelete($event);
+        $this->Event->skipBlocklist = null;
+    }
+
+    /**
+     * @param int $status
+     * @param array $errors By field
+     * @return CakeResponse
+     */
+    private function __extensionImportRefused($status, array $errors)
+    {
+        return new CakeResponse([
+            'body' => json_encode(['saved' => false, 'errors' => $errors]),
+            'status' => $status,
+            'type' => 'json',
+        ]);
+    }
+
+    /**
+     * @param mixed $value A JSON string, as a form posts it, or the value
+     * @param mixed $absent What a missing or empty value stands for
+     * @return mixed The value; false for a malformed string
+     */
+    private function __jsonField($value, $absent = null)
+    {
+        if ($value === null || (is_string($value) && trim($value) === '')) {
+            return $absent;
+        }
+        if (!is_string($value)) {
+            return $value;
+        }
+        $decoded = json_decode($value, true);
+        return json_last_error() === JSON_ERROR_NONE ? $decoded : false;
     }
 
     /**
@@ -9133,7 +8746,7 @@ class EventsController extends AppController
         if ($this->request->is('ajax')) {
             $this->layout = false;
         }
-        $overmindModal = $this->request->is('ajax') && $this->theme === 'Overmind';
+        $overmindModal = $this->request->is('ajax') && !$this->_isRest();
 
         $this->loadModel('Module');
         $module = $this->Module->getEnabledModule($moduleName, 'Import', $this->Auth->user());
@@ -9150,9 +8763,9 @@ class EventsController extends AppController
                 'module' => $module['name'],
                 'event_id' => $eventId,
             );
-            $moduleConfig = Module::moduleConfig($module, 'Import');
-            if (!empty($moduleConfig)) {
-                $modulePayload['config'] = $moduleConfig;
+            $config = $this->Module->getModuleConfig($module, 'Import', $this->Auth->user());
+            if (!empty($config)) {
+                $modulePayload['config'] = $config;
             }
             if ($moduleName === 'csvimport') {
                 if (empty($requestData['config']['header']) && $requestData['config']['has_header'] === '1') {
@@ -9270,7 +8883,6 @@ class EventsController extends AppController
                                 $resultArray,
                                 $event,
                                 false,
-                                false,
                                 'soft'
                             );
                         }
@@ -9286,15 +8898,11 @@ class EventsController extends AppController
                         $this->set('typeDefinitions', $this->Event->Attribute->typeDefinitions);
                         $this->set('typeCategoryMapping', $typeCategoryMapping);
                         $this->set('defaultAttributeDistribution', $this->Event->Attribute->defaultDistribution());
-                        if ($this->theme === 'Overmind') {
-                            $this->set('proposals', !$mayModify);
-                            $this->set('missingTldLists', []);
-                            $this->set('moduleError', $moduleError);
-                            $this->set('eyebrow', __('Import module'));
-                            $render_name = 'freetext_resolution';
-                        } else {
-                            $render_name = 'resolved_attributes';
-                        }
+                        $this->set('proposals', !$mayModify);
+                        $this->set('missingTldLists', []);
+                        $this->set('moduleError', $moduleError);
+                        $this->set('eyebrow', __('Import module'));
+                        $render_name = 'freetext_resolution';
                     }
 
                     $distributionData = $this->Event->Attribute->fetchDistributionData($this->Auth->user());
@@ -9403,6 +9011,13 @@ class EventsController extends AppController
     public function pushEventToZMQ($id)
     {
         $id = $this->Toolbox->findIdByUuid($this->Event, $id);
+        if (!$this->request->is('post') && !$this->_isRest()) {
+            return $this->__renderPushConfirmation(
+                $id,
+                __('Publish event to ZMQ'),
+                __('Are you sure you wish to republish the current event to the ZMQ channel?')
+            );
+        }
         if ($this->request->is('Post')) {
             if (Configure::read('Plugin.ZeroMQ_enable')) {
                 $pubSubTool = $this->Event->getPubSubTool();
@@ -9434,6 +9049,13 @@ class EventsController extends AppController
 
     public function pushEventToKafka($id)
     {
+        if (!$this->request->is('post') && !$this->_isRest()) {
+            return $this->__renderPushConfirmation(
+                $id,
+                __('Publish event to Kafka'),
+                __('Are you sure you wish to republish the current event to the Kafka topic?')
+            );
+        }
         if ($this->request->is('Post')) {
             $message = 'Kafka event publishing not enabled.';
             if (Configure::read('Plugin.Kafka_enable')) {
@@ -9483,6 +9105,28 @@ class EventsController extends AppController
             }
             $this->redirect($this->referer());
         }
+    }
+
+    /**
+     * The confirmation the Overmind event menu opens before a push to ZMQ or
+     * Kafka, which only act on POST.
+     *
+     * @param int|string $id
+     * @param string $title
+     * @param string $question
+     * @return void
+     */
+    private function __renderPushConfirmation($id, $title, $question)
+    {
+        $event = $this->Event->fetchSimpleEvent($this->Auth->user(), $id);
+        if (empty($event)) {
+            throw new NotFoundException(__('Invalid event.'));
+        }
+        $this->set('title', $title);
+        $this->set('question', $question);
+        $this->set('actionName', $title);
+        $this->layout = false;
+        $this->render('/genericTemplates/confirm');
     }
 
     public function runWorkflow($id)
@@ -9539,6 +9183,28 @@ class EventsController extends AppController
         }
     }
 
+    /**
+     * An event's peek, the popover the indexes open on an event's id
+     * (Elements/Events/peek_link): fetched on the first hover.
+     *
+     * @param int $id
+     */
+    public function peek($id)
+    {
+        $this->request->allowMethod(['get']);
+        if ($this->_isRest()) {
+            throw new NotFoundException(__('Invalid event.'));
+        }
+        App::uses('EventPeekBatch', 'Tools/EventOverview');
+        $events = EventPeekBatch::forIds($this->_closeSession(), [(int)$id]);
+        if (empty($events)) {
+            throw new NotFoundException(__('Invalid event.'));
+        }
+        $this->set('event', reset($events));
+        $this->layout = false;
+        $this->render('/Elements/Events/peek');
+    }
+
     public function getEventInfoById($id)
     {
         $user = $this->_closeSession();
@@ -9553,9 +9219,7 @@ class EventsController extends AppController
             return $this->RestResponse->viewData($event, $this->response->type());
         }
 
-        if ($this->request->is('ajax') || $this->theme === "Overmind") {
-            $this->layout = false;
-        }
+        $this->layout = false;
 
         $this->set('analysisLevels', $this->Event->analysisLevels);
         $this->set('validUuid', Validation::uuid($id));
@@ -9626,10 +9290,10 @@ class EventsController extends AppController
      *
      * Browser: GET renders the confirmation; the POST queries the module
      * while the browser waits and renders the review screen import modules
-     * use (resolved_misp_format: a page in the legacy theme, the modal body
-     * for an AJAX caller in Overmind) — nothing is saved until that screen
-     * is submitted to handleModuleResults (R2-D1, R2-D6).
-     * REST: the POST applies the extraction directly (R2-D7): a job id when
+     * use (resolved_misp_format: a page, or the modal body for an AJAX
+     * caller) — nothing is saved until that screen is submitted to
+     * handleModuleResults.
+     * REST: the POST applies the extraction directly: a job id when
      * background jobs are on, the counts when it ran inline.
      */
     public function aiExtractIndicators($id)
@@ -10054,7 +9718,7 @@ class EventsController extends AppController
             throw new UnauthorizedException('You do not have permission to do that.');
         }
 
-        $overmindModal = $this->request->is('ajax') && $this->theme === 'Overmind';
+        $overmindModal = $this->request->is('ajax') && !$this->_isRest();
 
         if ($this->request->is('post') && !empty($this->request['data']['Event']['analysis_file']['name'])) {
             $this->set('file_uploaded', "1");
@@ -10083,6 +9747,7 @@ class EventsController extends AppController
             if (empty($event) || (!$this->_isSiteAdmin() && $event['Event']['orgc_id'] != $this->Auth->user('org_id'))) {
                 throw new NotFoundException(__('Invalid event.'));
             }
+            $this->Event->assertNotProtectedFromSyncUser($this->Auth->user(), $event);
             $eventId = $event['Event']['id'];
 
             $fileName = $this->request['data']['SelectedData']['mactime_file_name'];
@@ -10203,8 +9868,8 @@ class EventsController extends AppController
     public function cullEmptyEvents()
     {
         // Irreversible mass delete, and it runs with skipBlocklist set, so the
-        // deleted events leave no trace to re-sync against. Both shipped themes
-        // already reach it by postButton/postLink; without this guard a bodyless
+        // deleted events leave no trace to re-sync against. Its callers
+        // already use postButton/postLink; without this guard a bodyless
         // GET is never CSRF-validated (SecurityComponent::startup computes
         // $hasData false for one), so an <img src> was enough to fire it.
         $this->request->allowMethod(['post']);
@@ -10372,17 +10037,6 @@ class EventsController extends AppController
             $this->layout = false;
             $this->render('/genericTemplates/confirm');
         }
-    }
-
-    /**
-     * @param array $event
-     * @return void
-     */
-    private function __setHighlightedTags($event)
-    {
-        $this->loadModel('Taxonomy');
-        $highlightedTags = $this->Taxonomy->getHighlightedTags($this->Taxonomy->getHighlightedTaxonomies(), $event['EventTag']);
-        $this->set('highlightedTags', $highlightedTags);
     }
 
     /**

@@ -1,52 +1,112 @@
 <?php
-echo $this->element('genericElements/Form/genericForm', [
-    'form' => $this->Form,
-    'formOptions' => [
-        'enctype' => 'multipart/form-data',
-    ],
-    'data' => [
-        'model' => 'EventTemplate',
-        // The submit button's onClick uses `$('#EventTemplateImportForm').submit()`
-        // which depends on the action being passed through to submitButton.ctp.
-        // genericForm does not derive it from the request automatically, so set
-        // it explicitly here.
-        'submit' => ['action' => 'import'],
-        'title' => __('Import event template'),
-        'description' => __(
-            'Paste a previously-exported event template JSON below, '
-            . 'or upload a .json file. Imported templates become owned '
-            . 'by your organisation unless you use the overwrite mode.'
-        ),
-        'fields' => [
-            [
+
+$isModal = !empty($ajax);
+
+$modeOptions = [
+    'fail' => __('fail — abort the import (default)'),
+    'overwrite' => __('overwrite — replace in place, preserve original ownership'),
+    'duplicate_as_new' => __('duplicate_as_new — assign a fresh UUID and save as new'),
+];
+
+$importErrors = (isset($errors) && is_array($errors)) ? $errors : [];
+
+$headerDescription = __(
+    'Paste a previously-exported event template JSON, or upload a .json '
+    . 'file. Imported templates become owned by your organisation unless '
+    . 'you use the overwrite mode.'
+);
+
+if (!$isModal) {
+    $this->set('headerTitle', __('Import Event Template'));
+    $this->set('headerDescription', $headerDescription);
+    // No paginator on this page — keep the count badge out of the header.
+    $this->set('headerCountText', '');
+}
+
+echo $this->Form->create('EventTemplate', [
+    'class' => 'needs-validation',
+    'novalidate' => true,
+    'enctype' => 'multipart/form-data',
+    'url' => $baseurl . '/event_templates/import',
+]);
+?>
+
+<?php if ($isModal): ?>
+<?= $this->element('genericElementsBS5/Forms/modal_header', [
+    'accent' => 'event',
+    'eyebrow' => __('Event Templates'),
+    'title' => __('Import Event Template'),
+    'description' => $headerDescription,
+    'icon' => 'fas fa-file-import',
+]) ?>
+<?php endif; ?>
+
+<div class="<?= $isModal ? 'p-4' : 'container-fluid px-4 py-3' ?>">
+
+    <?php if (!empty($importErrors)): ?>
+        <div class="alert alert-danger" role="alert">
+            <strong><?= __('Could not import:') ?></strong>
+            <ul class="mb-0">
+                <?php foreach ($importErrors as $importError): ?>
+                    <li><?= h($importError) ?></li>
+                <?php endforeach; ?>
+            </ul>
+        </div>
+    <?php endif; ?>
+
+    <div class="d-flex flex-column gap-4">
+
+        <!-- ── TEMPLATE DOCUMENT ───────────────────────────────── -->
+        <div class="w-100 px-2">
+            <?= $this->element('genericElementsBS5/Forms/json_field', [
                 'field' => 'json',
-                'type' => 'text',
-                'class' => 'input span8',
-                'div' => 'input clear',
-                'label' => __('JSON'),
-                'placeholder' => __('Paste the event template export document here'),
-                'rows' => 16,
-            ],
-            [
-                'field' => 'submittedjson',
-                'label' => __('JSON file'),
-                'type' => 'file',
-            ],
-            [
-                'field' => 'mode',
-                'label' => __('If a template with the same UUID already exists…'),
-                'type' => 'dropdown',
+                'label' => __('Template Document'),
+                'rows' => 14,
+                'minHeight' => '280px',
+                'placeholder' => "{\n    \"EventTemplate\": {\n        \"name\": \"…\"\n    }\n}",
+                'hint' => __('The export document of any MISP instance running the same template schema — leave it empty to upload the file instead.'),
+            ]) ?>
+        </div>
+
+        <!-- ── JSON FILE ───────────────────────────────────────── -->
+        <div class="w-100 px-2">
+            <?= $this->element('genericElementsBS5/Forms/section_label', [
+                'accent' => 'primary',
+                'label' => __('Or Upload a JSON File'),
+            ]) ?>
+            <?= $this->Form->file('submittedjson', [
+                'class' => 'form-control bg-light',
+                'accept' => 'application/json,.json',
+            ]) ?>
+            <?= $this->element('genericElementsBS5/Forms/field_hint', [
+                'text' => __('Optional — if both a pasted document and a file are provided, the file wins.'),
+            ]) ?>
+        </div>
+
+        <!-- ── DUPLICATE HANDLING ──────────────────────────────── -->
+        <div class="w-100 px-2">
+            <?= $this->element('genericElementsBS5/Forms/section_label', [
+                'accent' => 'primary',
+                'label' => __('If a Template With the Same UUID Already Exists'),
+            ]) ?>
+            <?= $this->Form->select('mode', $modeOptions, [
+                'class' => 'form-select tom-select bg-light',
                 'default' => 'fail',
-                'options' => [
-                    'fail' => __('fail — abort the import (default)'),
-                    'overwrite' => __('overwrite — replace in place, preserve original ownership'),
-                    'duplicate_as_new' => __('duplicate_as_new — assign a fresh UUID and save as new'),
-                ],
-            ],
+                'empty' => false,
+            ]) ?>
+        </div>
+
+    </div>
+
+    <?= $this->element('genericElementsBS5/Forms/modal_footer', [
+        'hint' => __('The import is refused whole if any element fails validation.'),
+        'cancel' => $isModal ? [] : [
+            'label' => __('Cancel'),
+            'href' => $baseurl . '/event_templates/index',
+            'attrs' => [],
         ],
-    ],
-]);
-echo $this->element('/genericElements/SideMenu/side_menu', [
-    'menuList' => 'eventTemplates',
-    'menuItem' => 'import',
-]);
+        'submit' => ['label' => __('Import'), 'icon' => 'fas fa-upload'],
+    ]) ?>
+</div>
+
+<?= $this->Form->end() ?>

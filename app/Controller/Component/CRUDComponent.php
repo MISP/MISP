@@ -208,6 +208,8 @@ class CRUDComponent extends Component
             // UPDATE target, so without this an injected id would mass-assign the write
             // onto an arbitrary record (the scope/auth check only validated this one).
             $massAssignSafeId = isset($data[$modelName]['id']) ? $data[$modelName]['id'] : null;
+            // uuid is sync identity: editable only where the caller lists it
+            $storedUuid = isset($data[$modelName]['uuid']) ? $data[$modelName]['uuid'] : null;
             $input = $this->Controller->request->data;
             if (empty($input[$modelName])) {
                 $input = [$modelName => $input];
@@ -232,6 +234,9 @@ class CRUDComponent extends Component
             // id move this write off the authorised row.
             if ($massAssignSafeId !== null) {
                 $data[$modelName]['id'] = $massAssignSafeId;
+            }
+            if ($storedUuid !== null && !in_array('uuid', $params['fields'] ?? [], true)) {
+                $data[$modelName]['uuid'] = $storedUuid;
             }
             if (isset($params['beforeSave'])) {
                 $data = $params['beforeSave']($data);
@@ -297,6 +302,9 @@ class CRUDComponent extends Component
         $modelName = $this->Controller->modelClass;
         if (empty($id)) {
             throw new NotFoundException(__('Invalid %s.', $modelName));
+        }
+        if ($this->Controller->IndexFilter->isRest() && !$this->Controller->request->is(['post', 'delete'])) {
+            throw new MethodNotAllowedException(__('This action is only accessible via POST or DELETE requests.'));
         }
         $conditions = [];
         $conditions['AND'][] = [$modelName . '.id' => $id];
@@ -521,6 +529,9 @@ class CRUDComponent extends Component
                 }
                 if ($Model->delete($itemId)) {
                     $successes[] = $cid;
+                    if (isset($options['afterDelete']) && is_callable($options['afterDelete'])) {
+                        call_user_func($options['afterDelete'], $item);
+                    }
                 } else {
                     $fails[] = $cid;
                 }

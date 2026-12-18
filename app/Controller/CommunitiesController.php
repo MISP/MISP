@@ -24,7 +24,7 @@ class CommunitiesController extends AppController
         } else {
             $filters['value'] = false;
         }
-        $community_list = $this->Community->getCommunityList($filters['context'], $filters['value'], $this->theme === "Overmind");
+        $community_list = $this->Community->getCommunityList($filters['context'], $filters['value'], !$this->_isRest());
 
         //foreach ($community)
         if ($this->_isRest()) {
@@ -34,6 +34,8 @@ class CommunitiesController extends AppController
         $customPagination = new CustomPaginationTool();
         $customPagination->truncateAndPaginate($community_list, $this->params, $this->modelClass, true);
         $this->set('community_list', $community_list);
+        $this->set('communityHosts', $this->Community->hostOrgs($community_list));
+        $this->set('communityCountries', $this->Community->countryCodes($community_list));
         $this->set('context', $filters['context']);
     }
 
@@ -179,7 +181,7 @@ Thank you in advance!',
                 $this->set('mock', $this->request->data['Server']['mock']);
             }
         }
-        if ($this->theme === "Overmind"){
+        if (!$this->_isRest()) {
             $this->layout=false;
         }
         $this->set('community', $community);

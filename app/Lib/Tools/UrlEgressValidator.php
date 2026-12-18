@@ -247,6 +247,73 @@ class UrlEgressValidator
     }
 
     /**
+     * Does a target from validate() reach the service at $serviceUrl and
+     * $servicePort? A service on an address of this host answers on all of
+     * them, so any local target on its port counts.
+     *
+     * @param array $target
+     * @param string $serviceUrl
+     * @param int $servicePort
+     * @return bool
+     */
+    public static function targetsService(array $target, $serviceUrl, $servicePort)
+    {
+        $port = $target['port'] ?: ($target['scheme'] === 'https' ? 443 : 80);
+        $serviceHost = parse_url((string)$serviceUrl, PHP_URL_HOST);
+        if ((int)$servicePort !== $port || !is_string($serviceHost) || $serviceHost === '') {
+            return false;
+        }
+        if (self::normaliseHost(trim($serviceHost, '[]')) === self::normaliseHost(trim($target['host'], '[]'))) {
+            return true;
+        }
+        $literal = self::asIpLiteral($serviceHost);
+        $serviceIps = array_map([self::class, 'canonicalIp'], $literal !== false ? [$literal] : self::resolve($serviceHost));
+        $targetIps = array_map([self::class, 'canonicalIp'], $target['ips']);
+        if (!empty(array_intersect($serviceIps, $targetIps))) {
+            return true;
+        }
+        $local = new CidrTool(['127.0.0.0/8', '0.0.0.0/8', '::1/128', '::/128']);
+        $ownAddresses = self::ownAddresses();
+        $isLocal = function ($ip) use ($local, $ownAddresses) {
+            return $local->contains($ip) !== false || in_array($ip, $ownAddresses, true);
+        };
+        return !empty(array_filter($serviceIps, $isLocal)) && !empty(array_filter($targetIps, $isLocal));
+    }
+
+    /**
+     * @param string $ip
+     * @return string The address in canonical form, IPv4-mapped IPv6 as IPv4
+     */
+    private static function canonicalIp($ip)
+    {
+        $binary = @inet_pton(trim($ip, '[]'));
+        if ($binary === false) {
+            return strtolower($ip);
+        }
+        if (strlen($binary) === 16 && strncmp($binary, str_repeat("\0", 10) . "\xff\xff", 12) === 0) {
+            $binary = substr($binary, 12);
+        }
+        return inet_ntop($binary);
+    }
+
+    /**
+     * @return array The addresses of this host's interfaces, canonical
+     */
+    private static function ownAddresses()
+    {
+        $addresses = [];
+        $interfaces = function_exists('net_get_interfaces') ? @net_get_interfaces() : false;
+        foreach ($interfaces ?: [] as $interface) {
+            foreach ($interface['unicast'] ?? [] as $unicast) {
+                if (!empty($unicast['address']) && filter_var($unicast['address'], FILTER_VALIDATE_IP)) {
+                    $addresses[] = self::canonicalIp($unicast['address']);
+                }
+            }
+        }
+        return $addresses;
+    }
+
+    /**
      * @param array $ips
      * @param string $policy
      * @param string $host

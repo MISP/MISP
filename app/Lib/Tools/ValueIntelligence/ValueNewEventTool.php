@@ -45,6 +45,53 @@ class ValueNewEventTool
     }
 
     /**
+     * A finding as a collection takes it, the way a Pivot Explorer answer is
+     * added: an object as a standalone object, anything else as a value.
+     *
+     * @param array $item An attribute, object or element of a shaped run
+     * @param string $kind attribute|object|element
+     * @param string $module
+     * @param string|null $askedType The type the module was asked under
+     * @param string $value The value it was asked about
+     * @param int $ranAt When it answered
+     * @return array {type, …, label, origin?}
+     */
+    public static function memberItem(array $item, $kind, $module, $askedType, $value, $ranAt)
+    {
+        if ($kind === 'object') {
+            $name = (string)($item['name'] ?? '');
+            $out = [
+                'type' => 'StandaloneObject',
+                'module' => (string)$module,
+                'content' => [
+                    'kind' => 'object',
+                    'name' => $name,
+                    'meta_category' => (string)($item['meta_category'] ?? ''),
+                    'description' => (string)($item['description'] ?? ''),
+                    'comment' => (string)($item['comment'] ?? ''),
+                    'attributes' => array_map(function ($attribute) {
+                        return [
+                            'relation' => (string)($attribute['relation'] ?? ''),
+                            'type' => (string)($attribute['type'] ?? ''),
+                            'value' => (string)($attribute['value'] ?? ''),
+                            'category' => (string)($attribute['category'] ?? ''),
+                            'comment' => (string)($attribute['comment'] ?? ''),
+                            'to_ids' => !empty($attribute['to_ids']),
+                        ];
+                    }, array_values($item['attributes'] ?? [])),
+                ],
+                'label' => $name,
+            ];
+        } else {
+            $out = ['type' => 'Value', 'value' => (string)($item['value'] ?? ''), 'label' => (string)($item['value'] ?? '')];
+        }
+        if (is_string($askedType) && $askedType !== '') {
+            $out['origin'] = ['module' => (string)$module, 'type' => $askedType, 'value' => (string)$value, 'ran_at' => (int)$ranAt];
+        }
+        return $out;
+    }
+
+    /**
      * Modules echo the value they were asked about back as an attribute.
      *
      * @param array $item

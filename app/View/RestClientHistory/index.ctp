@@ -1,51 +1,22 @@
 <?php
-    $data_container = $bookmarked ? 'rest_client_bookmarks' : 'rest_client_history';
-    foreach ($list as $k => $item) {
-        $name = '';
-        if (!empty($item['bookmark_name'])) {
-            $name = sprintf(
-                '<span class="bold">%s</span> - ',
-                h($item['bookmark_name'])
-            );
-        }
-        $name .= sprintf(
-            '%s - %s',
-            h($item['http_method']),
-            sprintf(
-                '<a href="#" onclick="loadRestClientHistory(%s, %s);">%s</a>',
-                $k,
-                $data_container,
-                h($item['url'])
-            )
-        );
-        if (intval($item['outcome']) >= 400) {
-            $colour = 'red';
-        } else if (intval($item['outcome']) >= 300) {
-            $colour = 'orange';
-        } else {
-            $colour = 'green';
-        }
-        echo sprintf(
-            '<div title="%s" class="useCursorPointer">(%s) %s %s</div>',
-            sprintf(
-                "URL: %s\n\nHeaders: %s\n\nBody: %s",
-                h($item['url']),
-                h($item['headers']),
-                h($item['body'])
-            ),
-            sprintf(
-                '<span class="bold %s">%s</span>',
-                $colour,
-                h($item['outcome'])
-            ),
-            $name,
-            sprintf(
-                '<a href="#" class="fa fa-trash black" title="Delete" aria-label="Delete" onclick="removeRestClientHistoryItem(\'%s\');"></a>',
-                h($item['id'])
-            )
-        );
-    }
+$isBookmark = !empty($bookmarked);
 ?>
-<script type="text/javascript">
-    var <?php echo $data_container; ?> = <?php echo json_encode($list); ?>;
-</script>
+<?php if (empty($data)): ?>
+    <div class="text-center text-body-secondary small p-4">
+        <?= $isBookmark ? __('No bookmarks yet. Use the star next to Send.') : __('No queries yet.') ?>
+    </div>
+<?php else: ?>
+    <?php foreach ($data as $item): ?>
+        <?= $this->element('Api/View/endpoint_row', [
+            'kind' => 'query',
+            'method' => $item['http_method'],
+            'url' => $item['url'] ?? '',
+            'title' => $isBookmark ? ($item['bookmark_name'] ?: '#' . $item['id']) : null,
+            'bookmark' => !$isBookmark && !empty($item['bookmark']),
+            'status' => $item['outcome'],
+            'timestamp' => $item['timestamp'],
+            'id' => $item['id'],
+            'payload' => $item,
+        ]) ?>
+    <?php endforeach; ?>
+<?php endif; ?>

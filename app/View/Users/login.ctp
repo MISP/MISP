@@ -1,140 +1,224 @@
-<div style="width:100%;">
-    <?php
-        echo $this->Session->flash('auth');
-    ?>
-<table style="margin-left:auto;margin-right:auto;">
-    <tr>
-    <td style="text-align:right;width:250px;padding-right:50px">
-        <?php if (Configure::read('MISP.welcome_logo') && file_exists(APP . '/files/img/custom/' . Configure::read('MISP.welcome_logo'))): ?>
-            <img src="<?= $this->Image->base64(APP . 'files/img/custom/' . Configure::read('MISP.welcome_logo')) ?>" alt="<?= __('Logo') ?>" onerror="this.style.display='none';">
-        <?php endif; ?>
-    </td>
-    <td style="width:460px">
-        <span style="font-size:18px;">
-            <?php
-                if (Configure::read('MISP.welcome_text_top')) {
-                    echo h(Configure::read('MISP.welcome_text_top'));
-                }
-            ?>
-        </span><br /><br />
-        <div>
-        <?php if (Configure::read('MISP.main_logo') && file_exists(APP . '/files/img/custom/' . Configure::read('MISP.main_logo'))): ?>
-            <img src="<?= $this->Image->base64(APP . 'files/img/custom/' . Configure::read('MISP.main_logo')) ?>" style=" display:block; margin-left: auto; margin-right: auto;">
-        <?php else: ?>
-            <img src="<?php echo $baseurl?>/img/misp-logo-s-u.png" style="display:block; margin-left: auto; margin-right: auto;">
-        <?php endif;?>
-        </div>
-        <?php
-            if (true == Configure::read('MISP.welcome_text_bottom')):
-        ?>
-                <div style="text-align:right;font-size:18px;">
-                <?php
-                    echo h(Configure::read('MISP.welcome_text_bottom'));
-                ?>
-                </div>
-        <?php
-            endif;
-            if ($formLoginEnabled):
-            echo $this->Form->create('User');
-        ?>
-        <legend><?php echo __('Login');?></legend>
-        <?php
-            echo $this->Form->input('email', array('autocomplete' => 'off', 'autofocus'));
-            echo $this->Form->input('password', array('autocomplete' => 'off'));
-            if (!empty(Configure::read('LinOTPAuth')) && Configure::read('LinOTPAuth.enabled')!== FALSE) {
-                echo $this->Form->input('otp', array('autocomplete' => 'off', 'type' => 'password', 'label' => 'OTP'));
-                echo "<div class=\"clear\">";
-                echo sprintf(
-                    '%s <a href="%s/selfservice" title="LinOTP Selfservice">LinOTP Selfservice</a> %s',
-                    __('Visit'),
-                    h(Configure::read('LinOTPAuth.baseUrl')),
-                    __('for the One-Time-Password selfservice.')
-                );
-            }
-        ?>
-            <div class="clear">
-            <?php
-                echo empty(Configure::read('Security.allow_self_registration')) ? '' : sprintf(
-                    '<a href="%s/users/register" title="%s">%s</a>',
-                    $baseurl,
-                    __('Registration will be sent to the administrators of the instance for consideration.'),
-                    __('No account yet? Register now!')
-                );
-            ?>
-            <div class="clear">
-            <?php
-                echo empty(Configure::read('Security.allow_password_forgotten')) ? '' : sprintf(
-                    '<a href="%s/users/forgot" title="%s">%s</a>',
-                    $baseurl,
-                    __('Initiate a password reset.'),
-                    __('I have forgotten my password')
-                );
-            ?>
-            </div>
-            <?= $this->Form->button(__('Login'), array('class' => 'btn btn-primary')); ?>
-        <?php
-            echo $this->Form->end();
-            endif;
-            if (Configure::read('ApacheShibbAuth') == true) {
-                echo '<div class="clear" style="margin-top: 5px;"></div><a class="btn btn-info" href="/Shibboleth.sso/Login">Login with SAML</a>';
-            }
-            if (Configure::read('AadAuth') == true) {
-                echo '<div class="clear" style="margin-top: 5px;"></div><a class="btn btn-info" href="/users/login?AzureAD=enable">Login with AzureAD</a>';
-            }
-            if (Configure::read('OidcAuth') == true && Configure::read('OidcAuth.mixedAuth') == true) {
-                $oidcLoginText = Configure::read('OidcAuth.login_button_text');
-                if (empty($oidcLoginText)) {
-                    $oidcLoginText = __('Login with OIDC');
-                }
-                echo '<div class="clear" style="margin-top: 5px;"></div><a class="btn btn-info" href="/users/login?OidcAuth=enable">' . h($oidcLoginText) . '</a>';
-            }
-        ?>
-    </td>
-    <td style="width:250px;padding-left:50px">
-        <?php if (Configure::read('MISP.welcome_logo2') && file_exists(APP . '/files/img/custom/' . Configure::read('MISP.welcome_logo2'))): ?>
-            <img src="<?= $this->Image->base64(APP . 'files/img/custom/' . Configure::read('MISP.welcome_logo2')) ?>" alt="<?= __('Logo2') ?>" onerror="this.style.display='none';">
-        <?php endif; ?>
-    </td>
-    </tr>
-    </table>
-</div>
-
-<script>
-$(function() {
-    $('#UserLoginForm').submit(function(event) {
-        event.preventDefault()
-        submitLoginForm()
-    });
-})
-
-function submitLoginForm() {
-    var $form = $('#UserLoginForm')
-    var url = $form.attr('action')
-    var email = $form.find('#UserEmail').val()
-    var password = $form.find('#UserPassword').val()
-    var LinOTPAuth = <?= empty(Configure::read('LinOTPAuth')) ? 'false' : 'true' ?>;
-    var LinOTPAuthEnabled = <?= empty(Configure::read('LinOTPAuth.enabled')) ? 'false' : 'true' ?>;
-
-    if (LinOTPAuth && LinOTPAuthEnabled) {
-        var otp = $form.find('#UserOtp').val()
+<?php
+$customLogo = function ($setting) {
+    $file = Configure::read($setting);
+    if (empty($file) || !file_exists(APP . 'files/img/custom/' . $file)) {
+        return null;
     }
-    if (!$form[0].checkValidity()) {
-        $form[0].reportValidity()
-    } else {
-        fetchFormDataAjax(url, function(html) {
-            var formHTML = $(html).find('form#UserLoginForm')
-            if (!formHTML.length) {
-                window.location = baseurl + '/users/login'
-            }
-            $('body').append($('<div id="temp" style="display: none"/>').append(formHTML))
-            var $tmpForm = $('#temp form#UserLoginForm')
-            $tmpForm.find('#UserEmail').val(email)
-            $tmpForm.find('#UserPassword').val(password)
-            if (LinOTPAuth && LinOTPAuthEnabled) {
-                $tmpForm.find('#UserOtp').val(otp)
-            }
-            $tmpForm.submit()
-        })
+    return $this->Image->base64(APP . 'files/img/custom/' . $file);
+};
+$mainLogo = $customLogo('MISP.main_logo');
+$partnerLogos = [
+    'left' => $customLogo('MISP.welcome_logo'),
+    'right' => $customLogo('MISP.welcome_logo2'),
+];
+$hasPartners = !empty(array_filter($partnerLogos));
+
+// Rendered inside the panel rather than in the layout's flash overlay.
+$flashes = [];
+foreach (['flash', 'auth'] as $flashKey) {
+    $messages = CakeSession::read('Message.' . $flashKey);
+    if (empty($messages)) {
+        continue;
+    }
+    CakeSession::delete('Message.' . $flashKey);
+    foreach ($messages as $flash) {
+        $flashes[] = [
+            'message' => $flash['message'],
+            'error' => isset($flash['element']) && basename($flash['element']) === 'error',
+        ];
     }
 }
-</script>
+
+$ssoButtons = [];
+if (Configure::read('ApacheShibbAuth')) {
+    $ssoButtons[] = [
+        'url' => '/Shibboleth.sso/Login',
+        'icon' => 'fa-solid fa-key',
+        'label' => __('Log in with SAML'),
+    ];
+}
+if (Configure::read('AadAuth')) {
+    $ssoButtons[] = [
+        'url' => $baseurl . '/users/login?AzureAD=enable',
+        'icon' => 'fa-brands fa-microsoft',
+        'label' => __('Log in with Azure AD'),
+    ];
+}
+if (Configure::read('OidcAuth') && Configure::read('OidcAuth.mixedAuth')) {
+    $ssoButtons[] = [
+        'url' => $baseurl . '/users/login?OidcAuth=enable',
+        'icon' => 'fa-solid fa-id-card',
+        'label' => Configure::read('OidcAuth.login_button_text') ?: __('Log in with OIDC'),
+    ];
+}
+
+$otpEnabled = !empty(Configure::read('LinOTPAuth')) && Configure::read('LinOTPAuth.enabled') !== false;
+$welcomeTop = Configure::read('MISP.welcome_text_top');
+$welcomeBottom = Configure::read('MISP.welcome_text_bottom');
+
+echo $this->element('genericElements/assetLoader', [
+    'css' => ['overmind-login'],
+]);
+?>
+<div class="oml">
+    <canvas class="oml-sky" id="omlSky" aria-hidden="true"></canvas>
+    <div class="oml-stage">
+        <section class="oml-panel" aria-labelledby="omlTitle">
+            <div class="oml-rule" aria-hidden="true"></div>
+            <?php foreach (['omlPortHub' => 'oml-port-hub', 'omlPortSide' => 'oml-port-side'] as $portId => $portClass): ?>
+                <svg class="oml-port <?= $portClass ?>" id="<?= $portId ?>" viewBox="-12 -12 24 24" aria-hidden="true" focusable="false">
+                    <polygon class="oml-port-ring" points="0,-7 6.06,-3.5 6.06,3.5 0,7 -6.06,3.5 -6.06,-3.5"/>
+                    <polygon class="oml-port-core" points="0,-7 6.06,-3.5 6.06,3.5 0,7 -6.06,3.5 -6.06,-3.5"/>
+                </svg>
+            <?php endforeach; ?>
+            <?php if ($welcomeTop): ?>
+                <p class="oml-welcome-top"><?= h($welcomeTop) ?></p>
+            <?php endif; ?>
+
+            <header class="oml-brand<?= $hasPartners ? ' oml-has-partners' : '' ?>">
+                <?php if ($hasPartners): ?>
+                    <div class="oml-brand-partner oml-brand-partner-left">
+                        <?php if ($partnerLogos['left']): ?>
+                            <img src="<?= $partnerLogos['left'] ?>" alt="<?= h(__('Logo')) ?>" onerror="this.style.display='none';">
+                        <?php endif; ?>
+                    </div>
+                <?php endif; ?>
+                <div class="oml-brand-main">
+                    <?php if ($mainLogo): ?>
+                        <img src="<?= $mainLogo ?>" alt="<?= h(__('Logo')) ?>">
+                    <?php else: ?>
+                        <img class="oml-logo-light" src="<?= $baseurl ?>/img/misp-logo-horizontal.png" alt="<?= h(__('MISP — Intelligence Sharing')) ?>" width="1200" height="352">
+                        <img class="oml-logo-dark" src="<?= $baseurl ?>/img/misp-logo-horizontal-light.png" alt="<?= h(__('MISP — Intelligence Sharing')) ?>" width="1200" height="352">
+                    <?php endif; ?>
+                </div>
+                <?php if ($hasPartners): ?>
+                    <div class="oml-brand-partner oml-brand-partner-right">
+                        <?php if ($partnerLogos['right']): ?>
+                            <img src="<?= $partnerLogos['right'] ?>" alt="<?= h(__('Logo')) ?>" onerror="this.style.display='none';">
+                        <?php endif; ?>
+                    </div>
+                <?php endif; ?>
+            </header>
+
+            <?php foreach ($flashes as $flash): ?>
+                <?php if ($flash['error']): ?>
+                    <div class="oml-flash oml-flash-error" role="alert">
+                        <i class="fa-solid fa-triangle-exclamation" aria-hidden="true"></i>
+                        <span><?= h($flash['message']) ?></span>
+                    </div>
+                <?php else: ?>
+                    <div class="oml-flash oml-flash-info" role="status">
+                        <i class="fa-solid fa-circle-info" aria-hidden="true"></i>
+                        <span><?= h($flash['message']) ?></span>
+                    </div>
+                <?php endif; ?>
+            <?php endforeach; ?>
+
+            <h1 class="oml-title" id="omlTitle"><?= h(__('Log in')) ?></h1>
+
+            <?php if (!$formLoginEnabled && $ssoButtons): ?>
+                <p class="oml-sso-lead"><?= h(__('This instance uses single sign-on. Choose your identity provider.')) ?></p>
+            <?php endif; ?>
+
+            <?php if ($formLoginEnabled): ?>
+                <?= $this->Form->create('User', ['novalidate' => true]) ?>
+                    <div class="oml-field">
+                        <div class="oml-field-head">
+                            <label for="UserEmail"><?= h(__('Email')) ?></label>
+                        </div>
+                        <?= $this->Form->input('email', [
+                            'type' => 'email',
+                            'id' => 'UserEmail',
+                            'class' => 'oml-input',
+                            'autocomplete' => 'username',
+                            'autofocus' => true,
+                            'required' => true,
+                            'label' => false,
+                            'div' => false,
+                            'error' => false,
+                        ]) ?>
+                    </div>
+
+                    <div class="oml-field">
+                        <div class="oml-field-head">
+                            <label for="UserPassword"><?= h(__('Password')) ?></label>
+                            <?php if (Configure::read('Security.allow_password_forgotten')): ?>
+                                <a href="<?= $baseurl ?>/users/forgot"><?= h(__('Forgot your password?')) ?></a>
+                            <?php endif; ?>
+                        </div>
+                        <div class="oml-control">
+                            <?= $this->Form->input('password', [
+                                'type' => 'password',
+                                'id' => 'UserPassword',
+                                'class' => 'oml-input oml-input-pw',
+                                'autocomplete' => 'current-password',
+                                'required' => true,
+                                'label' => false,
+                                'div' => false,
+                                'error' => false,
+                            ]) ?>
+                            <button type="button" class="oml-reveal" id="omlPasswordToggle"
+                                aria-controls="UserPassword" aria-pressed="false"
+                                aria-label="<?= h(__('Show password')) ?>"
+                                data-label-show="<?= h(__('Show password')) ?>"
+                                data-label-hide="<?= h(__('Hide password')) ?>">
+                                <i class="fa-regular fa-eye" aria-hidden="true"></i>
+                            </button>
+                        </div>
+                    </div>
+
+                    <?php if ($otpEnabled): ?>
+                        <div class="oml-field">
+                            <div class="oml-field-head">
+                                <label for="UserOtp"><?= h(__('One-time password')) ?></label>
+                            </div>
+                            <?= $this->Form->input('otp', [
+                                'type' => 'text',
+                                'id' => 'UserOtp',
+                                'class' => 'oml-input oml-input-otp',
+                                'inputmode' => 'numeric',
+                                'autocomplete' => 'one-time-code',
+                                'label' => false,
+                                'div' => false,
+                                'error' => false,
+                            ]) ?>
+                            <p class="oml-hint">
+                                <?= __('Enter the code from your token. Manage your tokens in %s.', sprintf(
+                                    '<a href="%s/selfservice">LinOTP Selfservice</a>',
+                                    h(Configure::read('LinOTPAuth.baseUrl'))
+                                )) ?>
+                            </p>
+                        </div>
+                    <?php endif; ?>
+
+                    <button class="oml-btn oml-btn-primary" type="submit"><?= h(__('Log in')) ?></button>
+                <?= $this->Form->end() ?>
+
+                <?php if ($ssoButtons): ?>
+                    <div class="oml-divider" aria-hidden="true"><?= h(__('or')) ?></div>
+                <?php endif; ?>
+            <?php endif; ?>
+
+            <?php foreach ($ssoButtons as $sso): ?>
+                <a class="oml-btn oml-btn-sso" href="<?= h($sso['url']) ?>">
+                    <i class="<?= $sso['icon'] ?>" aria-hidden="true"></i>
+                    <?= h($sso['label']) ?>
+                </a>
+            <?php endforeach; ?>
+
+            <?php if ($formLoginEnabled && Configure::read('Security.allow_self_registration')): ?>
+                <p class="oml-register">
+                    <?= h(__('No account yet?')) ?>
+                    <a href="<?= $baseurl ?>/users/register" title="<?= h(__('Registration will be sent to the administrators of the instance for consideration.')) ?>"><?= h(__('Request access')) ?></a>
+                </p>
+            <?php endif; ?>
+
+            <?php if ($welcomeBottom): ?>
+                <p class="oml-welcome-bottom"><?= h($welcomeBottom) ?></p>
+            <?php endif; ?>
+        </section>
+    </div>
+</div>
+<?= $this->element('genericElements/assetLoader', [
+    'js' => ['overmind-login'],
+]) ?>

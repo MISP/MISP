@@ -45,6 +45,9 @@
     gap: 8px;
     font-size: 13px;
 }
+.pe-save-graph-check[hidden] {
+    display: none;
+}
 .pe-save-graph-summary {
     margin: 0;
     font-size: 12px;
@@ -136,6 +139,15 @@
     font-size: 12px;
     color: var(--pvt-text-color-5);
 }
+.pe-save-graph-wider {
+    margin-top: -4px;
+    font-size: 12px;
+    line-height: 1.35;
+    color: var(--bs-warning-text-emphasis, #997404);
+}
+.pe-save-graph-wider[hidden] {
+    display: none;
+}
 
 /* Pivotick's dialogs sit above the page's fixed navbar (1030) and sticky tab
    bar (1020), on Bootstrap's modal layer. */
@@ -151,3 +163,47 @@
 .pe-node-chip .hinge-tags .hg-chip {
     max-width: 240px;
 }
+
+/* The top bar's graph switch: the record's structure and the graphs saved on it. */
+.pvt-contextmenu.pvt-topbar-menu .pvt-contextmenu-mainmenu .pvt-action-list .pvt-action-item .pvt-action-text:has(> .pe-switch-label) {
+    flex: 1 1 auto;
+    margin-left: .6em;
+    text-align: start;
+    min-width: 0;
+}
+.pvt-contextmenu.pvt-topbar-menu .pvt-contextmenu-mainmenu .pvt-action-list .pvt-action-item:has(.pe-switch-label) {
+    padding-right: 14px;
+}
+.pvt-contextmenu.pvt-topbar-menu .pvt-contextmenu-mainmenu .pvt-action-list .pvt-action-item:has(.pe-switch-label) .pvt-icon {
+    font-size: 13px;
+    color: var(--pvt-theme-primary);
+}
+.pe-switch-label {
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+    line-height: 1.25;
+}
+.pe-switch-name,
+.pe-switch-sub {
+    max-width: 20rem;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+.pe-switch-name {
+    font-weight: 600;
+}
+.pe-switch-sub {
+    font-size: .8em;
+    opacity: .7;
+}
+
+/* The event tab's head (event-pivot-explorer.js), the collection tab's look. */
+#pe-card > .pe-head {
+    border-top-left-radius: var(--bs-card-inner-border-radius);
+    border-top-right-radius: var(--bs-card-inner-border-radius);
+}
+.pe-head-bar { flex: 0 1 auto; min-width: 0; }
+.pe-head-bar:has([data-ig-bar-conflict]:not([hidden])) { flex-basis: 100%; }
+.pe-head-readonly { white-space: nowrap; }

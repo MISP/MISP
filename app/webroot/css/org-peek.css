@@ -1,0 +1,39 @@
+/*
+ * An organisation's card on hover (Badges/organisation_peek, js/org-peek.js),
+ * in the event peek's frame (event-peek.css .ev-peek-popover).
+ */
+.org-peek-ref { display: inline-flex; max-width: 100%; min-width: 0; vertical-align: middle; }
+.org-peek-ref.is-open .org-id-name { text-decoration: underline; }
+
+/* As wide as its widest line, so the id and UUID pill never spills out. */
+.org-peek-popover {
+    --bs-popover-max-width: calc(100vw - 16px);
+    width: max-content; max-width: calc(100vw - 16px);
+}
+.org-peek { display: flex; flex-direction: column; }
+.org-peek-head {
+    display: flex; align-items: center; gap: 11px;
+    padding: 12px 14px 11px;
+    border-radius: 11px 11px 0 0;
+    background: linear-gradient(to bottom, color-mix(in srgb, var(--bs-primary) 6%, transparent), transparent);
+}
+.org-peek-tile { display: inline-flex; flex: none; }
+.org-peek-tile > .dk-logo { width: 36px; height: 36px; border-radius: 8px; }
+.org-peek-tile > .dk-logo img { max-width: 36px; max-height: 36px; }
+.org-peek-tile > .dk-logo.is-mono { font-size: .85rem; }
+.org-peek-name {
+    display: block; max-width: 22rem; font-size: .92rem; font-weight: 700; line-height: 1.28;
+    color: var(--bs-emphasis-color); text-decoration: none; overflow-wrap: anywhere;
+}
+.org-peek-name:hover { color: var(--bs-link-color); text-decoration: underline; }
+.org-peek-meta {
+    display: flex; flex-wrap: wrap; align-items: center; gap: 2px 12px; margin-top: 3px;
+    font-size: .72rem; color: var(--bs-secondary-color);
+}
+.org-peek-meta i { margin-right: 4px; font-size: .9em; color: var(--bs-tertiary-color); }
+.org-peek-meta img { height: 11px !important; border-radius: 2px; }
+.org-peek-id {
+    padding: 10px 14px 12px;
+    border-top: 1px solid var(--bs-border-color-translucent);
+}
+.org-peek-id .ov-copy-target { white-space: nowrap; }

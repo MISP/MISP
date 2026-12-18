@@ -139,7 +139,7 @@
             var p = kit.pivots;
             return [p.relatedClusters(), p.relatingClusters(), relationships(kit), p.taggedEvents(),
                     p.tags(), p.feedEvents(), p.surroundings(), p.cardElements('ids'),
-                    p.cardElements('network'), p.cardElements('all'), p.enrich()].filter(Boolean);
+                    p.cardElements('network'), p.cardElements('all'), p.whereElse(), p.enrich()].filter(Boolean);
         };
     }
 
@@ -148,6 +148,7 @@
         return function (opts, kit, seed) {
             var centre = kit.clusterNodeId(seed.raw.cluster);
             opts.render.fitAnchor = centre;
+            opts.exportName = 'cluster-' + config.clusterId;
             opts.UI.extraPanels = [kit.sharedPanel()];
             if (kit.eventHasAnalystData(seed.raw.cluster)) opts.UI.extraPanels.push(kit.analystPanel());
             var dbclick = opts.callbacks.onNodeDbclick;
@@ -204,6 +205,7 @@
                     return { raw: seed, event: payloadOf(seed), data: graphData(seed, kit) };
                 });
             },
+            collect: true,
             // "Save as graph" keeps the canvas on the cluster it started from.
             graphTarget: function () {
                 return cluster && cluster.uuid

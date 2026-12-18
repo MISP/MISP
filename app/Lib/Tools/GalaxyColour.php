@@ -1,7 +1,7 @@
 <?php
 
 /**
- * Canonical, deterministic colour scheme for MISP galaxies (Overmind theme).
+ * Canonical, deterministic colour scheme for MISP galaxies.
  *
  * A galaxy's colour is derived purely from its *name*, so the same galaxy
  * renders with the same colour family in every context.
@@ -82,6 +82,21 @@ class GalaxyColour
             'solidBg'       => "hsl($hue,58%,46%)",
             'solidText'     => self::solidText($hue, 58, 46),
         );
+    }
+
+    /**
+     * Hue of one step of an ordered sequence (a kill chain's phases, a
+     * matrix's columns): blue for the first step, crimson for the last.
+     *
+     * @param int $index 0-based
+     * @param int $count
+     * @return int
+     */
+    public static function stepHue($index, $count)
+    {
+        $count = max(1, (int)$count);
+        $ratio = $count > 1 ? min(1, max(0, (int)$index / ($count - 1))) : 0;
+        return (int)round(210 + 145 * $ratio);
     }
 
     /**

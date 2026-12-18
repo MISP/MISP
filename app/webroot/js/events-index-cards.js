@@ -1,6 +1,9 @@
 /* Overmind events index — the +N on each one-line context lane, the context
    popover it opens (card and table alike), the sharing group badges and
-   their popover, and the selection state of the cards. */
+   their popover, and the selection state of the cards. A lane outside an
+   event (a tag collection, an attribute) sits in a [data-dk-root] that may
+   name it in data-dk-label. A table of such lanes outside the events index
+   (the attribute tables) sits in a .dk-lanes host, which fits them here. */
 (function () {
     'use strict';
 
@@ -33,8 +36,6 @@
             if (!t.width || t.lane.scrollWidth <= t.width) {
                 return false;
             }
-            var lead = t.lane.querySelector('.te-tn');
-            t.leadWidth = lead ? lead.offsetWidth + GAP : 0;
             t.widths = t.chips.map(function (c) { return c.offsetWidth; });
             return true;
         });
@@ -45,12 +46,12 @@
         todo.forEach(function (t) { t.reserve = t.more.offsetWidth + GAP; });
         todo.forEach(function (t) {
             t.more.hidden = true;
-            placeChips(t.more, t.chips, t.widths, t.width, t.leadWidth, t.reserve);
+            placeChips(t.more, t.chips, t.widths, t.width, t.reserve);
         });
     }
 
-    function placeChips(more, chips, widths, width, leadWidth, reserve) {
-        var used = leadWidth, keep = 0;
+    function placeChips(more, chips, widths, width, reserve) {
+        var used = 0, keep = 0;
         for (var i = 0; i < chips.length; i++) {
             var w = widths[i];
             if (i > 0 && used + w + reserve > width) {
@@ -62,7 +63,7 @@
         var rest = chips.length - keep;
         chips.forEach(function (c, j) { if (j >= keep) c.hidden = true; });
         if (!rest) {
-            if (used - GAP > width) chips[0].style.maxWidth = Math.max(24, width - leadWidth) + 'px';
+            if (used - GAP > width) chips[0].style.maxWidth = Math.max(24, width) + 'px';
             return;
         }
         if (keep === 1 && used + reserve - GAP > width) {
@@ -71,7 +72,7 @@
                 chips[0].hidden = true;
                 rest++;
             } else {
-                chips[0].style.maxWidth = Math.max(24, width - leadWidth - reserve) + 'px';
+                chips[0].style.maxWidth = Math.max(24, width - reserve) + 'px';
             }
         }
         more.hidden = false;
@@ -168,6 +169,8 @@
 
     function fitAll(scope) {
         fitLanes($$('.dk-ctx[data-dk-lane]', scope));
+        // The events index's table lanes follow its column widths (events-index-table.js).
+        fitLanes($$('.dk-lanes .te-ctx[data-dk-lane]', scope));
         fitDist($$('.dk-card .dk-foot .dk-dist[data-sg-name]', scope));
     }
 
@@ -224,9 +227,10 @@
     }
 
     // Where hovering opens a lane: the table cell, or the card's +N alone.
-    // A sharing group opens from its badge.
+    // A sharing group opens from its badge. A control in a lane's cell
+    // ([data-dk-skip], the + of the attribute tables) opens nothing.
     function zoneOf(el) {
-        if (!el || !el.closest('.dk-index') || el.closest('.dk-pop-float')) return null;
+        if (!el || !el.closest('.dk-index, .dk-lanes') || el.closest('.dk-pop-float, [data-dk-skip]')) return null;
         var sg = el.closest('.dk-dist[data-sg-id]');
         if (sg) return sg;
         var cell = el.closest('td.te-lane');
@@ -272,16 +276,19 @@
         });
         var foot = document.createElement('div');
         foot.className = 'dk-pop-foot';
-        foot.innerHTML = view === 'all'
-            ? '<button type="button" data-dk-view="lane"><i class="fas fa-arrow-left"></i></button>'
-            : '<button type="button" data-dk-view="all"><i class="fas fa-layer-group"></i></button>';
-        foot.firstChild.appendChild(document.createTextNode(view === 'all' ? 'Only ' + label.toLowerCase() : 'All context'));
+        if (tpl.content.querySelectorAll('.dk-pop-sec').length > 1) {
+            foot.innerHTML = view === 'all'
+                ? '<button type="button" data-dk-view="lane"><i class="fas fa-arrow-left"></i></button>'
+                : '<button type="button" data-dk-view="all"><i class="fas fa-layer-group"></i></button>';
+            foot.firstChild.appendChild(document.createTextNode(view === 'all' ? 'Only ' + label.toLowerCase() : 'All context'));
+        }
         body.appendChild(foot);
         el.appendChild(body);
         el.classList.toggle('is-all', view === 'all');
         pop.view = view;
         var id = pop.root.getAttribute('data-event-id');
-        el.setAttribute('aria-label', (view === 'all' ? 'Context' : label) + ' of event #' + id);
+        el.setAttribute('aria-label', id ? (view === 'all' ? 'Context' : label) + ' of event #' + id
+            : pop.root.getAttribute('data-dk-label') || label);
         place();
     }
 
@@ -377,12 +384,13 @@
             hidden += card.querySelectorAll('.hg-row').length;
             hide(card);
         }
-        var note = document.createElement('a');
+        var eventId = pop.root.getAttribute('data-event-id');
+        var note = document.createElement(eventId ? 'a' : 'span');
         note.className = 'dk-pop-more';
-        note.href = (window.baseurl || '') + '/events/view/' + pop.root.getAttribute('data-event-id');
+        if (eventId) note.href = pop.root.getAttribute('data-event-url') || ((window.baseurl || '') + '/events/view/' + eventId);
         var foot = el.querySelector('.dk-pop-foot');
         foot.insertBefore(note, foot.firstChild);
-        var say = function (n) { note.textContent = '+' + n + ' not shown · open the event'; };
+        var say = function (n) { note.textContent = '+' + n + ' not shown' + (eventId ? ' · open the event' : ''); };
         say(hidden || 1);
         if (tooTall() && cards.length) {
             var last = cards[cards.length - 1];
@@ -435,7 +443,7 @@
         }
         closePop();
         var lane = laneOf(zone);
-        var root = zone.closest('[data-event-id]');
+        var root = zone.closest('[data-event-id], [data-dk-root]');
         if (!root || !root.querySelector('template.dk-ctx-tpl')) return;
         begin({ kind: 'lane', zone: zone, root: root, lane: lane.getAttribute('data-dk-lane'), trigger: lane.querySelector('.dk-more'), pinned: false });
         fill('lane');
@@ -479,7 +487,13 @@
 
     document.addEventListener('mouseover', function (e) {
         var zone = zoneOf(e.target);
-        if (!zone) return;
+        if (!zone) {
+            if (e.target.closest && e.target.closest('[data-dk-skip]')) {
+                clearTimeout(openT);
+                scheduleClose();
+            }
+            return;
+        }
         if (pop && pop.zone === zone) {
             clearTimeout(closeT);
             return;
@@ -498,7 +512,7 @@
         if (sgWanted === zone) sgWanted = null;
         if (pop && pop.zone === zone) scheduleClose();
     });
-    var TRIGGERS = '.dk-index .dk-more, .dk-index .dk-dist[data-sg-id]';
+    var TRIGGERS = '.dk-index .dk-more, .dk-lanes .dk-more, .dk-index .dk-dist[data-sg-id]';
     document.addEventListener('focusin', function (e) {
         var more = e.target.closest && e.target.closest(TRIGGERS);
         if (more && more === refocused) {
@@ -537,7 +551,8 @@
         if (e.target.closest && e.target.closest('.dk-index .dk-dist[data-sg-id]')) e.stopPropagation();
     }, true);
     document.addEventListener('mousedown', function (e) {
-        if (!pop || popEl.contains(e.target) || pop.zone.contains(e.target)) return;
+        if (!pop || popEl.contains(e.target)) return;
+        if (pop.zone.contains(e.target) && !e.target.closest('[data-dk-skip]')) return;
         closePop();
     });
     window.addEventListener('resize', function () { closePop(); });
@@ -594,10 +609,43 @@
         }
     }
 
+    // A .dk-lanes host: its rows come and go (filters, pages, an object
+    // opened) and its tables show from hidden (the table view, an opened
+    // object), so each table is fitted whenever it gets a size.
+    function observeLaneTables(host) {
+        $$('.te-ctx[data-dk-lane]', host).forEach(function (lane) {
+            var table = lane.closest('table');
+            if (table && !table.dataset.dkObserved) {
+                table.dataset.dkObserved = '1';
+                resizes.observe(table);
+            }
+        });
+    }
+
+    function bindLanes(host) {
+        if (host.dataset.dkBound) {
+            return;
+        }
+        host.dataset.dkBound = '1';
+        observeLaneTables(host);
+        var queued = 0;
+        new MutationObserver(function (records) {
+            // Fitting rewrites a +N, which is no reason to fit again.
+            if (queued || !records.some(function (r) { return !r.target.closest('.te-ctx'); })) return;
+            queued = requestAnimationFrame(function () {
+                queued = 0;
+                if (pop && !document.contains(pop.zone)) closePop();
+                observeLaneTables(host);
+                fitAll(host);
+            });
+        }).observe(host, { childList: true, subtree: true });
+    }
+
     function scan() {
         $$('.dk-index').forEach(function (root) {
             if (!root.classList.contains('dk-pop-float')) bind(root);
         });
+        $$('.dk-lanes').forEach(bindLanes);
     }
 
     window.eventIndexCards = {
@@ -610,9 +658,11 @@
     } else {
         scan();
     }
+    // An event's tabs load after the page (mispOvermind.js).
+    document.addEventListener('misp:container-loaded', scan);
     if (document.fonts && document.fonts.ready) {
         document.fonts.ready.then(function () {
-            $$('.dk-index').forEach(fitAll);
+            $$('.dk-index, .dk-lanes').forEach(fitAll);
         });
     }
 })();

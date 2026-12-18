@@ -47,12 +47,10 @@ class WorkflowsController extends AppController
         if ($this->IndexFilter->isRest()) {
             return $this->restResponsePayload;
         }
-        if ($this->theme === 'Overmind') {
-            if (!empty($this->viewVars['requirementErrors'])) {
-                return $this->render('error');
-            }
-            $this->__setHubStats();
+        if (!empty($this->viewVars['requirementErrors'])) {
+            return $this->render('error');
         }
+        $this->__setHubStats();
         $this->set('menuData', array('menuList' => 'workflows', 'menuItem' => 'index'));
     }
 
@@ -174,11 +172,9 @@ class WorkflowsController extends AppController
                 /*
                  * A workflow added from the UI carries no graph, so addWorkflow()
                  * gave it a generated ad-hoc trigger. Send the user back to the
-                 * ad-hoc index they came from rather than to the legacy view.
+                 * ad-hoc index they came from rather than to the index.
                  */
-                $redirectTarget = $this->theme === 'Overmind'
-                    ? ['action' => 'adhoc']
-                    : ['action' => 'view', $result['saved']['Workflow']['id']];
+                $redirectTarget = ['action' => 'adhoc'];
                 $successMessage = __('Workflow saved.');
                 $savedWorkflow = $result['saved'];
                 $savedWorkflow = $this->Workflow->attachLabelToConnections($savedWorkflow);
@@ -187,7 +183,7 @@ class WorkflowsController extends AppController
         }
 
         $this->set('menuData', ['menuList' => 'workflows', 'menuItem' => 'add']);
-        if ($this->theme === 'Overmind') {
+        if (!$this->_isRest()) {
             $this->layout = false;
         }
     }
@@ -201,9 +197,7 @@ class WorkflowsController extends AppController
             $newWorkflow['Workflow']['data'] = JsonTool::decode($newWorkflow['Workflow']['data']);
             $newWorkflow = $this->__applyDataFromSavedWorkflow($newWorkflow, $savedWorkflow);
             $result = $this->Workflow->editWorkflow($newWorkflow);
-            $redirectTarget = $this->theme === 'Overmind'
-                ? $this->referer(['action' => 'index'])
-                : ['action' => 'view', $id];
+            $redirectTarget = $this->referer(['action' => 'index']);
             if (!empty($result['errors'])) {
                 return $this->__getFailResponseBasedOnContext($result['errors'], null, 'edit', $this->Workflow->id, $redirectTarget);
             } else {
@@ -218,7 +212,7 @@ class WorkflowsController extends AppController
         }
 
         $this->set('menuData', array('menuList' => 'workflows', 'menuItem' => 'edit'));
-        if ($this->theme === 'Overmind') {
+        if (!$this->_isRest()) {
             $this->layout = false;
         }
         $this->render('add');
@@ -422,10 +416,8 @@ class WorkflowsController extends AppController
             return $this->RestResponse->viewData($triggers, $this->response->type());
         }
 
-        if ($this->theme === 'Overmind') {
-            foreach ($triggers as $i => $trigger) {
-                $triggers[$i]['enabled'] = empty($trigger['disabled']);
-            }
+        foreach ($triggers as $i => $trigger) {
+            $triggers[$i]['enabled'] = empty($trigger['disabled']);
         }
 
         $this->set('data', $triggers);
@@ -474,10 +466,8 @@ class WorkflowsController extends AppController
             return $this->RestResponse->viewData($triggers, $this->response->type());
         }
 
-        if ($this->theme === 'Overmind') {
-            foreach ($triggers as $i => $trigger) {
-                $triggers[$i]['enabled'] = empty($trigger['disabled']);
-            }
+        foreach ($triggers as $i => $trigger) {
+            $triggers[$i]['enabled'] = empty($trigger['disabled']);
         }
 
         $this->set('data', $triggers);
@@ -511,9 +501,11 @@ class WorkflowsController extends AppController
     /**
      * __massToggle Shared body of the two mass-toggle endpoints.
      *
+     * The ids come as a JSON array in the URL (the multi-select toolbar and
+     * API callers) or in Workflow.id (the confirmation form).
      *
      * @param string $enabled target state, '1' or '0'
-     * @param string $idList JSON array of ids
+     * @param string|null $idList JSON array of ids
      * @param bool $isTrigger toggling triggers rather than action/logic modules
      */
     private function __massToggle($enabled, $idList, $isTrigger)
@@ -522,8 +514,12 @@ class WorkflowsController extends AppController
             throw new MethodNotAllowedException(__('Insufficient privileges'));
         }
         $enabled = !empty($enabled) && $enabled !== '0';
-        $cleanIdList = htmlspecialchars_decode(urldecode((string)$idList));
-        $ids = json_decode($cleanIdList, true);
+        if ($idList !== null && $idList !== '') {
+            $rawIds = htmlspecialchars_decode(urldecode((string)$idList));
+        } else {
+            $rawIds = $this->request->data['Workflow']['id'] ?? '';
+        }
+        $ids = is_array($rawIds) ? $rawIds : json_decode((string)$rawIds, true);
         if (empty($ids) || !is_array($ids)) {
             throw new NotFoundException(__('Invalid IDs provided.'));
         }
@@ -555,7 +551,9 @@ class WorkflowsController extends AppController
         $this->set('itemLabel', $isTrigger ? __('trigger') : __('module'));
         $this->set('itemLabelPlural', $isTrigger ? __('triggers') : __('modules'));
         $this->set('idArray', $ids);
-        $this->set('url', '/workflows/' . $endpoint . '/' . ($enabled ? '1' : '0') . '/' . urlencode($cleanIdList));
+        // A JSON list in the POST URL is black-holed, see _massActionIdList().
+        $this->request->data['Workflow']['id'] = JsonTool::encode($ids);
+        $this->set('url', '/workflows/' . $endpoint . '/' . ($enabled ? '1' : '0'));
         $this->render('ajax/massToggleConfirmationForm');
     }
 
@@ -567,7 +565,7 @@ class WorkflowsController extends AppController
         $mispModules = $this->Module->getModules('Action');
         $this->set('module_service_error', !is_array($mispModules));
         $filters = $this->IndexFilter->harvestParameters(['type', 'actiontype', 'enabled', 'quickFilter']);
-        if ($this->theme === 'Overmind') {
+        if (!$this->_isRest()) {
             $moduleType = $filters['type'] ?? 'all';
         } else {
             $moduleType = $filters['type'] ?? 'action';
@@ -617,10 +615,8 @@ class WorkflowsController extends AppController
         $params = $customPagination->applyRulesOnArray($data, $params, 'Workflow');
         $params['options'] = array_merge($params['options'], $filters);
         $this->params['paging'] = [$this->modelClass => $params];
-        if ($this->theme === 'Overmind') {
-            foreach ($data as $i => $module) {
-                $data[$i]['enabled'] = empty($module['disabled']);
-            }
+        foreach ($data as $i => $module) {
+            $data[$i]['enabled'] = empty($module['disabled']);
         }
         $this->set('data', $data);
         $this->set('filters', $filters);
@@ -644,18 +640,16 @@ class WorkflowsController extends AppController
         if ($this->_isRest()) {
             return $this->RestResponse->viewData($module, $this->response->type());
         }
-        if ($this->theme === 'Overmind') {
-            $module['enabled'] = empty($module['disabled']);
-            $module['is_adhoc'] = !empty($module['is_adhoc']);
-            if ($is_trigger) {
-                $module = $this->Workflow->attachTriggerParamsToWorkflow([$module])[0];
-                $listening = empty($module['listening_workflows']) ? [] : $this->Workflow->find('all', [
-                    'conditions' => ['Workflow.id' => $module['listening_workflows']],
-                    'fields' => ['Workflow.id', 'Workflow.name', 'Workflow.trigger_id'],
-                    'recursive' => -1,
-                ]);
-                $module['listening_workflows'] = Hash::combine($listening, '{n}.Workflow.id', '{n}.Workflow.name');
-            }
+        $module['enabled'] = empty($module['disabled']);
+        $module['is_adhoc'] = !empty($module['is_adhoc']);
+        if ($is_trigger) {
+            $module = $this->Workflow->attachTriggerParamsToWorkflow([$module])[0];
+            $listening = empty($module['listening_workflows']) ? [] : $this->Workflow->find('all', [
+                'conditions' => ['Workflow.id' => $module['listening_workflows']],
+                'fields' => ['Workflow.id', 'Workflow.name', 'Workflow.trigger_id'],
+                'recursive' => -1,
+            ]);
+            $module['listening_workflows'] = Hash::combine($listening, '{n}.Workflow.id', '{n}.Workflow.name');
         }
         if (!isset($module['Workflow']))
             $module['Workflow'] = ['counter' => false, 'id' => false];
@@ -801,9 +795,6 @@ class WorkflowsController extends AppController
      */
     private function __moduleViewReturn(array $default)
     {
-        if ($this->theme !== 'Overmind') {
-            return $default;
-        }
         $referer = $this->referer(null, true);
         if (is_string($referer) && strpos($referer, '/workflows/moduleView/') === 0) {
             return $referer;

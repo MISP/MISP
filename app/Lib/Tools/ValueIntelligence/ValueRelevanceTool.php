@@ -1048,6 +1048,8 @@ class ValueRelevanceTool
             : array();
         $occurrences = (int)($temporal['occurrences'] ?? 0);
         $dated = (int)($temporal['with_first_seen'] ?? 0);
+        // Changes the wording only: the clock still reads the record.
+        $objectFirst = $temporal['object_seen']['first'] ?? null;
         $kind = is_array($clock) && isset($clock['kind'])
             ? $clock['kind']
             : null;
@@ -1059,9 +1061,10 @@ class ValueRelevanceTool
         return array(
             'uncertain' => !empty($reasons),
             'reasons' => $reasons,
-            'note' => self::precisionNote($reasons),
+            'note' => self::precisionNote($reasons, $objectFirst),
             'occurrences' => $occurrences,
             'with_first_seen' => $dated,
+            'object_first_seen' => $objectFirst,
             'clock_is_dated' => $sighted,
             'assumed_days' => (int)$section['undated_assumed_days'],
         );
@@ -1076,16 +1079,23 @@ class ValueRelevanceTool
      * silently wrong `current`*, and never a bare *uncertain* either.
      *
      * @param array $reasons
+     * @param int|null $objectFirst An object field's first-seen, if any
      * @return string|null
      */
-    private static function precisionNote(array $reasons)
-    {
+    private static function precisionNote(array $reasons,
+        $objectFirst = null
+    ) {
         if (empty($reasons)) {
             return null;
         }
         $parts = array();
         foreach ($reasons as $reason) {
-            $parts[] = __('no occurrence records when it was first seen');
+            $parts[] = $objectFirst === null
+                ? __('no occurrence records when it was first seen')
+                : sprintf(
+                    __('first seen %s by an object field, which shelf life does not read'),
+                    date('Y-m-d', (int)$objectFirst)
+                );
         }
         return implode(__(' · '), $parts);
     }

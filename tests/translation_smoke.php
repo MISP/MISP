@@ -116,26 +116,22 @@ $layoutLanguages = [
     'slk' => ['sk', 'ltr'],
     'hrv' => ['hr', 'ltr'],
 ];
-foreach (['', 'Themed/UiBeta/', 'Themed/Overmind/'] as $theme) {
-    foreach (['default', 'dashboard'] as $layout) {
-        $path = APP . 'View/' . $theme . 'Layouts/' . $layout . '.ctp';
-        foreach ($layoutLanguages as $locale => [$tag, $direction]) {
-            Configure::write('Config.language', $locale);
-            $document = new DOMDocument();
-            $document->loadHTML($layoutView->documentOpening($path)
-                . '<head><title>Language test</title></head><body></body></html>');
-            $html = $document->documentElement;
-            $label = $theme . $layout . ' (' . $locale . ')';
-            $check($html->getAttribute('lang'), $tag, $label . ' lang');
-            $check($html->getAttribute('dir'), $direction, $label . ' dir');
-            if ($theme === 'Themed/Overmind/') {
-                $check($html->getAttribute('class'), 'misp-railed', $label . ' rail');
-                $check($html->getAttribute('data-misp-mode'), 'dark', $label . ' mode');
-                $check($html->getAttribute('data-misp-theme'), 'language-test', $label . ' theme');
-                if ($layout === 'dashboard') {
-                    $check($html->getAttribute('data-theme'), 'midnight', $label . ' overlay');
-                }
-            }
+foreach (['default', 'dashboard'] as $layout) {
+    $path = APP . 'View/Layouts/' . $layout . '.ctp';
+    foreach ($layoutLanguages as $locale => [$tag, $direction]) {
+        Configure::write('Config.language', $locale);
+        $document = new DOMDocument();
+        $document->loadHTML($layoutView->documentOpening($path)
+            . '<head><title>Language test</title></head><body></body></html>');
+        $html = $document->documentElement;
+        $label = $layout . ' (' . $locale . ')';
+        $check($html->getAttribute('lang'), $tag, $label . ' lang');
+        $check($html->getAttribute('dir'), $direction, $label . ' dir');
+        $check($html->getAttribute('class'), 'misp-railed', $label . ' rail');
+        $check($html->getAttribute('data-misp-mode'), 'dark', $label . ' mode');
+        $check($html->getAttribute('data-misp-theme'), 'language-test', $label . ' theme');
+        if ($layout === 'dashboard') {
+            $check($html->getAttribute('data-theme'), 'midnight', $label . ' overlay');
         }
     }
 }
@@ -195,7 +191,7 @@ foreach ($locales as $locale) {
     $check(strpos($percentage, '%%') === false, true, $locale . ' literal percent');
     $baseurl = '';
     ob_start();
-    include APP . 'View/Themed/Overmind/Elements/navbar_actions.ctp';
+    include APP . 'View/Elements/navbar_actions.ctp';
     $script = ob_get_clean();
     $message = json_encode(__('Homepage saved!'),
         JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT);
@@ -210,7 +206,7 @@ I18n::clear();
 I18n::getInstance()->l10n = new L10n();
 I18n::$defaultDomain = 'quotes';
 ob_start();
-include APP . 'View/Themed/Overmind/Elements/navbar_actions.ctp';
+include APP . 'View/Elements/navbar_actions.ctp';
 $script = ob_get_clean();
 $check(substr_count($script, '</script>'), 1, 'script terminator is encoded');
 $check(strpos($script, 'l\\u0027accueil') !== false, true, 'apostrophe is encoded');

@@ -1,4 +1,1 @@
-<div class="alert alert-warning">
-  <button type="button" class="close" data-dismiss="alert">&times;</button>
-  <?php echo h($message); ?>
-</div>
+<?= $this->element('genericElementsBS5/toast', ['kind' => 'warning', 'message' => $message]) ?>

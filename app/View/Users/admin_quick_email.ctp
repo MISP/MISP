@@ -1,29 +1,83 @@
-<div class="events form">
-    <h2 style="margin-bottom:0px;"><?php echo __('Contact %s', h($user['User']['email'])); ?></h2>
-    <?php
-        $encryptionMessage = __('WARNING: This user does not have an encryption key set. The security posture of this instance allows for the sending of clear-text e-mails, so this is what will happen if you proceed.');
-        $encryptionColour = 'white red-background';
-        if ($encryption) {
-            $encryptionMessage = __('%s key found for user, the e-mail will be sent encrypted using this key.', $encryption);
-            $encryptionColour = 'white green-background';
-        }
-    ?>
-    <div style="width:545px;" class="bold <?php echo $encryptionColour; ?>"><?php echo $encryptionMessage; ?></div>
-    <br />
-    <?php
-        echo $this->Form->create('User');
-        echo $this->Form->input('subject', array('type' => 'text', 'label' => __('Subject'), 'style' => 'width:400px;'));
-    ?>
-        <div class="clear"></div>
-    <?php
-        echo $this->Form->input('body', array('type' => 'textarea', 'class' => 'input-xxlarge'));
-    ?>
-        <div class="clear"></div>
-    <?php
-        echo $this->Form->button(__('Submit'), array('class' => 'btn btn-primary'));
-        echo $this->Form->end();
-    ?>
-</div>
 <?php
-    echo $this->element('/genericElements/SideMenu/side_menu', array('menuList' => 'admin', 'menuItem' => 'contact'));
+$uid = $user['User']['id'];
+
+if ($encryption) {
+    $encClass = 'alert-success';
+    $encIcon  = 'lock';
+    $encMsg   = __('A %s key was found for this user — the e-mail will be sent encrypted.', h($encryption));
+} else {
+    $encClass = 'alert-warning';
+    $encIcon  = 'triangle-exclamation';
+    $encMsg   = __('This user has no encryption key set. This instance allows clear-text e-mails, so the message will be sent unencrypted.');
+}
 ?>
+
+
+<?php
+echo $this->Form->create('User', [
+    'url'   => $baseurl . '/admin/users/quickEmail/' . h($uid),
+    'class' => 'm-0',
+]);
+?>
+
+<?= $this->element('genericElementsBS5/Forms/modal_header', [
+    'eyebrow' => __('User'),
+    'title' => __('Send email'),
+    'description' => __('to') . ' ' . $user['User']['email'],
+    'titleIcon' => 'fas fa-envelope-open-text',
+    'icon' => 'fas fa-envelope',
+]) ?>
+
+
+
+<!-- ── BODY ─────────────────────────────────────────────────── -->
+<div class="container-fluid px-4 py-4">
+    <div class="d-flex flex-column gap-4">
+
+        <!-- ENCRYPTION STATUS -->
+        <div class="alert <?= $encClass ?> d-flex align-items-center gap-2 mb-0">
+            <i class="fas fa-<?= $encIcon ?>"></i>
+            <span><?= $encMsg ?></span>
+        </div>
+
+        <!-- SUBJECT -->
+        <div>
+            <label for="UserSubject" class="text-accent fw-bold text-uppercase mb-1" style="font-size:.65rem;">
+                <?= __('Subject') ?>
+            </label>
+            <?= $this->Form->input('subject', [
+                'type'        => 'text',
+                'div'         => false,
+                'label'       => false,
+                'class'       => 'form-control',
+                'id'          => 'UserSubject',
+                'placeholder' => __('Email subject'),
+            ]) ?>
+        </div>
+
+        <!-- BODY -->
+        <div>
+            <label for="UserBody" class="text-accent fw-bold text-uppercase mb-1" style="font-size:.65rem;">
+                <?= __('Message') ?>
+            </label>
+            <?= $this->Form->input('body', [
+                'type'        => 'textarea',
+                'div'         => false,
+                'label'       => false,
+                'class'       => 'form-control',
+                'id'          => 'UserBody',
+                'rows'        => 8,
+                'placeholder' => __('Write your message…'),
+            ]) ?>
+        </div>
+
+    </div>
+</div>
+
+<?= $this->element('genericElementsBS5/Forms/modal_footer', [
+    'align' => 'end',
+    'bleed' => true,
+    'submit' => ['label' => __('Send email'), 'icon' => 'fas fa-paper-plane'],
+]) ?>
+
+<?= $this->Form->end() ?>

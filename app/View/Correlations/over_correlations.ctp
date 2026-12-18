@@ -1,99 +1,131 @@
 <?php
-echo sprintf('<div%s>', empty($ajax) ? ' class="index"' : '');
-echo $this->element('genericElements/IndexTable/index_table', [
-    'data' => [
-        'light_paginator' => 1,
-        'data' => $data,
-        'top_bar' => [
-            'children' => [
-                [
-                    'children' => [
-                        [
-                            'type' => 'simple',
-                            'url' => $baseurl . '/correlations/overCorrelations',
-                            'text' => __('All'),
-                            'active' => $scope === 'all',
-                        ],
-                        [
-                            'type' => 'simple',
-                            'url' => $baseurl . '/correlations/overCorrelations/scope:over_correlating',
-                            'text' => __('Over-correlating'),
-                            'active' => $scope === 'over_correlating',
-                        ],
-                        [
-                            'type' => 'simple',
-                            'url' => $baseurl . '/correlations/overCorrelations/scope:not_over_correlating',
-                            'text' => __('Not over-correlating'),
-                            'active' => $scope === 'not_over_correlating',
-                        ],
-                        [
-                            'type' => 'simple',
-                            'url' => $baseurl . '/correlations/generateOccurrences',
-                            'text' => __('Regenerate occurrence counts')
-                        ]
-                    ]
-                ],
-                [
-                    'type' => 'search',
-                    'button' => __('Filter'),
-                    'placeholder' => __('Enter value to search'),
-                    'data' => '',
-                    'searchKey' => 'quickFilter'
-                ]
-            ]
-        ],
-        'fields' => [
-            [
-                'name' => 'Value',
-                'element' => 'postlink',
-                'data_path' => 'OverCorrelatingValue.value',
-                'url' => '/attributes/index',
-                'payload_paths' => [
-                    'value' => 'OverCorrelatingValue.value'
-                ]
-            ],
-            [
-                'name' => 'Occurrences',
-                'data_path' => 'OverCorrelatingValue.occurrence',
-                'class' => 'shortish'
-            ],
-            [
-                'name' => 'Blocked by Threshold',
-                'data_path' => 'OverCorrelatingValue.over_correlation',
-                'class' => 'shortish',
-                'element' => 'boolean'
-            ],
-            [
-                'name' => 'Excluded by Exclusion List',
-                'data_path' => 'OverCorrelatingValue.excluded',
-                'class' => 'shortish',
-                'element' => 'boolean'
-            ]
-        ],
-        'title' => empty($ajax) ? h($title_for_layout) : false,
-        'description' => empty($ajax) ? __('The values with the most correlation entries.') : false,
-        'pull' => 'right',
+$canExclude = $this->Acl->canAccess('correlation_exclusions', 'add')
+    && $this->Acl->canAccess('correlations', 'excludeOverCorrelations');
+$limit = (int)($correlationLimit ?? 0);
+$op = $this->OverCorrelationProfile;
+$cv = $this->CorrelationValue;
+$panelCounts = $panelCounts ?? [];
+$panelFilters = $panelFilters ?? [];
+
+$this->set('headerTitle', __('Over-correlating values'));
+$this->set('headerDescriptionHtml', $cv->headerLine(
+    [$op->limitPill($limit)],
+    __('Values that correlate so often they are blocked from generating further correlations.')
+));
+$this->set('headerActions', [
+    [
+        'type' => 'action',
+        'label' => __('Regenerate occurrence counts'),
+        'icon' => 'sync',
+        'url' => $baseurl . '/correlations/generateOccurrences',
+    ],
+]);
+
+$fields = [
+    [
+        'element' => 'checkbox',
+        'data_path' => 'OverCorrelatingValue.id',
+        'card_section' => 'selector',
+    ],
+    [
+        'name' => __('Value'),
+        'element' => 'custom',
+        'function' => function (array $row) use ($cv, $baseurl) {
+            return $cv->valueLink($row['OverCorrelatingValue']['value'], $baseurl);
+        },
+        'display_in' => ['table'],
+    ],
+    [
+        'name' => __('Occurrences'),
+        'element' => 'custom',
+        'function' => function (array $row) use ($op) {
+            return $op->occurrences($row['OverCorrelatingValue']);
+        },
+        'class' => 'crv-num',
+        'header_class' => 'crv-num',
+        'display_in' => ['table'],
+    ],
+    [
+        'name' => __('Status'),
+        'element' => 'custom',
+        'function' => function (array $row) use ($op, $limit) {
+            return $op->status($row['OverCorrelatingValue'], $limit);
+        },
+        'display_in' => ['table'],
+    ],
+    [
+        'name' => __('Actions'),
+        'element' => 'row_actions',
+        'data_path' => 'OverCorrelatingValue.id',
+        'card_section' => 'extra',
         'actions' => [
             [
-                'onclick' => sprintf(
-                    'openGenericModal(\'%s/correlation_exclusions/add/redirect_controller:correlations/redirect:top/value:[onclick_params_data_path]\');',
-                    $baseurl
-                ),
-                'onclick_params_data_path' => 'OverCorrelatingValue.value',
-                'icon' => 'trash',
-                'title' => __('Add exclusion entry for value'),
-                'complex_requirement' => [
-                    'function' => function (array $row) {
-                        return !$row['OverCorrelatingValue']['excluded'];
-                    }
-                ]
-            ]
-        ]
-    ]
+                'type' => 'navigate',
+                'label' => __('Find the attributes'),
+                'icon' => 'magnifying-glass',
+                'url' => function (array $row) use ($cv, $baseurl) {
+                    return $cv->searchUrl($row['OverCorrelatingValue']['value'], $baseurl);
+                },
+            ],
+            [
+                'type' => 'modal',
+                'label' => __('Exclude from correlation'),
+                'icon' => 'ban',
+                'url' => function (array $row) use ($baseurl) {
+                    return $baseurl . '/correlation_exclusions/add/value:' . urlencode((string)$row['OverCorrelatingValue']['value']);
+                },
+                'requirement' => function (array $row) use ($canExclude) {
+                    return $canExclude && empty($row['OverCorrelatingValue']['excluded'])
+                        && (string)($row['OverCorrelatingValue']['value'] ?? '') !== '';
+                },
+            ],
+        ],
+    ],
+];
+
+echo $this->element('genericElements/assetLoader', [
+    'css' => ['index-cards', 'correlation-values'],
+    'js' => ['events-index-cards'],
+]);
+echo '<div class="dk-index crv-index">';
+echo $this->element('genericElementsBS5/IndexTable/scaffold', [
+    'scaffold_data' => [
+        'data' => [
+            'data' => $data,
+            'primary_id_path' => 'OverCorrelatingValue.id',
+            'card_element' => 'Correlations/over_correlation_card',
+            'card_params' => ['correlationLimit' => $limit],
+            'cards_per_row' => 4,
+            'filter_bar' => [
+                // Drive the bar against overCorrelations instead of /index.
+                'action' => 'overCorrelations',
+                'custom_actions' => !$canExclude ? [] : [
+                    [
+                        'id' => 'mass-exclude-button',
+                        'label' => __('Exclude'),
+                        'icon' => 'ban',
+                        'onclick' => sprintf("multiSelectItems('%s/correlations/excludeOverCorrelations', '', 'lg')", $baseurl),
+                    ],
+                ],
+                'children' => [
+                    [
+                        'type' => 'search',
+                        'mode' => 'quickFilter',
+                        'name' => 'quickFilter',
+                        'placeholder' => __('Enter value to search'),
+                    ],
+                    [
+                        'type' => 'more_filters',
+                        'label' => __('More filters'),
+                        'children' => array_values(array_filter([
+                            $op->scopeList($panelCounts['scope'] ?? [], $panelFilters['scope'] ?? null),
+                        ])),
+                    ],
+                ],
+            ],
+            'fields' => $fields,
+        ],
+    ],
+    'item_url' => '/correlations'
 ]);
 echo '</div>';
-if (empty($ajax)) {
-    echo $this->element('/genericElements/SideMenu/side_menu', $menuData);
-}
-
-

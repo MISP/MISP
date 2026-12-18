@@ -13,7 +13,7 @@
  * definition, invalid user input (file_field rejection, unknown id,
  * missing mandatory) — that don't need a running DB. The DB-backed
  * success path (event creation, transactional rollback, post-hoc drop
- * detection) is covered by the Phase 1.6 integration tests against a
+ * detection) is covered by the integration tests against a
  * live MISP.
  *
  * The galaxy tag-name resolver is covered here too, with the cluster
@@ -36,13 +36,7 @@ if (!defined('APP')) {
 if (!defined('DS')) {
     define('DS', DIRECTORY_SEPARATOR);
 }
-if (!function_exists('__')) {
-    function __($s)
-    {
-        $args = func_get_args();
-        return count($args) > 1 ? vsprintf($s, array_slice($args, 1)) : $s;
-    }
-}
+require_once __DIR__ . '/TranslationStubs.php';
 
 require_once __DIR__ . '/../Lib/Tools/EventTemplateDependencyMissingException.php';
 require_once __DIR__ . '/../Lib/Tools/EventTemplateDependencies.php';

@@ -3,6 +3,7 @@ App::uses('AppController', 'Controller');
 App::uses('GalaxyRailCards', 'Tools/RailCards');
 App::uses('GalaxyCategory', 'Tools');
 App::uses('EventMatrixTool', 'Tools/EventOverview');
+App::uses('GalaxyMatrixLayout', 'Tools');
 
 /**
  * @property Galaxy $Galaxy
@@ -24,13 +25,17 @@ class GalaxiesController extends AppController
 
     /**
      * What an index's Galaxy picker can narrow to: the galaxies with
-     * clusters the reader may see.
+     * clusters the reader may see; ?only=<type>,<type> for a field held to
+     * some galaxy types.
      */
     public function pickerScopes()
     {
         $this->request->allowMethod(['get']);
         App::uses('IndexPicker', 'Tools');
-        return $this->RestResponse->viewData(IndexPicker::galaxyScopes($this->Auth->user()), 'json');
+        return $this->RestResponse->viewData(
+            IndexPicker::galaxyScopes($this->Auth->user(), $this->request->query('only')),
+            'json'
+        );
     }
 
     public function index()
@@ -50,6 +55,10 @@ class GalaxiesController extends AppController
             return $this->restResponsePayload;
         }
         $this->set('galaxyList', $this->viewVars['data']);
+        $this->set('galaxyFacts', $this->Galaxy->indexFacts(
+            $this->Auth->user(),
+            Hash::extract($this->viewVars['data'], '{n}.Galaxy.id')
+        ));
         $this->set('passedArgsArray', $this->passedArgs);
         $filters = $this->IndexFilter->harvestParameters(['value']);
         $this->set('searchall', $filters['value'] ?? '');
@@ -122,31 +131,12 @@ class GalaxiesController extends AppController
                 ],
             ]);
             $this->set('clusterCount', $clusterCount);
-            if ($this->theme === 'Overmind') {
-                $railCards = new GalaxyRailCards();
-                $this->set('railCards', RailCard::byId([
-                    $railCards->composition($this->Auth->user(), $galaxy),
-                    $railCards->slot('galaxy-usage', $id),
-                ]));
-                $this->set('isMatrixGalaxy', EventMatrixTool::isMatrixGalaxy($galaxy['Galaxy']));
-                $this->set('clusterPreview', $this->Galaxy->GalaxyCluster->find('all', [
-                    'recursive' => -1,
-                    'fields' => [
-                        'GalaxyCluster.id', 'GalaxyCluster.value', 'GalaxyCluster.default',
-                        'GalaxyCluster.distribution',
-                        'LEFT(GalaxyCluster.description, 120) AS short_description',
-                    ],
-                    'conditions' => [
-                        'AND' => [
-                            $this->Galaxy->GalaxyCluster->buildConditions($this->Auth->user()),
-                            'GalaxyCluster.galaxy_id' => $id,
-                            'GalaxyCluster.deleted' => false,
-                        ],
-                    ],
-                    'order' => ['GalaxyCluster.value'],
-                    'callbacks' => false,
-                ]));
-            }
+            $railCards = new GalaxyRailCards();
+            $this->set('railCards', RailCard::byId([
+                $railCards->slot('galaxy-composition', $id),
+                $railCards->slot('galaxy-usage', $id),
+            ]));
+            $this->set('isMatrixGalaxy', EventMatrixTool::isMatrixGalaxy($galaxy['Galaxy']));
         }
     }
 
@@ -208,6 +198,75 @@ class GalaxiesController extends AppController
         $this->layout = false;
     }
 
+    /**
+     * The galaxy picker's matrix: one tab of a matrix galaxy (`?tab=`, else
+     * the one holding the most of `?picked=`, cluster IDs), every technique a
+     * pick target. `?index=1` adds the cluster IDs each tab holds, so the
+     * picker counts its picks per tab.
+     *
+     * @param int|string $id Galaxy ID or UUID
+     */
+    public function pickerMatrix($id)
+    {
+        $user = $this->Auth->user();
+        $id = $this->Toolbox->findIdByUuid($this->Galaxy, $id);
+        $galaxy = $this->Galaxy->fetchIfAuthorized($user, $id, 'view', true, false, true);
+        if (!EventMatrixTool::isMatrixGalaxy($galaxy['Galaxy'])) {
+            throw new NotFoundException(__('Invalid galaxy'));
+        }
+        $skeleton = $this->Galaxy->matrixSkeleton($user, $galaxy['Galaxy']);
+        $picked = [];
+        foreach (explode(',', (string)$this->request->query('picked')) as $clusterId) {
+            if (ctype_digit(trim($clusterId))) {
+                $picked[(int)$clusterId] = true;
+            }
+        }
+        $hit = [
+            'state' => 'event', 'onEvent' => false, 'events' => 0, 'indicators' => 0,
+            'loose' => 0, 'foreign' => false, 'origins' => [],
+        ];
+        $byTag = [];
+        $tabIndex = [];
+        foreach ($skeleton['tabs'] as $key => $columns) {
+            $ids = [];
+            foreach ($columns as $cells) {
+                foreach ($cells as $cell) {
+                    $ids[(int)$cell['id']] = true;
+                    if (isset($picked[(int)$cell['id']])) {
+                        $byTag[$cell['tag_name']] = $hit;
+                    }
+                }
+            }
+            $tabIndex[(string)$key] = array_keys($ids);
+        }
+        $tab = $this->request->query('tab');
+        $matrix = EventMatrixTool::layer($skeleton, $galaxy['Galaxy'], $byTag, is_string($tab) ? $tab : null);
+        $matrix['origins'] = [];
+
+        // Up front: every tab of a small set; of a large one, those holding
+        // picks, the open one and, for ATT&CK, the Enterprise platforms.
+        $keys = array_map('strval', array_column($matrix['tabs'], 'key'));
+        $inline = $keys;
+        if (count($keys) > 8) {
+            $inline = [(string)$matrix['tab']];
+            foreach ($matrix['tabs'] as $entry) {
+                if ($entry['active'] > 0) {
+                    $inline[] = (string)$entry['key'];
+                }
+            }
+            if ($galaxy['Galaxy']['type'] === EventMatrixTool::ATTACK_TYPE) {
+                $inline[] = 'attack-enterprise';
+                $inline = array_merge($inline, GalaxyMatrixLayout::enterpriseTabs($skeleton['killChain']));
+            }
+            $inline = array_values(array_intersect($keys, $inline));
+        }
+        $this->set('matrix', $matrix);
+        $this->set('inlineTabs', $inline);
+        $this->set('tabIndex', $this->request->query('index') ? $tabIndex : null);
+        $this->layout = false;
+        $this->render('ajax/picker_matrix');
+    }
+
     public function add()
     {
         $currentUser = $this->Auth->user();
@@ -238,7 +297,7 @@ class GalaxiesController extends AppController
         $this->__setCategories();
         $this->set('action', 'add');
 
-        if ($this->theme === 'Overmind' && $this->request->is('ajax')) {
+        if (!$this->_isRest() && $this->request->is('ajax')) {
             $this->layout = false;
         }
     }
@@ -253,7 +312,16 @@ class GalaxiesController extends AppController
         $this->Galaxy->data['Galaxy']['kill_chain_order'] = JsonTool::encode($this->Galaxy->data['Galaxy']['kill_chain_order'], true);
 
         if ($this->request->is('post') || $this->request->is('put')) {
+            $authorised = $galaxy['Galaxy'];
             $galaxy = $this->request->data;
+            if (!isset($galaxy['Galaxy'])) {
+                $galaxy = ['Galaxy' => $galaxy];
+            }
+            if ($this->__bodyNamesAnotherGalaxy($galaxy, $authorised)) {
+                throw new BadRequestException(__('The galaxy UUID in the request does not match the galaxy being edited.'));
+            }
+            $galaxy['Galaxy']['uuid'] = $authorised['uuid'];
+            $galaxy['Galaxy']['id'] = $authorised['id'];
             $errors = $this->Galaxy->editGalaxy($this->Auth->user(), $galaxy);
             if (!empty($errors)) {
                 $message = implode(', ', $errors);
@@ -283,7 +351,7 @@ class GalaxiesController extends AppController
         $this->set('action', 'edit');
         $this->__setDistribution();
         $this->__setCategories();
-        if ($this->theme === 'Overmind' && $this->request->is('ajax')) {
+        if (!$this->_isRest() && $this->request->is('ajax')) {
             $this->layout = false;
         }
         $this->render('add');
@@ -329,6 +397,21 @@ class GalaxiesController extends AppController
         $this->set('galaxyCategories', $categories);
         $this->set('galaxySubCategories', $subCategories);
         $this->set('galaxyCategoryDescriptions', $descriptions);
+    }
+
+    /**
+     * Galaxy::editGalaxy() saves the galaxy named by the body's uuid, not the one authorised.
+     * @param array $data Request data as ['Galaxy' => [...]]
+     * @param array $galaxy The galaxy the request was authorised for
+     * @return bool
+     */
+    private function __bodyNamesAnotherGalaxy(array $data, array $galaxy)
+    {
+        if (!isset($data['Galaxy']['uuid'])) {
+            return false;
+        }
+        $uuid = $data['Galaxy']['uuid'];
+        return !is_string($uuid) || strtolower($uuid) !== strtolower($galaxy['uuid']);
     }
 
     public function delete($id)
@@ -538,7 +621,7 @@ class GalaxiesController extends AppController
             }
         }
         $this->set('action', 'import');
-        if ($this->theme === 'Overmind' && $this->request->is('ajax')) {
+        if (!$this->_isRest() && $this->request->is('ajax')) {
             $this->layout = false;
         }
     }
@@ -629,7 +712,7 @@ class GalaxiesController extends AppController
             $distributionLevels[4] = __('All sharing groups');
             $this->set('distributionLevels', $distributionLevels);
             $this->set('action', 'export');
-            if ($this->theme === 'Overmind' && $this->request->is('ajax')) {
+            if (!$this->_isRest() && $this->request->is('ajax')) {
                 $this->layout = false;
             }
         }
@@ -915,7 +998,7 @@ class GalaxiesController extends AppController
                     }
                     $result = $this->Galaxy->attachCluster($user, $target_type, $target, $cluster_id, $local);
                     if ($mirrorOnEventRequested) {
-                        $result = $result && $this->Galaxy->attachCluster($user, 'event', $event_id, $cluster_id, $local);
+                        $result = $result && $this->Galaxy->attachCluster($user, 'event', ['Event' => ['id' => $event_id]], $cluster_id, $local);
                     }
                 }
             }
@@ -1050,24 +1133,6 @@ class GalaxiesController extends AppController
             $body = array_merge(array('saved' => false, 'errors' => $message), $counts);
         }
         return new CakeResponse(array('body' => json_encode($body), 'status' => 200, 'type' => 'json'));
-    }
-
-    public function viewGraph($id)
-    {
-        $cluster = $this->Galaxy->GalaxyCluster->find('first', array(
-            'conditions' => array('GalaxyCluster.id' => $id),
-            'contain' => array('Galaxy'),
-            'recursive' => -1
-        ));
-        if (empty($cluster)) {
-            throw new MethodNotAllowedException('Invalid Galaxy.');
-        }
-        $this->set('cluster', $cluster);
-        $this->set('defaultCluster', $cluster['GalaxyCluster']['default']);
-        $this->set('scope', 'galaxy');
-        $this->set('id', $id);
-        $this->set('galaxy_id', $cluster['Galaxy']['id']);
-        $this->render('/Events/view_graph');
     }
 
     public function showGalaxies($id, $scope = 'event')

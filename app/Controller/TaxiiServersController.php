@@ -29,6 +29,7 @@ class TaxiiServersController extends AppController
         if ($this->IndexFilter->isRest()) {
             return $this->restResponsePayload;
         }
+        $this->set('taxiiOwners', $this->TaxiiServer->ownerOrgs($this->viewVars['data'] ?? []));
         $this->set('menuData', array('menuList' => 'sync', 'menuItem' => 'list_taxii'));
     }
 
@@ -40,7 +41,7 @@ class TaxiiServersController extends AppController
             return $this->restResponsePayload;
         }
         $dropdownData = [];
-        if ($this->theme === 'Overmind' && $this->request->is('ajax')) {
+        if (!$this->_isRest() && $this->request->is('ajax')) {
             $this->layout = false;
         }
         $this->set(compact('dropdownData'));
@@ -57,7 +58,7 @@ class TaxiiServersController extends AppController
             return $this->restResponsePayload;
         }
         $dropdownData = [];
-        if ($this->theme === 'Overmind' && $this->request->is('ajax')) {
+        if ($this->request->is('ajax')) {
             $this->layout = false;
         }
         $this->set(compact('dropdownData'));
@@ -127,7 +128,7 @@ class TaxiiServersController extends AppController
             $this->set('question', __('Are you sure you want to Push data as configured in the filters to the TAXII server?'));
             $this->set('actionName', __('Push'));
             $this->layout = 'ajax';
-            if($this->theme === "Overmind"){
+            if(!$this->_isRest()){
                 $this->render('ajax/taxiiServerPushConfirmationForm');
             } else {
                 $this->render('/genericTemplates/confirm');
@@ -353,7 +354,7 @@ class TaxiiServersController extends AppController
      */
     private function __rendersRemoteNotice()
     {
-        return $this->theme === 'Overmind' && !$this->_isRest();
+        return !$this->_isRest();
     }
 
     public function objectView($server_id, $collection_id, $id)
@@ -363,7 +364,7 @@ class TaxiiServersController extends AppController
         $this->layout = false;
         $this->set('title', h($id));
         $this->set('json', $result);
-        if ($this->theme === "Overmind") {
+        if (!$this->_isRest()) {
             $this->render('object_view');
         } else {
             $this->render('/genericTemplates/display');

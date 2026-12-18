@@ -9,7 +9,7 @@ App::uses('LazyRailCards', 'Tools/RailCards');
 class SharingGroupRailCards extends LazyRailCards
 {
     const COUNT_CAP = 100000;
-    const FACET_LIMIT = 4;
+    const ACTIVITY_MONTHS = 12;
 
     protected function railCardUrl()
     {
@@ -19,14 +19,15 @@ class SharingGroupRailCards extends LazyRailCards
     protected function lazyCards()
     {
         return [
-            'sg-inventory' => ['inventory', __('What travels through it'), 'fas fa-boxes-stacked', 'inventory'],
+            'sg-inventory' => ['activity', __('What travels through it'), 'fas fa-boxes-stacked', 'inventory'],
         ];
     }
 
     /**
      * The events, attributes, objects, reports and galaxy clusters the user
      * can see that reach this sharing group: distributed to it, or inheriting
-     * it from an event or object that is.
+     * it from an event or object that is. The events lead, with their months
+     * and the latest one (SharingGroups/Rail/travels).
      *
      * Each way in is its own statement on an indexed sharing_group_id; one OR
      * across the tables would leave nothing to drive the query.
@@ -97,25 +98,30 @@ class SharingGroupRailCards extends LazyRailCards
                 $count += $found;
                 $capped = $capped || $hitCap;
             }
-            if ($count) {
-                $groups[] = [
-                    'key' => $key,
-                    'label' => $label,
-                    'icon' => $icon,
-                    'color' => $colour,
-                    'count' => $count,
-                ];
-            }
+            $groups[$key] = [
+                'key' => $key,
+                'label' => $label,
+                'icon' => $icon,
+                'color' => $colour,
+                'count' => $count,
+            ];
         }
-        $total = array_sum(array_column($groups, 'count'));
+        $events = $groups['events']['count'];
+        unset($groups['events']);
+        $total = $events + array_sum(array_column($groups, 'count'));
         list(, $title, $icon) = $this->head('sg-inventory');
-        return RailCard::inventory(
+        return RailCard::element(
             'sg-inventory',
             $title,
             $icon,
-            ['count' => $total, 'label' => __n('record', 'records', $total)],
-            $groups,
-            true,
+            'SharingGroups/Rail/travels',
+            [
+                'events' => $events,
+                'series' => $events ? $this->eventMonths($user, $sgId) : [],
+                'last' => $events ? $this->lastEvent($user, $sgId) : null,
+                'kinds' => array_values($groups),
+            ],
+            $total === 0,
             [
                 'link' => ['label' => __('Events'), 'href' => '/events/index/searchsharinggroup:' . $sgId],
                 'empty' => __('Nothing is distributed to this sharing group yet.'),
@@ -126,14 +132,91 @@ class SharingGroupRailCards extends LazyRailCards
     }
 
     /**
-     * Who the group reaches: its member organisations by locality, country
-     * and sector, and the instances it is pushed to. When the viewer may not
-     * see the members, only how many there are.
+     * The group's events the user can see, per month of their event date.
      *
-     * @param array $sg
+     * @param array $user
+     * @param int $sgId
+     * @return array RailCard::series()
+     */
+    private function eventMonths(array $user, $sgId)
+    {
+        $since = (new DateTime('first day of this month'))
+            ->modify('-' . (self::ACTIVITY_MONTHS - 1) . ' months')
+            ->format('Y-m-d');
+        $days = ClassRegistry::init('Event')->find('all', [
+            'recursive' => -1,
+            'conditions' => $this->eventConditions($user, $sgId, [
+                'Event.date >=' => $since,
+                'Event.date <=' => date('Y-m-d'),
+            ]),
+            'fields' => ['Event.date', 'COUNT(Event.id) AS event_count'],
+            'group' => ['Event.date'],
+        ]);
+        $perMonth = [];
+        foreach ($days as $day) {
+            $month = substr($day['Event']['date'], 0, 7);
+            $perMonth[$month] = ($perMonth[$month] ?? 0) + (int)$day[0]['event_count'];
+        }
+        return RailCard::series($perMonth, 'month', self::ACTIVITY_MONTHS);
+    }
+
+    /**
+     * The group's latest event the user can see, by event date, and the
+     * organisation that created it.
+     *
+     * @param array $user
+     * @param int $sgId
+     * @return array|null ['ts', 'ago', 'org' => [id, name, uuid]]
+     */
+    private function lastEvent(array $user, $sgId)
+    {
+        $event = ClassRegistry::init('Event')->find('first', [
+            'recursive' => -1,
+            'conditions' => $this->eventConditions($user, $sgId),
+            'fields' => ['Event.id', 'Event.date'],
+            'contain' => ['Orgc' => ['fields' => ['Orgc.id', 'Orgc.name', 'Orgc.uuid']]],
+            'order' => ['Event.date' => 'DESC', 'Event.id' => 'DESC'],
+        ]);
+        if (empty($event)) {
+            return null;
+        }
+        $ts = strtotime($event['Event']['date']);
+        return [
+            'ts' => $ts,
+            'ago' => $event['Event']['date'] === date('Y-m-d') ? __('today') : RailCard::ago($ts),
+            'org' => $event['Orgc'] ?? [],
+        ];
+    }
+
+    /**
+     * @param array $user
+     * @param int $sgId
+     * @param array $extra
      * @return array
      */
-    public function reach(array $sg)
+    private function eventConditions(array $user, $sgId, array $extra = [])
+    {
+        $conditions = ['AND' => [['Event.distribution' => 4, 'Event.sharing_group_id' => $sgId] + $extra]];
+        $acl = ClassRegistry::init('Event')->createEventConditions($user);
+        if (!empty($acl)) {
+            $conditions['AND'][] = $acl;
+        }
+        return $conditions;
+    }
+
+    /**
+     * Who the group reaches, drawn as rings (SharingGroups/Rail/reach): this
+     * instance, its local members, its remote members, the other instances;
+     * with the members, countries and sectors listed under them. When the
+     * viewer may not see the members, only how many there are.
+     *
+     * @param array $sg
+     * @param array $facts SharingGroupsController::__memberFacts()
+     * @param array $instances SharingGroupsController::__instances()
+     * @param int $readerOrgId
+     * @return array
+     */
+    public function reach(array $sg, array $facts, array $instances, $readerOrgId)
     {
         if (!isset($sg['SharingGroupOrg'])) {
             $count = (int)($sg['SharingGroup']['org_count'] ?? 0);
@@ -147,98 +230,79 @@ class SharingGroupRailCards extends LazyRailCards
                 ['empty' => __('No organisation is a member yet.')]
             );
         }
-        $orgIds = array_values(array_unique(array_column($sg['SharingGroupOrg'], 'org_id')));
-        $orgs = [];
-        if (!empty($orgIds)) {
-            $orgs = ClassRegistry::init('Organisation')->find('all', [
-                'recursive' => -1,
-                'conditions' => ['Organisation.id' => $orgIds],
-                'fields' => ['Organisation.id', 'Organisation.local', 'Organisation.nationality', 'Organisation.sector'],
-            ]);
-        }
-        $local = 0;
-        $countries = $sectors = [];
-        foreach ($orgs as $org) {
-            $o = $org['Organisation'];
-            $local += $o['local'] ? 1 : 0;
-            $countries[trim((string)$o['nationality'])][] = $o['id'];
-            $sectors[trim((string)$o['sector'])][] = $o['id'];
-        }
-        $total = count($orgs);
-        $groups = [];
-        if ($total) {
-            $groups[] = [
-                'key' => 'locality',
-                'label' => __('Locality'),
-                'icon' => 'fas fa-location-dot',
-                'count' => $total,
-                'partition' => true,
-                'facets' => array_values(array_filter([
-                    $local ? ['label' => __('Local'), 'count' => $local] : null,
-                    $total - $local ? ['label' => __('Remote'), 'count' => $total - $local] : null,
-                ])),
+        $ownerId = (int)($sg['Organisation']['id'] ?? $sg['SharingGroup']['org_id'] ?? 0);
+        $members = [];
+        foreach ($sg['SharingGroupOrg'] as $member) {
+            $org = $member['Organisation'] ?? [];
+            $id = (int)($org['id'] ?? $member['org_id'] ?? 0);
+            if (!$id || isset($members[$id])) {
+                continue;
+            }
+            $profile = $facts['orgs'][$id] ?? [];
+            $members[$id] = [
+                'id' => $id,
+                'name' => (string)($org['name'] ?? ''),
+                'uuid' => (string)($org['uuid'] ?? ''),
+                'local' => !empty($org['local']),
+                'extend' => !empty($member['extend']),
+                'owner' => $id === $ownerId,
+                'you' => $id === (int)$readerOrgId,
+                'country' => (string)($profile['nationality'] ?? ''),
+                'country_code' => $profile['country_code'] ?? null,
+                'sector' => (string)($profile['sector'] ?? ''),
+                'users' => $profile['user_count'] ?? null,
             ];
-            $groups[] = $this->spread('countries', __('Countries'), 'fas fa-earth-europe', $countries, $total);
-            $groups[] = $this->spread('sectors', __('Sectors'), 'fas fa-industry', $sectors, $total);
+        }
+        uasort($members, function ($a, $b) {
+            return $b['local'] - $a['local'] ?: strnatcasecmp($a['name'], $b['name']);
+        });
+        $members = array_values($members);
+        $local = array_values(array_filter($members, function ($m) {
+            return $m['local'];
+        }));
+        $remote = array_values(array_filter($members, function ($m) {
+            return !$m['local'];
+        }));
+
+        $tally = function ($field) use ($members) {
+            $counts = [];
+            foreach ($members as $m) {
+                $counts[$m[$field]] = ($counts[$m[$field]] ?? 0) + 1;
+            }
+            $unset = $counts[''] ?? 0;
+            unset($counts['']);
+            arsort($counts);
+            return ['counts' => $counts, 'unset' => $unset];
+        };
+        $codes = [];
+        foreach ($members as $m) {
+            if ($m['country'] !== '' && !empty($m['country_code'])) {
+                $codes[$m['country']] = $m['country_code'];
+            }
         }
 
-        $note = null;
-        if ($total && !empty($sg['SharingGroup']['roaming'])) {
-            $note = __('Roaming: it travels to any instance its members connect to.');
-        } else if ($total && isset($sg['SharingGroupServer'])) {
-            $servers = count(array_filter(array_column($sg['SharingGroupServer'], 'server_id')));
-            $note = $servers
-                ? __n('Pushed to %s other instance.', 'Pushed to %s other instances.', $servers, $servers)
-                : __('Stays on this instance.');
-        }
-        return RailCard::inventory(
+        return RailCard::element(
             'sg-reach',
             __('Reach'),
-            'misp-icon misp-icon-organisation misp-simple',
-            ['count' => $total, 'label' => __n('member organisation', 'member organisations', $total)],
-            $groups,
-            false,
+            'fas fa-bullseye',
+            'SharingGroups/Rail/reach',
+            [
+                'members' => $members,
+                'local' => $local,
+                'remote' => $remote,
+                'users' => empty($facts['users']) ? null : array_sum(array_column($local, 'users')),
+                'remoteCountries' => count(array_unique(array_filter(array_column($remote, 'country'), 'strlen'))),
+                'countries' => $tally('country') + ['codes' => $codes],
+                'sectors' => $tally('sector'),
+                'instances' => $instances,
+                'roaming' => !empty($sg['SharingGroup']['roaming']),
+            ],
+            empty($members),
             [
                 'empty' => __('No organisation is a member yet.'),
-                'note' => $note,
+                'aside' => __n('%s organisation', '%s organisations', count($members), count($members)),
             ]
         );
-    }
-
-    /**
-     * The largest buckets of $buckets as facets; organisations that leave the
-     * field blank are a muted "Not set".
-     *
-     * @param string $key
-     * @param string $label
-     * @param string $icon
-     * @param array $buckets value => [org id]
-     * @param int $total
-     * @return array
-     */
-    private function spread($key, $label, $icon, array $buckets, $total)
-    {
-        $unset = count($buckets[''] ?? []);
-        unset($buckets['']);
-        $counts = array_map('count', $buckets);
-        arsort($counts);
-        $facets = [];
-        foreach (array_slice($counts, 0, self::FACET_LIMIT, true) as $value => $count) {
-            $facets[] = ['label' => (string)$value, 'count' => $count];
-        }
-        $more = max(0, count($counts) - self::FACET_LIMIT);
-        if ($unset) {
-            $facets[] = ['label' => __('Not set'), 'count' => $unset, 'tone' => 'muted'];
-        }
-        return [
-            'key' => $key,
-            'label' => $label,
-            'icon' => $icon,
-            'count' => $total,
-            'partition' => true,
-            'facets' => $facets,
-            'more' => $more,
-        ];
     }
 
     /**

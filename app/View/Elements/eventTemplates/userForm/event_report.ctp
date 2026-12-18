@@ -4,24 +4,32 @@
     $help = isset($element['help']) ? (string)$element['help'] : '';
     $mandatory = !empty($element['mandatory']);
     $defaultContent = isset($element['default_content']) ? (string)$element['default_content'] : '';
+    $domId = 'et-in-' . preg_replace('/[^A-Za-z0-9_-]/', '-', $id);
 ?>
-<div class="et-field et-event-report-field" data-et-element-id="<?php echo h($id); ?>"
-     data-et-element-type="event_report" data-et-mandatory="<?php echo $mandatory ? '1' : '0'; ?>"
-     style="margin:10px 0;">
-    <label for="et-input-<?php echo h($id); ?>" style="font-weight:600;">
-        <?php echo h($label); ?>
-        <?php if ($mandatory): ?><span class="red" title="<?php echo __('Mandatory'); ?>">*</span><?php endif; ?>
-        <span style="color:#888; font-size:11px; font-weight:normal;">
-            (<?php echo __('event report'); ?>)
-        </span>
-    </label>
-    <?php if ($help !== ''): ?>
-        <div class="et-help" style="color:#666; font-size:12px; margin:2px 0 4px 0;">
-            <?php echo $this->EventTemplateMarkdown->render($help); ?>
-        </div>
-    <?php endif; ?>
-    <textarea id="et-input-<?php echo h($id); ?>"
-              class="input-block-level et-value"
-              data-et-path="<?php echo h($id); ?>"
-              rows="12"><?php echo h($defaultContent); ?></textarea>
+<div class="et-field et-event-report-field"
+     data-et-element-id="<?= h($id) ?>"
+     data-et-element-type="event_report"
+     data-et-label="<?= h($label) ?>"
+     data-et-mandatory="<?= $mandatory ? '1' : '0' ?>">
+    <?= $this->element('eventTemplates/userForm/field_head', [
+        'label' => $label,
+        'accent' => 'event',
+        'required' => $mandatory,
+        'for' => $domId,
+        'kind' => __('event report'),
+        'kindIcon' => 'fas fa-file-lines',
+        'help' => $help,
+    ]) ?>
+    <?= $this->element('genericElementsBS5/Forms/input_field', [
+        'field' => 'EtForm.' . preg_replace('/[^A-Za-z0-9_]/', '_', $domId),
+        'type' => 'textarea',
+        'id' => $domId,
+        'accent' => 'event',
+        'mono' => true,
+        'rows' => 12,
+        'value' => $defaultContent,
+        'footHtml' => '<span><i class="fab fa-markdown me-1"></i>' . h(__('Markdown')) . '</span>'
+            . '<span>' . h(__('Saved as an event report of the new event')) . '</span>',
+        'inputAttrs' => ['class' => 'et-value', 'data-et-path' => $id],
+    ]) ?>
 </div>

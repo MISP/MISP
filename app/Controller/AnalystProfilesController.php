@@ -1,13 +1,14 @@
 <?php
 App::uses('AppController', 'Controller');
-App::uses('MispTheme', 'MispTheme');
 App::uses('ValueUrlTool', 'Tools/ValueIntelligence');
 App::uses('AnalystProfileFormTool', 'Tools/AnalystProfile');
 App::uses('ModuleCredentials', 'Tools/AnalystProfile');
+App::uses('ModuleTopics', 'Tools');
 App::uses('OrgGradeTool', 'Tools/AnalystProfile');
 App::uses('ValueSignalLoader', 'Tools/ValueIntelligence');
 App::uses('ValueVerdictTool', 'Tools/ValueIntelligence');
 App::uses('ValueVerdictDiffTool', 'Tools/ValueIntelligence');
+App::uses('ValueRendererTool', 'Tools/ValueIntelligence');
 App::uses('ValueExclusionTool', 'Tools/ValueIntelligence');
 App::uses('ValueEnrichmentTool', 'Tools/ValueIntelligence');
 App::uses('IndexCardsTool', 'Tools/AnalystProfile');
@@ -60,9 +61,6 @@ class AnalystProfilesController extends AppController
     public $components = array('Session', 'RequestHandler');
 
     public $uses = array('AnalystProfile');
-
-    /** Where these views and elements live. */
-    const THEME = 'Overmind';
 
     /** The most values an analyst may pin to the simulator (§2.2). */
     const COMPARISON_LIMIT = 8;
@@ -124,25 +122,6 @@ class AnalystProfilesController extends AppController
     }
 
     /**
-     * Render under the theme these pages live in, whoever is asking.
-     *
-     * They have one implementation and it is under `Overmind`, so
-     * naming it here says where the files are rather than overriding
-     * anybody's preference. A reader whose own theme carries the
-     * directory keeps it.
-     *
-     * @return void
-     */
-    public function beforeRender()
-    {
-        parent::beforeRender();
-        if (!MispTheme::carries($this->theme, 'AnalystProfiles')) {
-            $this->theme = self::THEME;
-            $this->viewClass = 'Theme';
-        }
-    }
-
-    /**
      * Every profile this reader may see, with the one in force named
      * first and unmistakably.
      *
@@ -159,6 +138,10 @@ class AnalystProfilesController extends AppController
         $user = $this->Auth->user();
         $board = $this->AnalystProfile->indexFor($user);
         $inForce = $board['in_force'];
+        // The banner reads every row; only the table follows the filter bar.
+        $this->set('shown', $this->__shownOnIndex($board['profiles'],
+            $this->request->params['named']));
+        $this->set('scope_answers', $this->__scopeAnswers($board));
         return $this->__payload(array(
             'profiles' => $board['profiles'],
             /*
@@ -198,6 +181,144 @@ class AnalystProfilesController extends AppController
                 ? null
                 : $this->AnalystProfile->shippedStatus(),
         ), 'index');
+    }
+
+    /**
+     * The rows the index's filter bar leaves: a name, owner or uuid
+     * fragment, then any of the owners and standings picked.
+     *
+     * @param array $profiles As indexFor() decorates them
+     * @param array $named
+     * @return array
+     */
+    private function __shownOnIndex(array $profiles, array $named)
+    {
+        $term = isset($named['quickFilter'])
+            ? trim((string)$named['quickFilter'])
+            : '';
+        $picked = function ($key) use ($named) {
+            return isset($named[$key]) && (string)$named[$key] !== ''
+                ? explode('||', (string)$named[$key])
+                : array();
+        };
+        $owners = $picked('owner');
+        $standings = $picked('standing');
+        return array_values(array_filter($profiles,
+            function ($profile) use ($term, $owners, $standings) {
+                $haystack = $profile['name'] . ' ' . $profile['owner']
+                    . ' ' . $profile['uuid'];
+                if ($term !== '' && stripos($haystack, $term) === false) {
+                    return false;
+                }
+                if (!empty($owners) && !in_array(
+                    self::__ownerKind($profile), $owners, true)
+                ) {
+                    return false;
+                }
+                return empty($standings) || in_array(
+                    $profile['standing']['state'], $standings, true);
+            }
+        ));
+    }
+
+    /**
+     * The view and the editor's rail: this profile's row of the index
+     * board, for its standing and actions, and what each scope answers.
+     *
+     * @param array $user
+     * @param array $profile
+     * @return void
+     */
+    private function __setRail(array $user, array $profile)
+    {
+        if ($this->_isRest()) {
+            return;
+        }
+        $board = $this->AnalystProfile->indexFor($user);
+        $standing = null;
+        foreach ($board['profiles'] as $row) {
+            if ((int)$row['id'] === (int)$profile['AnalystProfile']['id']) {
+                $standing = $row;
+                break;
+            }
+        }
+        $this->set('standing', $standing);
+        $this->set('scope_answers', $this->__scopeAnswers($board));
+    }
+
+    /**
+     * What each scope answers with, in resolution order: a profile it owns
+     * and has switched on, then the one it chose. A choice that no longer
+     * resolves is a reason rather than a name. Counting only what a scope
+     * owns would show an organisation that chose a shipped profile as
+     * having no answer.
+     *
+     * @param array $board From AnalystProfile::indexFor()
+     * @return array `answers` (scope => `profile`, `reason`), `won_by`, and
+     *               `default`, the row the instance setting names
+     */
+    private function __scopeAnswers(array $board)
+    {
+        $byUuid = array();
+        $owned = array('user' => null, 'org' => null, 'instance' => null);
+        foreach ($board['profiles'] as $profile) {
+            $byUuid[$profile['uuid']] = $profile;
+            if (empty($profile['enabled'])) {
+                continue;
+            }
+            if ($profile['scope_rank'] === 3 && $owned['user'] === null) {
+                $owned['user'] = $profile;
+            } elseif ($profile['scope_rank'] === 2 && $owned['org'] === null) {
+                $owned['org'] = $profile;
+            }
+        }
+        $selections = $board['resolution']['selections'];
+        $unresolved = $board['resolution']['unresolved'];
+        $answers = array();
+        foreach ($owned as $scope => $profile) {
+            $answer = array('profile' => $profile, 'reason' => null);
+            if ($profile === null && isset($unresolved[$scope])) {
+                $answer['reason'] = $unresolved[$scope]['reason'];
+            } elseif ($profile === null && !empty($selections[$scope])
+                && isset($byUuid[$selections[$scope]])
+            ) {
+                $answer['profile'] = $byUuid[$selections[$scope]];
+            }
+            $answers[$scope] = $answer;
+        }
+        $via = $board['resolution']['via'];
+        return array(
+            'answers' => $answers,
+            // `via` is `user`, `org`, `instance`, or one of the `_selection` pair.
+            'won_by' => $via === null
+                ? null
+                : preg_replace('/_selection$/', '', $via),
+            'default' => !empty($selections['instance'])
+                && isset($byUuid[$selections['instance']])
+                    ? $byUuid[$selections['instance']]
+                    : null,
+        );
+    }
+
+    /**
+     * The index's owner filter values: `misp`, `shared`, `mine`, `org`
+     * or `other`.
+     *
+     * @param array $profile
+     * @return string
+     */
+    private static function __ownerKind(array $profile)
+    {
+        if (!empty($profile['default'])) {
+            return 'misp';
+        }
+        if (!empty($profile['shared'])) {
+            return 'shared';
+        }
+        if ($profile['scope_rank'] === 3) {
+            return 'mine';
+        }
+        return $profile['scope_rank'] === 2 ? 'org' : 'other';
     }
 
     /**
@@ -428,7 +549,8 @@ class AnalystProfilesController extends AppController
      * are different conversations with different people.
      *
      * @param array $board The index board, for the instance selection
-     * @return array
+     * @return array Each with its `setting` and the settings page (`tab`)
+     *               that holds it
      */
     private function __capabilities(array $board)
     {
@@ -449,25 +571,25 @@ class AnalystProfilesController extends AppController
         return array(
             'hover_card' => array(
                 'setting' => 'MISP.value_hover_card',
-                'tab' => 'MISP',
+                'tab' => 'instance',
                 'on' => (bool)Configure::read('MISP.value_hover_card'),
             ),
             'enrichment_modules' => array(
                 'setting' => 'Plugin.Enrichment_services_enable',
-                'tab' => 'Plugin',
+                'tab' => 'enrichment',
                 'on' => (bool)Configure::read(
                     'Plugin.Enrichment_services_enable'),
             ),
             'enrichment_auto_run' => array(
                 'setting' => 'Plugin.ValueIntelligence_enrichment_auto_run',
-                'tab' => 'Plugin',
+                'tab' => 'valueintelligence',
                 'state' => ValueEnrichmentTool::normaliseGate(
                     Configure::read(
                         'Plugin.ValueIntelligence_enrichment_auto_run')),
             ),
             'instance_profile' => array(
                 'setting' => 'Plugin.ValueIntelligence_instance_profile',
-                'tab' => 'Plugin',
+                'tab' => 'valueintelligence',
                 'uuid' => $uuid,
                 'name' => $named === null ? null : $named['name'],
                 'id' => $named === null ? null : $named['id'],
@@ -491,14 +613,25 @@ class AnalystProfilesController extends AppController
     {
         $user = $this->Auth->user();
         $profile = $this->__profileOr404($user, $id);
-        return $this->__payload(
-            $this->__board($user, $profile, false),
-            'view'
-        );
+        $this->__setRail($user, $profile);
+        $board = $this->__board($user, $profile, false);
+        // The board alone, redrawn after an inline save, and the About modal.
+        $fragment = $this->request->is('ajax') && !$this->_isRest()
+            && isset($this->request->query['fragment'])
+            ? (string)$this->request->query['fragment']
+            : '';
+        if ($fragment === 'board' || $fragment === 'about') {
+            $this->layout = false;
+            $this->set($board);
+            return $this->render($fragment);
+        }
+        return $this->__payload($board, 'view');
     }
 
     /**
-     * The per-section editor. GET describes the form; POST applies it.
+     * The inline editor's endpoint. An ajax GET answers one section with
+     * its inputs, which the view swaps in a parameter at a time; any
+     * other browser GET goes back to the view. POST applies the change.
      *
      * Three ways in, and they are deliberately different shapes:
      *
@@ -525,11 +658,20 @@ class AnalystProfilesController extends AppController
                 . ' the copy.'
             ));
         }
+        // Set before any render: a refused paste draws the view again.
+        $this->__setRail($user, $profile);
         if (!$this->request->is(array('post', 'put'))) {
-            return $this->__payload(
-                $this->__board($user, $profile, true),
-                'edit'
-            );
+            if ($this->_isRest()) {
+                return $this->__payload($this->__board($user, $profile, true));
+            }
+            if ($this->request->is('ajax')) {
+                $this->layout = false;
+                $this->set($this->__board($user, $profile, true));
+                return $this->render('edit_fragment');
+            }
+            return $this->redirect(array('action' => 'view', $row['id'],
+                '?' => array_intersect_key($this->request->query,
+                    array_flip(array('value', 'section')))));
         }
 
         $posted = isset($this->request->data['AnalystProfile'])
@@ -542,7 +684,7 @@ class AnalystProfilesController extends AppController
         if (array_key_exists('parameters_json', $posted)) {
             $parsed = $form->parse($posted['parameters_json']);
             if (empty($parsed['ok'])) {
-                $board = $this->__board($user, $profile, true);
+                $board = $this->__board($user, $profile, false);
                 $board['raw'] = $posted['parameters_json'];
                 $board['parse'] = array(
                     'error' => $parsed['error'],
@@ -553,7 +695,7 @@ class AnalystProfilesController extends AppController
                 $board['open_section'] = 'raw';
                 return $this->__refuse(array($parsed['error']), array(
                     'parse' => $board['parse'],
-                ), array('view' => 'edit', 'vars' => $board));
+                ), array('view' => 'view', 'vars' => $board));
             }
             $parameters = $parsed['parameters'];
         } elseif (isset($posted['parameters'])
@@ -566,15 +708,15 @@ class AnalystProfilesController extends AppController
 
         $checked = $form->validate($parameters);
         if (!empty($checked['errors'])) {
-            $candidate = $profile;
-            $candidate['AnalystProfile']['parameters'] = $parameters;
+            $board = $this->__board($user, $profile, false);
+            if (array_key_exists('parameters_json', $posted)) {
+                $board['raw'] = $posted['parameters_json'];
+                $board['open_section'] = 'raw';
+            }
             return $this->__refuse($checked['errors'], array(
                 'warnings' => $checked['warnings'],
                 'bands' => $form->bandStrip($parameters),
-            ), array(
-                'view' => 'edit',
-                'vars' => $this->__board($user, $candidate, true),
-            ));
+            ), array('view' => 'view', 'vars' => $board));
         }
 
         $save = array('id' => $row['id']);
@@ -621,15 +763,11 @@ class AnalystProfilesController extends AppController
                 )
                 : __('Saved. Nothing in the document changed, so the'
                     . ' revision did not move.'),
-            /*
-             * The bench never leaves, and a save is the moment it
-             * would: the redirect carries the value back so the pane
-             * the edit was judged against is still under it.
-             */
-            array('action' => 'edit', $row['id'],
-                '?' => $benched === null
-                    ? array()
-                    : array('value' => $benched))
+            // Back to the profile, still read against the value the edit was judged on.
+            array('action' => 'view', $row['id'],
+                '?' => ($benched === null ? array() : array('value' => $benched))
+                    + (array_key_exists('parameters_json', $posted)
+                        ? array('section' => 'raw') : array()))
         );
     }
 
@@ -648,11 +786,6 @@ class AnalystProfilesController extends AppController
      */
     public function fork($id = null)
     {
-        if (!$this->request->is('post')) {
-            throw new MethodNotAllowedException(__(
-                'This endpoint only accepts POST requests.'
-            ));
-        }
         $user = $this->Auth->user();
         $source = $this->__profileOr404($user, $id);
         $posted = isset($this->request->data['AnalystProfile'])
@@ -673,7 +806,9 @@ class AnalystProfilesController extends AppController
          */
         $forOrg = !empty($posted['for_org'])
             || !empty($this->request->query['for_org']);
-        $replace = !empty($posted['replace']);
+        // The index's modal names what is replaced, so its form says `replace` in the query.
+        $replace = !empty($posted['replace'])
+            || !empty($this->request->query['replace']);
         $name = isset($posted['name']) && trim((string)$posted['name']) !== ''
             ? trim((string)$posted['name'])
             : null;
@@ -688,6 +823,25 @@ class AnalystProfilesController extends AppController
         }
 
         $existing = $this->__enabledFor($user, $forOrg);
+        $asked = $this->__askFirst(
+            function () use ($user, $source, $forOrg, $existing, $id) {
+                return array(
+                    'verb' => 'fork',
+                    'scope' => $forOrg ? 'org' : 'user',
+                    'profile' => $source['AnalystProfile'],
+                    'displaced' => $existing === null ? null : $existing['name'],
+                    'affects' => $forOrg ? $this->__orgReaders($user) : null,
+                    'url' => array('action' => 'fork', $id, '?' => array_filter(
+                        array(
+                            'for_org' => $forOrg ? 1 : null,
+                            'replace' => $existing === null ? null : 1,
+                        ))),
+                );
+            }
+        );
+        if ($asked !== null) {
+            return $asked;
+        }
         if ($existing !== null && !$replace) {
             return $this->__confirm(array(
                 'confirm' => 'replace',
@@ -825,15 +979,16 @@ class AnalystProfilesController extends AppController
      */
     public function select($id = null)
     {
-        if (!$this->request->is('post')) {
-            throw new MethodNotAllowedException(__(
-                'This endpoint only accepts POST requests.'
-            ));
-        }
         $user = $this->Auth->user();
         $scope = $this->__selectionScope();
         $profile = $this->__profileOr404($user, $id);
         $row = $profile['AnalystProfile'];
+        $asked = $this->__askFirst(function () use ($user, $scope, $row) {
+            return $this->__askUse($user, $scope, $row);
+        });
+        if ($asked !== null) {
+            return $asked;
+        }
 
         if ($scope === 'instance') {
             return $this->__selectForInstance($row);
@@ -870,8 +1025,8 @@ class AnalystProfilesController extends AppController
                     $row['name']
                 )
                 : sprintf(
-                    __('%1$s is now in force, so %2$s was disabled — one'
-                        . ' answer per scope, and nothing was deleted.'),
+                    __('%1$s is now in force, so %2$s is no longer in use —'
+                        . ' one answer per scope, and nothing was deleted.'),
                     $row['name'],
                     $displaced['name']
                 ),
@@ -886,11 +1041,6 @@ class AnalystProfilesController extends AppController
      */
     public function deselect()
     {
-        if (!$this->request->is('post')) {
-            throw new MethodNotAllowedException(__(
-                'This endpoint only accepts POST requests.'
-            ));
-        }
         $user = $this->Auth->user();
         $scope = $this->__selectionScope();
         if ($scope === 'instance') {
@@ -899,6 +1049,23 @@ class AnalystProfilesController extends AppController
                 . ' one, or disable the one it names to switch scoring'
                 . ' off.'
             )));
+        }
+        $asked = $this->__askFirst(function () use ($user, $scope) {
+            $resolution = $this->AnalystProfile->resolutionFor($user);
+            $uuid = isset($resolution['selections'][$scope])
+                ? $resolution['selections'][$scope]
+                : null;
+            return array(
+                'verb' => 'stop',
+                'scope' => $scope,
+                'profile' => $uuid === null ? null : $this->__namedBy($uuid),
+                'affects' => $scope === 'org'
+                    ? $this->__orgReaders($user)
+                    : null,
+            );
+        });
+        if ($asked !== null) {
+            return $asked;
         }
         $this->AnalystProfile->clearSelection($user, $scope);
         $inForce = $this->AnalystProfile->resolveFor($user);
@@ -951,13 +1118,17 @@ class AnalystProfilesController extends AppController
      */
     private function __setShared($id, $shared)
     {
-        if (!$this->request->is('post')) {
-            throw new MethodNotAllowedException(__(
-                'This endpoint only accepts POST requests.'
-            ));
-        }
         $user = $this->Auth->user();
-        $this->__profileOr404($user, $id);
+        $profile = $this->__profileOr404($user, $id);
+        $asked = $this->__askFirst(function () use ($profile, $shared) {
+            return array(
+                'verb' => $shared ? 'share' : 'unshare',
+                'profile' => $profile['AnalystProfile'],
+            );
+        });
+        if ($asked !== null) {
+            return $asked;
+        }
         $row = $this->AnalystProfile->setShared($user, $id, $shared);
         if ($row === null) {
             return $this->__refuse(array($this->AnalystProfile->shareError));
@@ -1060,11 +1231,6 @@ class AnalystProfilesController extends AppController
      */
     private function __setEnabled($id, $enabled)
     {
-        if (!$this->request->is('post')) {
-            throw new MethodNotAllowedException(__(
-                'This endpoint only accepts POST requests.'
-            ));
-        }
         $user = $this->Auth->user();
         $profile = $this->__profileOr404($user, $id);
         $row = $profile['AnalystProfile'];
@@ -1072,6 +1238,31 @@ class AnalystProfilesController extends AppController
             throw new ForbiddenException(__(
                 'This profile is not yours to enable or disable.'
             ));
+        }
+        $asked = $this->__askFirst(function () use ($user, $row, $enabled) {
+            // A shipped or shared profile is switched on or off for everybody.
+            if (!empty($row['default']) || !empty($row['shared'])) {
+                return array(
+                    'verb' => $enabled ? 'switch_on' : 'switch_off',
+                    'profile' => $row,
+                );
+            }
+            $forOrg = !empty($row['org_id']);
+            if ($enabled) {
+                $ask = $this->__askUse($user, $forOrg ? 'org' : 'user', $row);
+            } else {
+                $ask = array(
+                    'verb' => 'stop',
+                    'scope' => $forOrg ? 'org' : 'user',
+                    'profile' => $row,
+                    'affects' => $forOrg ? $this->__orgReaders($user) : null,
+                );
+            }
+            $ask['owned'] = true;
+            return $ask;
+        });
+        if ($asked !== null) {
+            return $asked;
         }
         $displaced = null;
         if ($enabled && empty($row['default']) && empty($row['shared'])) {
@@ -1116,15 +1307,18 @@ class AnalystProfilesController extends AppController
         ),
             $displaced === null
                 ? sprintf(
-                    $enabled
-                        ? __('%s is enabled.')
-                        : __('%s is disabled.'),
+                    !empty($row['default']) || !empty($row['shared'])
+                        ? ($enabled
+                            ? __('%s is switched on.')
+                            : __('%s is switched off.'))
+                        : ($enabled
+                            ? __('%s is now in use.')
+                            : __('%s is no longer in use. It is kept.')),
                     $row['name']
                 )
                 : sprintf(
-                    __('%1$s is enabled, so %2$s was disabled — you may'
-                        . ' hold one at a time, and nothing was'
-                        . ' deleted.'),
+                    __('%1$s is now in use, so %2$s no longer is — one at'
+                        . ' a time, and nothing was deleted.'),
                     $row['name'],
                     $displaced['name']
                 ),
@@ -1142,11 +1336,6 @@ class AnalystProfilesController extends AppController
      */
     public function delete($id = null)
     {
-        if (!$this->request->is(array('post', 'delete'))) {
-            throw new MethodNotAllowedException(__(
-                'This endpoint only accepts POST or DELETE requests.'
-            ));
-        }
         $user = $this->Auth->user();
         $profile = $this->__profileOr404($user, $id);
         $row = $profile['AnalystProfile'];
@@ -1161,6 +1350,12 @@ class AnalystProfilesController extends AppController
             throw new ForbiddenException(__(
                 'This profile is not yours to delete.'
             ));
+        }
+        $asked = $this->__askFirst(function () use ($row) {
+            return array('verb' => 'delete', 'profile' => $row);
+        }, array('post', 'delete'));
+        if ($asked !== null) {
+            return $asked;
         }
         if (!$this->AnalystProfile->delete($row['id'])) {
             return $this->__refuse($this->__flatten(
@@ -1356,10 +1551,24 @@ class AnalystProfilesController extends AppController
      */
     public function update($force = false)
     {
-        if (!$this->request->is('post')) {
-            throw new MethodNotAllowedException(__(
-                'This endpoint only accepts POST requests.'
-            ));
+        $asked = $this->__askFirst(function () {
+            $loadable = array_filter(
+                $this->AnalystProfile->shippedStatus()['profiles'],
+                function ($profile) {
+                    return $profile['state'] !== 'current';
+                }
+            );
+            $edited = array_filter($loadable, function ($profile) {
+                return $profile['edited_here'];
+            });
+            return array(
+                'verb' => 'load',
+                'loadable' => array_column($loadable, 'name'),
+                'overwrites' => array_column($edited, 'name'),
+            );
+        });
+        if ($asked !== null) {
+            return $asked;
         }
         $outcome = $this->AnalystProfile->updateDefaults(
             $force === true || $force === 'true' || $force === '1'
@@ -1407,8 +1616,8 @@ class AnalystProfilesController extends AppController
     }
 
     /**
-     * What a candidate profile would do to a value, beside what the
-     * profile in force does to it.
+     * What a candidate profile would do to a value, beside what another
+     * profile does to it.
      *
      * **It computes and it does not save.** The candidate arrives as
      * `parameters_json` or as a section form merged over the stored
@@ -1416,6 +1625,12 @@ class AnalystProfilesController extends AppController
      * why the simulator works on a profile the analyst cannot edit,
      * including the instance default. That is how somebody decides
      * whether they need a fork at all.
+     *
+     * `?against=` names the other side: `saved` for this profile as
+     * stored, or any profile the reader can read (`__against()`).
+     * `?preview=1` answers the profile page's live preview of an open
+     * edit: the value tried and nothing pinned, drawn as the page draws
+     * it (`preview.ctp`).
      *
      * @param int|string|null $id The candidate's base profile
      * @return CakeResponse
@@ -1457,8 +1672,14 @@ class AnalystProfilesController extends AppController
             ), array('redirect' => array('action' => 'edit', $id)));
         }
 
+        $ajax = !$this->_isRest() && $this->request->is('ajax');
+        $preview = $ajax && !empty($this->request->query['preview']);
+        $edited = $this->__canonical($candidateParameters)
+            !== $this->__canonical($stored);
+        $against = $this->__against($user, $row, $edited);
         $checked = $form->validate($candidateParameters);
-        $simulation = $this->__simulation($user, $row, $candidateParameters);
+        $simulation = $this->__simulation($user, $row, $candidateParameters,
+            $against, $preview);
         /*
          * The editor's bench is this computation, so the editor asks
          * for it again whenever a field changes — as the fragment
@@ -1466,9 +1687,39 @@ class AnalystProfilesController extends AppController
          * One producer: the pane and the page it expands into cannot
          * disagree, and neither can the pane and itself after an edit.
          */
-        if (!$this->_isRest() && $this->request->is('ajax')) {
+        $full = $simulation + array(
+            'candidate_valid' => empty($checked['errors']),
+            'errors' => $checked['errors'],
+            'warnings' => $checked['warnings'],
+            'bands' => $form->bandStrip($candidateParameters),
+            'edited' => $edited,
+        );
+        if ($preview) {
+            $this->set($full);
+            $this->set('curve', $this->__curveFor($user,
+                $candidateParameters, $simulation['detail'] === null
+                    ? null
+                    : ($simulation['verdict']['relevance'] ?? null)));
+            $this->set('savedCurve', $this->__curveFor($user, $stored,
+                $simulation['detail'] === null
+                    ? null
+                    : ($simulation['baseline_verdict']['relevance'] ?? null)));
+            $this->layout = false;
+            return $this->render('/Elements/AnalystProfiles/preview');
+        }
+        if (!$this->_isRest()) {
+            $this->set('against_options', $this->__againstOptions($user,
+                $row, $edited || $against['kind'] === 'saved'));
+        }
+        if ($ajax) {
+            // `full`: the whole comparison, for #mainModal.
+            if (!empty($this->request->query['full'])) {
+                $this->set($full);
+                $this->layout = false;
+                return $this->render('compare');
+            }
             $this->set('bench', $simulation);
-            $this->set('bands', $form->bandStrip($candidateParameters));
+            $this->set('bands', $full['bands']);
             $this->set('full', false);
             $this->set('profileId', $row['id']);
             /*
@@ -1479,25 +1730,153 @@ class AnalystProfilesController extends AppController
              * document like everything else in this response, so a
              * decay speed typed and not saved draws the line it makes.
              */
-            $this->set($this->__curveFor($user, $candidateParameters,
-                $simulation));
+            $curve = $this->__curveFor($user, $candidateParameters,
+                $simulation['detail'] === null
+                    ? null
+                    : ($simulation['detail']['axes']['relevance']['runway']
+                        ?? null));
+            $this->set(empty($curve) ? array() : array(
+                'curveBlock' => $curve['block'],
+                'curveSection' => $curve['section'],
+                'curveRunway' => $curve['runway'],
+            ));
             $this->layout = false;
             return $this->render('/Elements/AnalystProfiles/bench');
         }
-        return $this->__payload(
-            $simulation + array(
-                'candidate_valid' => empty($checked['errors']),
-                'errors' => $checked['errors'],
-                'warnings' => $checked['warnings'],
-                'bands' => $form->bandStrip($candidateParameters),
-            ),
-            'simulate'
+        return $this->__payload($full, 'simulate');
+    }
+
+    /**
+     * The profile a simulation is read against, and what it is to the
+     * reader.
+     *
+     * `?against=saved` is this profile as stored; any other value names
+     * a profile the reader can read. Without one the API keeps the
+     * profile in force. The page starts on the saved profile when an
+     * edit is posted, and otherwise on the profile in force — unless
+     * that is this profile, which would compare it with itself, so the
+     * instance default stands in.
+     *
+     * @param array $user
+     * @param array $row The candidate's base profile, unwrapped
+     * @param bool $edited Whether the request carries a change
+     * @return array `profile` (unwrapped row, or null for none),
+     *               `kind` (`saved`, `in_force` or `other`)
+     */
+    private function __against(array $user, array $row, $edited)
+    {
+        $asked = isset($this->request->query['against'])
+            ? trim((string)$this->request->query['against'])
+            : '';
+        $inForce = $this->AnalystProfile->resolveFor($user);
+        $kindOf = function (array $profile) use ($row, $inForce) {
+            if ((int)$profile['id'] === (int)$row['id']) {
+                return 'saved';
+            }
+            return $inForce !== null
+                && (int)$inForce['id'] === (int)$profile['id']
+                    ? 'in_force'
+                    : 'other';
+        };
+        if ($asked === 'saved') {
+            return array('profile' => $row, 'kind' => 'saved');
+        }
+        if ($asked !== '') {
+            $other = $this->AnalystProfile->fetchProfile($user, $asked);
+            if (empty($other)) {
+                throw new NotFoundException(__('Invalid analyst profile.'));
+            }
+            return array(
+                'profile' => $other['AnalystProfile'],
+                'kind' => $kindOf($other['AnalystProfile']),
+            );
+        }
+        if (!$this->_isRest()) {
+            if ($edited) {
+                return array('profile' => $row, 'kind' => 'saved');
+            }
+            if ($inForce !== null && (int)$inForce['id'] === (int)$row['id']) {
+                $selections = $this->AnalystProfile->selectionsFor($user);
+                $instance = empty($selections['instance'])
+                    ? null
+                    : $this->AnalystProfile->fetchProfile($user,
+                        $selections['instance']);
+                $instanceId = empty($instance)
+                    ? null
+                    : (int)$instance['AnalystProfile']['id'];
+                if ($instanceId !== null && $instanceId !== (int)$row['id']) {
+                    return array(
+                        'profile' => $instance['AnalystProfile'],
+                        'kind' => 'other',
+                    );
+                }
+            }
+        }
+        $self = $inForce !== null && (int)$inForce['id'] === (int)$row['id'];
+        return array(
+            'profile' => $inForce,
+            'kind' => $self ? 'saved' : 'in_force',
         );
     }
 
     /**
-     * One candidate document, scored against the profile in force over
-     * every value on the bench.
+     * What the comparison's picker offers: every profile the reader can
+     * read but this one, grouped by owner, and this profile as saved
+     * when an edit is being compared.
+     *
+     * @param array $user
+     * @param array $row
+     * @param bool $saved Whether to offer this profile as saved
+     * @return array list of `label` and `options` (`value`, `label`,
+     *               `in_force`)
+     */
+    private function __againstOptions(array $user, array $row, $saved)
+    {
+        $groups = array_fill_keys(
+            array('saved', 'mine', 'org', 'misp', 'shared', 'other'),
+            array()
+        );
+        if ($saved) {
+            $groups['saved'][] = array(
+                'value' => 'saved',
+                'label' => __('This profile, as saved'),
+                'in_force' => false,
+            );
+        }
+        $board = $this->AnalystProfile->indexFor($user);
+        foreach ($board['profiles'] as $profile) {
+            if ((int)$profile['id'] === (int)$row['id']) {
+                continue;
+            }
+            $groups[self::__ownerKind($profile)][] = array(
+                'value' => (string)$profile['id'],
+                'label' => $profile['name'],
+                'in_force' => !empty($profile['in_force']),
+            );
+        }
+        $labels = array(
+            'saved' => __('This profile'),
+            'mine' => __('Yours'),
+            'org' => __('Your organisation\'s'),
+            'misp' => __('Instance'),
+            'shared' => __('Shared with you'),
+            'other' => __('Other users\''),
+        );
+        $out = array();
+        foreach ($groups as $kind => $options) {
+            if (!empty($options)) {
+                $out[] = array(
+                    'label' => $labels[$kind],
+                    'options' => $options,
+                );
+            }
+        }
+        return $out;
+    }
+
+    /**
+     * One candidate document, scored against another profile over every
+     * value on the bench.
      *
      * **Shared with the editor**, which is not an optimisation but the
      * design: §2 exists because MISP already shipped a simulator that
@@ -1508,12 +1887,15 @@ class AnalystProfilesController extends AppController
      * @param array $user
      * @param array $row The base profile, unwrapped
      * @param array $candidateParameters The document to score
+     * @param array $against From `__against()`
+     * @param bool $focusOnly The value tried alone, none of the pinned
      * @return array
      */
     private function __simulation(array $user, array $row,
-        array $candidateParameters
+        array $candidateParameters, array $against, $focusOnly = false
     ) {
         $inForce = $this->AnalystProfile->resolveFor($user);
+        $baseline = $against['profile'];
         $candidate = $row;
         $candidate['parameters'] = $candidateParameters;
 
@@ -1524,15 +1906,18 @@ class AnalystProfilesController extends AppController
                 array_merge(array($focus), $values)
             ));
         }
-        $values = array_slice($values, 0, self::COMPARISON_LIMIT + 1);
+        $values = array_slice($values, 0,
+            $focusOnly ? 1 : self::COMPARISON_LIMIT + 1);
 
         $this->loadModel('ValueIntelligence');
         $engine = new ValueVerdictTool($this->ValueIntelligence);
         $builds = 0;
         $rows = array();
         $detail = null;
+        $verdict = null;
+        $baselineVerdict = null;
         foreach ($values as $index => $value) {
-            $scored = $this->__scorePair($engine, $user, $value, $inForce,
+            $scored = $this->__scorePair($engine, $user, $value, $baseline,
                 $candidate, $builds);
             $rows[] = ValueVerdictDiffTool::headline(
                 $value,
@@ -1544,6 +1929,9 @@ class AnalystProfilesController extends AppController
                     $scored['before'],
                     $scored['after']
                 );
+                // The value's own reading under this profile, drawn as the value page draws it.
+                $verdict = $scored['after'];
+                $baselineVerdict = $scored['before'];
             }
         }
         return array(
@@ -1551,6 +1939,10 @@ class AnalystProfilesController extends AppController
             'in_force' => $inForce === null
                 ? null
                 : $this->AnalystProfile->summarise($inForce),
+            'against' => $baseline === null
+                ? null
+                : $this->AnalystProfile->summarise($baseline),
+            'against_kind' => $against['kind'],
             /*
              * A simulation against nothing is not a simulation. When the
              * reader has pinned no values and arrived with none, the
@@ -1559,6 +1951,8 @@ class AnalystProfilesController extends AppController
             'values' => $values,
             'focus' => $focus,
             'detail' => $detail,
+            'verdict' => $verdict,
+            'baseline_verdict' => $baselineVerdict,
             /*
              * The dates the benched value's axis is built on, for the
              * same table the value page's Lifetime card draws. Only for
@@ -1566,7 +1960,7 @@ class AnalystProfilesController extends AppController
              * rows of the comparison are headlines rather than
              * explanations.
              */
-            'dates' => empty($values)
+            'dates' => empty($values) || $focusOnly
                 ? null
                 : ClassRegistry::init('Value')->timelineFactsFor(
                     $user,
@@ -1775,7 +2169,13 @@ class AnalystProfilesController extends AppController
             $inForce);
         $builds++;
         $before = $engine->assess($context, $inForce);
-        if ($shared) {
+        // The saved profile against itself: the page's own reading.
+        if ($inForce !== null && (int)$inForce['id'] === (int)$candidate['id']
+            && $this->__canonical($inForce['parameters'])
+                === $this->__canonical($candidate['parameters'])
+        ) {
+            $after = $before;
+        } elseif ($shared) {
             $after = $engine->assess($context, $candidate);
         } else {
             $candidateContext = $this->ValueIntelligence->verdictContextFor(
@@ -1911,6 +2311,44 @@ class AnalystProfilesController extends AppController
     }
 
     /**
+     * What `ttl_curve` draws, from one document.
+     *
+     * The section builder is the one place that knows how a bucket
+     * block is shaped, so the curve is fed from its output rather than
+     * from the raw parameters — the same reading the open editor drew
+     * with, which is what makes the redrawn figure comparable to the
+     * one it replaces. The relevance section reads no source list, so
+     * none is fetched.
+     *
+     * @param array $user
+     * @param array $parameters The document
+     * @param array|null $runway The value's relevance under it
+     * @return array `block`, `section` and `runway`; empty when the
+     *               relevance section has no curve
+     */
+    private function __curveFor(array $user, array $parameters, $runway)
+    {
+        $form = new AnalystProfileFormTool();
+        foreach ($form->sections($parameters) as $section) {
+            if ($section['id'] !== 'relevance') {
+                continue;
+            }
+            foreach ($section['blocks'] as $block) {
+                if ($block['kind'] === 'map'
+                    && $block['id'] === 'ttl_buckets'
+                ) {
+                    return array(
+                        'block' => $block,
+                        'section' => $section,
+                        'runway' => $runway,
+                    );
+                }
+            }
+        }
+        return array();
+    }
+
+    /**
      * Everything `view` and `edit` describe about one profile.
      *
      * @param array $user
@@ -1918,50 +2356,6 @@ class AnalystProfilesController extends AppController
      * @param bool $editable
      * @return array
      */
-    /**
-     * The three variables `ttl_curve` needs, from a candidate document.
-     *
-     * The section builder is the one place that knows how a bucket
-     * block is shaped, so the curve is fed from its output rather than
-     * from the raw parameters — the same reading the open editor drew
-     * with, which is what makes the redrawn figure comparable to the
-     * one it replaces.
-     *
-     * @param array $user
-     * @param array $parameters The candidate document
-     * @param array $simulation What `__simulation` answered for it
-     * @return array Empty when the relevance section has no curve
-     */
-    private function __curveFor(array $user, array $parameters,
-        array $simulation
-    ) {
-        $form = new AnalystProfileFormTool();
-        $sections = $form->sections($parameters,
-            $this->__sources($user, $parameters));
-        foreach ($sections as $section) {
-            if ($section['id'] !== 'relevance') {
-                continue;
-            }
-            foreach ($section['blocks'] as $block) {
-                if ($block['kind'] !== 'map'
-                    || $block['id'] !== 'ttl_buckets'
-                ) {
-                    continue;
-                }
-                $detail = $simulation['detail'];
-                return array(
-                    'curveBlock' => $block,
-                    'curveSection' => $section,
-                    'curveRunway' => $detail !== null
-                        && isset($detail['axes']['relevance']['runway'])
-                            ? $detail['axes']['relevance']['runway']
-                            : null,
-                );
-            }
-        }
-        return array();
-    }
-
     private function __board(array $user, array $profile, $editable)
     {
         $row = $profile['AnalystProfile'];
@@ -2015,17 +2409,12 @@ class AnalystProfilesController extends AppController
             'comparison_limit' => self::COMPARISON_LIMIT,
             'comparison_set' => $this->__comparisonSet($user),
             /*
-             * The right-hand pane, and it is the simulator rather than
-             * a reading of the stored document: the whole bet of this
-             * design is that the consequence of an edit is unavoidable
-             * rather than merely available, which it is not if the
-             * pane shows what the profile already does.
-             *
-             * It costs nothing when there is nothing to score — no
-             * pinned values and no value arrived with means no
-             * context is built at all.
+             * The value tried, read by the saved profile. An open edit
+             * is previewed against this same baseline (`simulate`
+             * with `preview`); the pinned set is the comparison's.
              */
-            'bench' => $this->__simulation($user, $row, $parameters),
+            'bench' => $this->__simulation($user, $row, $parameters,
+                array('profile' => $row, 'kind' => 'saved'), true),
         );
     }
 
@@ -2103,13 +2492,17 @@ class AnalystProfilesController extends AppController
      */
     private function __sources(array $user, array $parameters)
     {
+        $taxonomies = $this->__enabledTaxonomies(true);
+        $namespaces = array_keys($taxonomies);
         return array(
             'attribute_types' => $this->__attributeTypes(),
             'orgs' => $this->__gradedOrgs($parameters),
             'warninglists' => $this->__warninglistNames(),
             'modules' => $this->__moduleCatalogue($user),
-            'taxonomies' => $this->__enabledTaxonomies(),
+            'taxonomies' => array_combine($namespaces, $namespaces),
+            'taxonomy_facts' => $taxonomies,
             'galaxies' => $this->__enabledGalaxies(),
+            'galaxy_facts' => $this->__enabledGalaxies(true),
         );
     }
 
@@ -2124,21 +2517,29 @@ class AnalystProfilesController extends AppController
      * offers what is implemented and the document keeps what is
      * storable.
      *
-     * @return array namespace => namespace
+     * @param bool $facts The id and description instead of the
+     *                    namespace, for the lists that draw them
+     * @return array namespace => namespace, or namespace => facts
      */
-    private function __enabledTaxonomies()
+    private function __enabledTaxonomies($facts = false)
     {
         $this->loadModel('Taxonomy');
         $rows = $this->Taxonomy->find('all', array(
             'conditions' => array('Taxonomy.enabled' => 1),
-            'fields' => array('Taxonomy.namespace'),
+            'fields' => array('Taxonomy.id', 'Taxonomy.namespace',
+                'Taxonomy.description'),
             'recursive' => -1,
             'order' => array('Taxonomy.namespace ASC'),
         ));
         $out = array();
         foreach ($rows as $row) {
             $namespace = mb_strtolower($row['Taxonomy']['namespace']);
-            $out[$namespace] = $namespace;
+            $out[$namespace] = $facts
+                ? array(
+                    'id' => (int)$row['Taxonomy']['id'],
+                    'description' => (string)$row['Taxonomy']['description'],
+                )
+                : $namespace;
         }
         return $out;
     }
@@ -2150,23 +2551,33 @@ class AnalystProfilesController extends AppController
      * tag and the one a priority list holds; the name is how this
      * instance spells it, and it is what the row shows.
      *
-     * @return array type => name
+     * @param bool $facts The id, publisher, icon and description instead
+     *                    of the name, for the list that draws them
+     * @return array type => name, or type => facts
      */
-    private function __enabledGalaxies()
+    private function __enabledGalaxies($facts = false)
     {
         $this->loadModel('Galaxy');
         $rows = $this->Galaxy->find('all', array(
             'conditions' => array('Galaxy.enabled' => 1),
-            'fields' => array('Galaxy.type', 'Galaxy.name'),
+            'fields' => array('Galaxy.id', 'Galaxy.type', 'Galaxy.name',
+                'Galaxy.namespace', 'Galaxy.icon', 'Galaxy.description'),
             'recursive' => -1,
             'order' => array('Galaxy.name ASC'),
         ));
         $out = array();
         foreach ($rows as $row) {
             $type = mb_strtolower($row['Galaxy']['type']);
-            $out[$type] = empty($row['Galaxy']['name'])
-                ? $type
-                : $row['Galaxy']['name'];
+            $out[$type] = $facts
+                ? array(
+                    'id' => (int)$row['Galaxy']['id'],
+                    'namespace' => (string)$row['Galaxy']['namespace'],
+                    'icon' => (string)$row['Galaxy']['icon'],
+                    'description' => (string)$row['Galaxy']['description'],
+                )
+                : (empty($row['Galaxy']['name'])
+                    ? $type
+                    : $row['Galaxy']['name']);
         }
         return $out;
     }
@@ -2342,6 +2753,8 @@ class AnalystProfilesController extends AppController
                 'unset_required' => $enabled
                     ? ModuleCredentials::unsetFor($name, $declared)
                     : array(),
+                'declares' => ValueRendererTool::declares($module),
+                'topics' => ModuleTopics::of($module),
             );
         }
         ksort($catalogue);
@@ -2716,6 +3129,82 @@ class AnalystProfilesController extends AppController
      * @param array $form `url`, `fields` and `confirm_label`
      * @return CakeResponse
      */
+    /**
+     * Ask before a write: on the row menu's ajax GET, the confirmation
+     * modal; on the write itself, null so the action goes on.
+     *
+     * @param callable $ask Returns what the modal says, see ask.ctp
+     * @param array $methods The methods that write
+     * @return CakeResponse|null
+     */
+    private function __askFirst(callable $ask, array $methods = array('post'))
+    {
+        if ($this->request->is($methods)) {
+            return null;
+        }
+        if ($this->_isRest() || !$this->request->is('ajax')) {
+            throw new MethodNotAllowedException(count($methods) > 1
+                ? __('This endpoint only accepts POST or DELETE requests.')
+                : __('This endpoint only accepts POST requests.'));
+        }
+        $this->set('ask', $ask());
+        $this->layout = false;
+        return $this->render('ask');
+    }
+
+    /**
+     * What choosing or switching on $row for $scope would change.
+     *
+     * @param array $user
+     * @param string $scope `user`, `org` or `instance`
+     * @param array $row
+     * @return array
+     */
+    private function __askUse(array $user, $scope, array $row)
+    {
+        $ask = array(
+            'verb' => $scope === 'instance' ? 'run' : 'use',
+            'scope' => $scope,
+            'profile' => $row,
+        );
+        if ($scope === 'instance') {
+            $uuid = Configure::read('Plugin.ValueIntelligence_instance_profile');
+            $current = empty($uuid) || $uuid === $row['uuid']
+                ? null
+                : $this->__namedBy($uuid);
+            $ask['replaces'] = $current === null ? null : $current['name'];
+            return $ask;
+        }
+        $owned = $this->__enabledFor($user, $scope === 'org');
+        $ask['displaced'] = $owned === null
+            || (int)$owned['id'] === (int)$row['id'] ? null : $owned['name'];
+        if ($scope === 'org') {
+            $ask['affects'] = $this->__orgReaders($user);
+            return $ask;
+        }
+        $inForce = $this->AnalystProfile->resolveFor($user);
+        if (isset($inForce['AnalystProfile'])) {
+            $inForce = $inForce['AnalystProfile'];
+        }
+        $ask['in_force'] = $inForce === null
+            || (int)$inForce['id'] === (int)$row['id'] ? null : $inForce['name'];
+        return $ask;
+    }
+
+    /**
+     * @param string $uuid
+     * @return array|null The profile's id and name
+     */
+    private function __namedBy($uuid)
+    {
+        $profile = $this->AnalystProfile->find('first', array(
+            'conditions' => array('AnalystProfile.uuid' => $uuid),
+            'fields' => array('AnalystProfile.id', 'AnalystProfile.name'),
+            'recursive' => -1,
+        ));
+        return empty($profile) ? null : $profile['AnalystProfile'];
+    }
+
     private function __confirm(array $data, array $form)
     {
         if ($this->_isRest()) {

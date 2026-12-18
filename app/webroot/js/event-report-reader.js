@@ -83,17 +83,28 @@
         return /^(gantt|sequenceDiagram|classDiagram|stateDiagram|erDiagram|journey|pie|mindmap|timeline|flowchart|graph (TB|BT|RL|LR|TD))\b/.test(first);
     }
 
+    // Twin of partialEscapeHtml() in markdownEditor/markdownEditor.js. A <
+    // stays only where it cannot open markup: in arrows and in <br>.
+    function escapeMermaid(source) {
+        return source.replace(/<(?![-=.|<]|br\s*\/?>)/gi, '&lt;');
+    }
+
     var mermaidSeq = 0;
     function drawMermaid(root) {
         var blocks = Array.prototype.filter.call(root.querySelectorAll('pre > code'), isMermaid);
         if (!blocks.length) return Promise.resolve();
         return loadMermaid().then(function (mermaid) {
             var dark = document.documentElement.getAttribute('data-misp-mode') === 'dark';
-            mermaid.initialize({ startOnLoad: false, theme: dark ? 'dark' : 'neutral' });
+            mermaid.initialize({
+                startOnLoad: false,
+                theme: dark ? 'dark' : 'neutral',
+                suppressErrorRendering: true
+            });
             return blocks.reduce(function (chain, code) {
                 return chain.then(function () {
                     var id = 'eo-mermaid-' + (++mermaidSeq);
-                    return mermaid.mermaidAPI.render(id, code.textContent).then(function (out) {
+                    var source = escapeMermaid(code.textContent);
+                    return mermaid.render(id, source).then(function (out) {
                         var div = document.createElement('div');
                         div.className = 'mermaid eo-mermaid';
                         div.innerHTML = out.svg;

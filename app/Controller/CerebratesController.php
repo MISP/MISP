@@ -45,7 +45,7 @@ class CerebratesController extends AppController
         $dropdownData = [
             'org_id' => $orgs
         ];
-        if ($this->theme === "Overmind" && $this->request->is('ajax')) {
+        if (!$this->_isRest() && $this->request->is('ajax')) {
             $this->layout = false;
         }
         $this->set(compact('dropdownData'));
@@ -71,7 +71,7 @@ class CerebratesController extends AppController
         $dropdownData = [
             'org_id' => $orgs
         ];
-        if ($this->theme === "Overmind" && $this->request->is('ajax')) {
+        if ($this->request->is('ajax')) {
             $this->layout = false;
         }
         $this->set(compact('dropdownData'));
@@ -148,7 +148,7 @@ class CerebratesController extends AppController
             $this->set('question', __('Are you sure you want to download and add / update the remote organisations from the Cerebrate node?'));
             $this->set('actionName', __('Pull all'));
             $this->layout = false;
-            if($this->theme === "Overmind"){
+            if (!$this->_isRest()) {
                 $this->render('ajax/cerebratePullConfirmationForm');
             } else {
                 $this->render('/genericTemplates/confirm');
@@ -192,7 +192,7 @@ class CerebratesController extends AppController
             $this->set('question', __('Are you sure you want to download and add / update the remote sharing group from the Cerebrate node?'));
             $this->set('actionName', __('Pull all'));
             $this->layout = false;
-            if($this->theme === "Overmind"){
+            if (!$this->_isRest()) {
                 $this->render('ajax/cerebratePullConfirmationForm');
             } else {
                 $this->render('/genericTemplates/confirm');
@@ -268,7 +268,7 @@ class CerebratesController extends AppController
             $this->set('question', __('Are you sure you want to download and add / update the remote organisation?'));
             $this->set('actionName', __('Download'));
             $this->layout = false;
-            if($this->theme === "Overmind"){
+            if (!$this->_isRest()) {
                 $this->render('ajax/cerebratePullConfirmationForm');
             } else {
                 $this->render('/genericTemplates/confirm');
@@ -344,7 +344,7 @@ class CerebratesController extends AppController
             $this->set('question', __('Are you sure you want to download and add / update the remote sharing group?'));
             $this->set('actionName', __('Download'));
             $this->layout = false;
-            if($this->theme === "Overmind"){
+            if (!$this->_isRest()) {
                 $this->render('ajax/cerebratePullConfirmationForm');
             } else {
                 $this->render('/genericTemplates/confirm');

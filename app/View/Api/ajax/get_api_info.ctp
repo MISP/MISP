@@ -1,41 +1,33 @@
-<div class="dashboard_element">
-    <h4 class="blue bold">API info</h4>
+<?php if (!empty($api_info['description'])): ?>
+    <div class="d-flex align-items-center justify-content-between mb-2">
+        <h6 class="mb-0 fw-bold text-accent">
+            <?= __('Description') ?>
+        </h6>
+    </div>
+    <p class="text-muted small mb-3">
+        <?= h($api_info['description']) ?>
+    </p>
+
     <?php
-        foreach ($api_info as $key => $value) {
-            if (!empty($value)) {
-                if (is_array($value)) {
-                    foreach ($value as $k => $v) {
-                        $value[$k] = h($v);
-                    }
-                    if (isset($value['OR']) || isset($value['AND']) || isset($value['NOT'])) {
-                        $temp = array();
-                        foreach ($value as $k => $v) {
-                            $temp[] = $k . ': ' . implode(', ', $v);
-                        }
-                        $value = $temp;
-                    }
-                    $temp = array();
-                    foreach ($value as $k => $field) {
-                        $fieldName = $field;
-                        $infoHtml = '';
-                        if ($key === 'mandatory' || $key === 'optional') {
-                            if (is_array($field)) {
-                                foreach($field as $subfield) {
-                                    $infoHtml .= '<i id="infofield-'. $subfield .'" class="fa fa-info restclient-infofield" style="margin-left: 5px; width: 12px; height: 12px;"></i>';
-                                }
-                                $fieldName = $k;
-                            } else {
-                                $infoHtml = '<i id="infofield-'. $field .'" class="fa fa-info restclient-infofield" style="margin-left: 5px; width: 12px; height: 12px;"></i>';
-                            }
-                        }
-                        $temp[] = $fieldName . $infoHtml;
-                    }
-                    $value = implode('<br>', $temp);
-                } else {
-                    $value = h($value);
-                }
-                echo sprintf('<span class=blue>%s</span>:<br><div style="padding-left:10px;">%s</div>', ucfirst(h($key)), $value);
-            }
+        $operationId = null;
+        if (!empty($api_info['operationId'])) {
+            $operationId = $api_info['operationId'];
+        } else {
+            echo '<div class="text-muted small alert alert-warning" role="alert">';
+            echo __('OpenAPI documentation is not available for this endpoint');
+            echo '</div>';
         }
+
+        $openapiUrl = $baseurl . '/api/openapi#operation/' . $operationId;
     ?>
-</div>
+
+    <?php if (!empty($operationId)): ?>
+        <a href="<?= h($openapiUrl) ?>"
+            target="_blank"
+            class="btn btn-sm btn-outline-primary w-100">
+            <i class="fas fa-book-open me-1"></i>
+            <?= __('View in OpenAPI documentation') ?>
+        </a>
+    <?php endif; ?>
+
+<?php endif; ?>

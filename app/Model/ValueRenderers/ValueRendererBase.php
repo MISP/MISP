@@ -159,6 +159,13 @@ abstract class ValueRendererBase
      */
     const PRODUCER_NONE = 'none';
 
+    /**
+     * The most rows a full drawing lists. prepare() keeps every row, so
+     * counts and the signals reading its data see the whole answer; the
+     * templates list this many and say how many they left out.
+     */
+    const LIST_CAP = 200;
+
     /** The shape id, unique across the instance. */
     public $id = 'to-override';
 
@@ -171,6 +178,24 @@ abstract class ValueRendererBase
      * one of them.
      */
     public $templates = array();
+
+    /** Who answers in this shape, by the names a reader knows them by. */
+    public $vendors = array();
+
+    /**
+     * The enrichment modules known to answer with these templates, from
+     * the `objects` misp-modules declares. A signal grades through it
+     * (`ValueSignalBase::$graded_shapes`). An empty Overview slot reads
+     * the service's own declarations first and this list for a module
+     * that declares none.
+     */
+    public $modules = array();
+
+    /**
+     * Grade only the modules in `$modules`, whatever others declare:
+     * for a shape whose score reads one field of its template.
+     */
+    public $gradesListedModulesOnly = false;
 
     /**
      * Element paths for the two renderings, relative to the theme's
@@ -186,11 +211,10 @@ abstract class ValueRendererBase
      * missing. One of the `PRODUCER_*` words.
      *
      * This is a fact about the modules ecosystem rather than about
-     * this instance, and it is deliberately not a list of module
-     * names — that would be the roster this design refuses. What it is
-     * for is the editor: a profile ranking a shape nothing can emit
-     * gets an empty slot, and the reader is owed the reason at
-     * declaration time rather than a blank widget at read time.
+     * this instance. What it is for is the editor: a profile ranking a
+     * shape nothing can emit gets an empty slot, and the reader is owed
+     * the reason at declaration time rather than a blank widget at read
+     * time.
      */
     public $producer = self::PRODUCER_TODAY;
 
@@ -350,6 +374,104 @@ abstract class ValueRendererBase
      * @return array The view's data
      */
     abstract public function prepare(array $objects, array $attributes);
+
+    /**
+     * The one fact this shape headlines, as each module gave it, so a
+     * reader sees whether the sources agree. Null for a shape that lists
+     * rather than states one thing.
+     *
+     * @param array $prepared This renderer's `prepare()` output
+     * @return array|null `fact`, `state` (`single`, `agree`, `split`),
+     *     `values` [`value`, `label`, `modules`]
+     */
+    public function agreement(array $prepared)
+    {
+        return null;
+    }
+
+    /**
+     * Groups what each module said by the value it gave.
+     *
+     * @param string $fact What the values are, for a label
+     * @param array $said [value, label, module] per module and value
+     * @return array|null As `agreement()`, null when nobody said anything
+     */
+    protected function agreementOf($fact, array $said)
+    {
+        $values = array();
+        $modules = array();
+        foreach ($said as $one) {
+            list($value, $label, $module) = $one;
+            if ($value === null || $value === '' || $module === null) {
+                continue;
+            }
+            $key = (string)$value;
+            if (!isset($values[$key])) {
+                $values[$key] = array(
+                    'value' => $key,
+                    'label' => (string)$label,
+                    'modules' => array(),
+                );
+            }
+            if (!in_array($module, $values[$key]['modules'], true)) {
+                $values[$key]['modules'][] = $module;
+            }
+            $modules[$module] = true;
+        }
+        if (empty($values)) {
+            return null;
+        }
+        $state = 'single';
+        if (count($values) > 1) {
+            $state = 'split';
+        } elseif (count($modules) > 1) {
+            $state = 'agree';
+        }
+        return array(
+            'fact' => $fact,
+            'state' => $state,
+            'values' => array_values($values),
+        );
+    }
+
+    /**
+     * One made-up answer, for the profile editor to show what this shape
+     * looks like with no value in hand. Its values never name a real host.
+     *
+     * @return array `objects` (as sampleObject() builds them) and
+     *         optionally `facts`, as prepare() takes them; empty for none
+     */
+    public function sample()
+    {
+        return array();
+    }
+
+    /**
+     * @param string $module The module that would send it
+     * @param string $template
+     * @param array $relations relation => value, or a list of values
+     * @param int $age Seconds since it was asked
+     * @return array
+     */
+    protected function sampleObject($module, $template, array $relations,
+        $age = 0
+    ) {
+        $attributes = array();
+        foreach ($relations as $relation => $values) {
+            foreach ((array)$values as $value) {
+                $attributes[] = array(
+                    'relation' => $relation,
+                    'value' => (string)$value,
+                );
+            }
+        }
+        return array(
+            'name' => $template,
+            'module' => $module,
+            'ran_at' => time() - $age,
+            'attributes' => $attributes,
+        );
+    }
 
     /**
      * The first value of a relation on one object, or null.

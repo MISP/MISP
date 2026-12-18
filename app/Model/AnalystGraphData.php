@@ -3,6 +3,8 @@ App::uses('AppModel', 'Model');
 App::uses('AnalystData', 'Model');
 App::uses('AnalystGraphDocumentTool', 'Tools');
 App::uses('ValueUrlTool', 'Tools/ValueIntelligence');
+App::uses('ValueTypeGuessTool', 'Tools/ValueIntelligence');
+App::uses('StandaloneObject', 'Model');
 
 /**
  * An analyst graph as one user sees it: the nodes they may read, their
@@ -57,6 +59,10 @@ class AnalystGraphData extends AppModel
             }
         }
         $events = $this->events($user, $uuids['Event'], $objects, $attributes);
+        $standalone = $this->inOrder(
+            $this->model('StandaloneObject')->records($uuids[AnalystGraphDocumentTool::STANDALONE]),
+            $uuids[AnalystGraphDocumentTool::STANDALONE]
+        );
 
         $document = AnalystGraphDocumentTool::withNodes($document, $visible);
         $document['view'] = (object)($document['view'] ?? []);
@@ -67,6 +73,7 @@ class AnalystGraphData extends AppModel
             'Attribute' => $attributes,
             'GalaxyCluster' => $clusters,
             'Value' => $values,
+            'StandaloneObject' => $standalone,
             'events' => $events ?: new stdClass(),
             'ui_priorities' => $priorities ?: new stdClass(),
             'edges' => $this->edges($user, $uuids['Event'], $objects, $attributes, $clusters, $values, $events, $this->answersOf($drawn)),
@@ -129,7 +136,7 @@ class AnalystGraphData extends AppModel
         $index = [];
         foreach (array_slice($payload['document']['nodes'], 0, self::THUMBNAIL_BUDGET) as $node) {
             $key = AnalystGraphDocumentTool::nodeKey($node);
-            if (isset($parent[$key])) {
+            if (isset($parent[$key]) || !empty($node['hidden'])) {
                 continue;
             }
             $thumb = ['key' => $key, 'type' => $node['type']];
@@ -575,7 +582,7 @@ class AnalystGraphData extends AppModel
                 continue;
             }
             $kept = $storedAnswers[$uuid];
-            foreach (['x', 'y', 'pinned', 'collapsed'] as $field) {
+            foreach (['x', 'y', 'pinned', 'collapsed', 'hidden'] as $field) {
                 unset($kept[$field]);
                 if (array_key_exists($field, $node)) {
                     $kept[$field] = $node[$field];
@@ -826,6 +833,55 @@ class AnalystGraphData extends AppModel
                 break;
         }
         return $out;
+    }
+
+    /**
+     * The organisation that created a graph target, when the user can read
+     * the target.
+     *
+     * @param array $user
+     * @param string $type One of Graph::VALID_TARGETS
+     * @param string $uuid
+     * @return string|null The organisation's uuid, lowercase
+     */
+    public function targetCreator(array $user, $type, $uuid)
+    {
+        $spellings = array_values(array_unique([$uuid, strtolower($uuid), strtoupper($uuid)]));
+        $orgcId = null;
+        switch ($type) {
+            case 'Event':
+                $rows = $this->model('Event')->fetchSimpleEvents($user, [
+                    'conditions' => ['Event.uuid' => $spellings],
+                ]);
+                $orgcId = $rows[0]['Event']['orgc_id'] ?? null;
+                break;
+            case 'GalaxyCluster':
+                $rows = $this->model('GalaxyCluster')->fetchGalaxyClusters($user, [
+                    'conditions' => ['GalaxyCluster.uuid' => $spellings],
+                    'fields' => ['GalaxyCluster.id', 'GalaxyCluster.orgc_id'],
+                    'contain' => [],
+                ]);
+                $orgcId = $rows[0]['GalaxyCluster']['orgc_id'] ?? null;
+                break;
+            case 'Collection':
+                $Collection = $this->model('Collection');
+                $row = $Collection->find('first', [
+                    'conditions' => ['AND' => [['Collection.uuid' => $spellings], $Collection->buildConditions($user)]],
+                    'fields' => ['Collection.orgc_id'],
+                    'recursive' => -1,
+                ]);
+                $orgcId = $row['Collection']['orgc_id'] ?? null;
+                break;
+        }
+        if (empty($orgcId)) {
+            return null;
+        }
+        $org = $this->model('Organisation')->find('first', [
+            'conditions' => ['Organisation.id' => $orgcId],
+            'fields' => ['Organisation.uuid'],
+            'recursive' => -1,
+        ]);
+        return isset($org['Organisation']['uuid']) ? strtolower($org['Organisation']['uuid']) : null;
     }
 
     private function uuidsByType(array $nodes)
@@ -1085,20 +1141,48 @@ class AnalystGraphData extends AppModel
     }
 
     /**
-     * The values of these answers that MISP holds where the user can see
-     * them: the "already in MISP" chips, recomputed for each reader.
+     * The values of these answers and standalone objects that MISP holds
+     * where the user can see them: the "already in MISP" chips, recomputed
+     * for each reader.
      *
      * @param array $user
      * @param array $nodes Visible nodes
+     * @param array $standalone Standalone object records, as resolve() gives them
      * @return string[]
      */
-    public function knownAnswerValues(array $user, array $nodes)
+    public function knownAnswerValues(array $user, array $nodes, array $standalone = [])
     {
-        $answers = $this->answersOf($nodes);
-        if (empty($answers)) {
+        $contents = array_column($this->answersOf($nodes), 'content');
+        foreach ($standalone as $record) {
+            $contents[] = StandaloneObject::content($record);
+        }
+        if (empty($contents)) {
             return [];
         }
-        return $this->model('ValueIntelligence')->knownAnswerValues($user, array_column($answers, 'content'));
+        return $this->model('ValueIntelligence')->knownAnswerValues($user, $contents);
+    }
+
+    /**
+     * Each value with the types it reads as, the freetext reading the
+     * Enrichment tab gives a value no occurrence types, so a graph can
+     * offer enriching it.
+     *
+     * @param array $values As resolve() gives them
+     * @return array The same, each with `read_types`
+     */
+    public function withReadTypes(array $values)
+    {
+        if (empty($values)) {
+            return $values;
+        }
+        $warninglist = $this->model('Warninglist');
+        $tlds = $warninglist->fetchTLDLists();
+        $vendors = $warninglist->fetchSecurityVendorDomains();
+        $types = array_map('strval', array_keys($this->model('MispAttribute')->typeDefinitions));
+        foreach ($values as $i => $value) {
+            $values[$i]['read_types'] = ValueTypeGuessTool::read($value['value'], $types, $tlds, $vendors);
+        }
+        return $values;
     }
 
     /**

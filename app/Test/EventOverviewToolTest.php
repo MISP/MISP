@@ -254,6 +254,15 @@ class EventOverviewToolTest extends TestCase
         $this->assertSame('Loader_Strings', EventOverviewTool::ruleName('yara', "import \"pe\"\nrule Loader_Strings {\n}", ''));
         $this->assertSame('Suspicious PowerShell', EventOverviewTool::ruleName('sigma', "title: Suspicious PowerShell\nstatus: test", ''));
         $this->assertSame('fallback', EventOverviewTool::ruleName('zeek', 'event x() {}', 'fallback'));
+        $this->assertSame('CISA_251186_02', EventOverviewTool::ruleName(
+            'yara',
+            "'namespace'='x.yara' rule_name=CISA_251186_02 rule_content=rule CISA_251186_02 : BRICKSTORM backdoor\n{\n}",
+            ''
+        ));
+        $long = EventOverviewTool::ruleName('zeek', 'event x() {}', str_repeat("A long\ndescription. ", 500));
+        $this->assertSame(80, mb_strlen($long));
+        $this->assertStringEndsWith('…', $long);
+        $this->assertStringNotContainsString("\n", $long);
     }
 
     public function testNarrowerScope(): void
@@ -363,5 +372,17 @@ class EventOverviewToolTest extends TestCase
         $scale = ValueStatsTool::timeScale($histogram);
         $this->assertArrayNotHasKey(0, $scale);
         $this->assertSame(['Oct'], array_values(array_filter($scale)));
+    }
+
+    public function testShortMonthlyAxisNamesQuartersAndTheYear(): void
+    {
+        $histogram = ValueStatsTool::timeHistogram(
+            ['from' => '2025-05-26', 'to' => '2026-11-17'],
+            ['2025-12-01' => 66]
+        );
+        $this->assertSame('month', $histogram['unit']);
+        $this->assertCount(19, $histogram['bars']);
+        $scale = ValueStatsTool::timeScale($histogram);
+        $this->assertSame(['Jul', 'Oct', 'Jan 2026', 'Apr', 'Jul'], array_values(array_filter($scale)));
     }
 }

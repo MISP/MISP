@@ -46,7 +46,7 @@ class NavbarHelper extends AppHelper {
         'cerebrates'             => 'sync',
         'taxiiservers'           => 'sync',
         'sightingdb'             => 'sync',
-        'servers'                => ['default' => 'sync', 'serversettings' => 'administration', 'eventblockrule' => 'administration'],
+        'servers'                => ['default' => 'sync', 'serversettings' => 'administration', 'eventblockrule' => 'administration', 'ondemandaction' => 'administration', 'updateprogress' => 'administration'],
         // Administration
         'organisations'      => 'administration',
         'roles'              => 'administration',
@@ -68,6 +68,8 @@ class NavbarHelper extends AppHelper {
             'statistics'    => 'datapoints',
             'terms'         => 'resources',
             'registrations' => 'administration',
+            'verifygpg' => 'administration',
+            'verifycertificate' => 'administration',
         ],
         // Logs
         'logs'        => 'logs',
@@ -530,7 +532,7 @@ class NavbarHelper extends AppHelper {
                         'controller' => 'cerebrates',
                         'action' => 'index',
                         'requirement' => $this->Acl->canAccess('cerebrates', 'index'),
-                        'icon' => 'fas fa-network-wired'
+                        'icon' => 'fas fa-brain'
                     ],
                     [
                         'label' => __('TAXII Servers'),
@@ -831,6 +833,15 @@ class NavbarHelper extends AppHelper {
                 'requirement' => $this->Acl->canAccess('api', 'rest'),
                 'icon' => 'fas fa-terminal',
             ],
+            [
+                'type' => 'group',
+                'label' => __('MispQL Console'),
+                'url' => $baseurl . '/mispql',
+                'controller' => 'mispql',
+                'action' => 'index',
+                'requirement' => $this->Acl->canAccess('mispql', 'index'),
+                'icon' => 'fas fa-magnifying-glass-chart',
+            ],
             ['divider' => true, 'requirement' => $this->Acl->canAccess('events', 'automation')],
             [
                 'type' => 'group',
@@ -870,6 +881,13 @@ class NavbarHelper extends AppHelper {
                 'action' => 'categories_and_types',
                 'icon' => 'fas fa-table-list'
             ],
+            [
+                'label' => __('Terms & Conditions'),
+                'url' => $baseurl . '/users/terms',
+                'controller' => 'users',
+                'action' => 'terms',
+                'icon' => 'fas fa-file-contract'
+            ],
             ['divider' => true],
             [
                 'label' => __('Server PGP public key'),
@@ -888,14 +906,6 @@ class NavbarHelper extends AppHelper {
                     && is_file($smimeCertificate)
                     && is_readable($smimeCertificate),
             ],
-            ['divider' => true],
-            [
-                'type' => 'group',
-                'label' => __('Themes'),
-                'icon' => 'fas fa-palette',
-                'requirement' => !empty($context['themesEnabled']),
-                'children' => $this->buildThemesMenu($context)
-            ]
         ];
         return [
                 'type' => 'root',
@@ -904,29 +914,6 @@ class NavbarHelper extends AppHelper {
                 'icon' => 'fas fa-circle-info',
                 'children' => $resourcesChildren
         ];
-    }
-
-    private function buildThemesMenu(array $context)
-    {
-        extract($context);
-
-        $themes = $context['themes'] ?? [];
-        $theme = $context['theme'] ?? null;
-
-        $items = [];
-
-        foreach ($themes as $tObj) {
-
-            $items[] = [
-                'type' => 'theme',
-                'label' => $tObj->label,
-                'theme' => $tObj->name,
-                'description' => $tObj->description ?? '',
-                'on' => $theme === $tObj->name
-            ];
-        }
-
-        return $items;
     }
 
     /**
@@ -973,14 +960,16 @@ class NavbarHelper extends AppHelper {
      */
     private function buildIntelGraphItem(array $context)
     {
-        $graph = $context['intelGraph']['active'] ?? null;
+        $collection = $context['intelGraph']['active']['Collection'] ?? null;
         return [
             'type' => 'intelGraph',
             'id' => 'intel-graph',
             'requirement' => !empty($context['intelGraph']),
-            'label' => $graph ? $graph['name'] : __('No workspace'),
-            'count' => $graph ? (int)$graph['node_count'] : null,
-            'title' => __('Workspace'),
+            'label' => $collection ? $collection['name'] : __('No workspace'),
+            'count' => $collection ? (int)$collection['element_count'] : null,
+            'shared' => $collection && !empty($collection['distribution']),
+            'pending' => $collection && !empty($collection['withheld']),
+            'title' => $collection ? __('Workspace: %s (collection)', $collection['name']) : __('No workspace'),
             'icon' => 'misp-icon misp-icon-analyst-graph misp-simple',
         ];
     }
@@ -1067,11 +1056,20 @@ class NavbarHelper extends AppHelper {
                 'icon' => $user_icon
             ],
             [
+                'label' => __('Periodic summary'),
+                'url' => $baseurl . '/users/viewPeriodicSummary/daily',
+                'controller' => 'users',
+                'action' => 'viewPeriodicSummary',
+                'icon' => 'fas fa-envelope-open-text'
+            ],
+            ['divider' => true],
+            [
                 'label' => __('Log out'),
                 'url' => $baseurl . '/users/logout',
                 'controller' => 'users',
                 'action' => 'logout',
-                'icon' => 'fas fa-right-from-bracket'
+                'icon' => 'fas fa-right-from-bracket',
+                'requirement' => empty(Configure::read('Plugin.CustomAuth_disable_logout')),
             ]
         ]);
 

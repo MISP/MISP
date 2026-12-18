@@ -50,6 +50,8 @@ class EnrichmentRegistrationAge extends ValueSignalBase
 
     public $tab = 'enrichment';
 
+    public $graded_shapes = array('registration');
+
     public function __construct()
     {
         $this->description = __(
@@ -147,7 +149,16 @@ class EnrichmentRegistrationAge extends ValueSignalBase
         );
     }
 
-    public function evaluate(array $context, array $config)
+    /**
+     * Every registration reading the held answers carry, with the
+     * module, its grade and factor, and the thresholds they were read
+     * against.
+     *
+     * @param array $context
+     * @param array $config
+     * @return array `readings` and `thresholds`, or null with nothing to read
+     */
+    public function readings(array $context, array $config)
     {
         $runs = isset($context['enrichment']['runs'])
             && is_array($context['enrichment']['runs'])
@@ -158,7 +169,8 @@ class EnrichmentRegistrationAge extends ValueSignalBase
         if (empty($runs) || empty($firstReport) || $value === '') {
             return null;
         }
-        $drawn = ValueRendererTool::drawFor($runs);
+        $drawn = ValueRendererTool::drawFor($runs, array(),
+            $this->graded_shapes);
         if (empty($drawn['registration']['data']['records'])) {
             return null;
         }
@@ -168,9 +180,7 @@ class EnrichmentRegistrationAge extends ValueSignalBase
         );
         $factors = $context['enrichment']['trust']['factors'] ?? array();
         $grades = $context['enrichment']['trust']['grades'] ?? array();
-
-        $graded = array();
-        $ungraded = array();
+        $readings = array();
         foreach ($drawn['registration']['data']['records'] as $record) {
             $reading = RegistrationRenderer::readingOf(
                 $record,
@@ -182,12 +192,25 @@ class EnrichmentRegistrationAge extends ValueSignalBase
                 continue;
             }
             $module = (string)($record['module'] ?? '');
-            $reading += array(
+            $readings[] = $reading + array(
                 'module' => $module,
                 'ran_at' => (int)($record['ran_at'] ?? 0),
                 'factor' => (float)($factors[$module] ?? 0.0),
                 'grade' => $grades[$module] ?? null,
             );
+        }
+        return array('readings' => $readings, 'thresholds' => $thresholds);
+    }
+
+    public function evaluate(array $context, array $config)
+    {
+        $read = $this->readings($context, $config);
+        if ($read === null) {
+            return null;
+        }
+        $graded = array();
+        $ungraded = array();
+        foreach ($read['readings'] as $reading) {
             if ($reading['factor'] > 0.0) {
                 $graded[] = $reading;
             } else {
@@ -237,6 +260,8 @@ class EnrichmentRegistrationAge extends ValueSignalBase
             $context,
             $this->stampAsOf($chosen['ran_at'], $context)
         );
+        $row['module'] = $chosen['module'];
+        $row['shape'] = 'registration';
         if ($young) {
             // Left out of the dispute check: it supports, never contests.
             $row['voice'] = true;
@@ -358,7 +383,7 @@ class EnrichmentRegistrationAge extends ValueSignalBase
      */
     private function aside(array $reading, $reason, $kind, $why)
     {
-        return array(
+        $note = array(
             'title' => sprintf(
                 __('%1$s · registered %2$s'),
                 $reading['module'],
@@ -370,5 +395,12 @@ class EnrichmentRegistrationAge extends ValueSignalBase
             'source' => 'enrichment',
             'id' => $this->id,
         );
+        if ($kind === 'ungraded') {
+            $note['setting'] = array(
+                'section' => 'reference',
+                'item' => 'module_trust',
+            );
+        }
+        return $note;
     }
 }

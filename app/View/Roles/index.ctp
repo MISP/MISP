@@ -1,177 +1,186 @@
 <?php
-$fields = [
-    [
-        'name' => __('ID'),
-        'sort' => 'Role.id',
-        'data_path' => 'Role.id'
-    ],
-    [
-        'name' => __('Default'),
-        'data_path' => 'Role.default',
-        'element' => 'toggle',
-        'url' => '/admin/roles/set_default',
-        'url_params_data_paths' => ['Role.id'],
-        'checkbox_class' => 'defaultRoleCheckbox',
-        'beforeHook' => "$('.defaultRoleCheckbox').prop('checked', false); $(this).prop('checked', true);",
-        'requirement' => $isSiteAdmin,
-    ],
-    [
-        'name' => __('Default'),
-        'data_path' => 'Role.default',
-        'element' => 'boolean',
-        'colors' => true,
-        'requirement' => !$isSiteAdmin,
-    ],
-    [
-        'name' => __('Name'),
-        'sort' => 'Role.name',
-        'data_path' => 'Role.name'
-    ],
-    [
-        'name' => __('Permission'),
-        'sort' => 'Role.permission',
-        'element' => 'custom',
-        'function' => function (array $row) use ($options) {
-            return $options[$row['Role']['permission']];
-        }
-    ]
+// Header section
+$headerTitle = __('Roles');
+$headerDescription = __('Instance specific permission roles.');
+
+$headerActions = [];
+if ($isSiteAdmin) {
+    $headerActions[] = [
+        'type' => 'modal',
+        'label' => __('Add role'),
+        'icon' => 'plus',
+        'url' => $baseurl . '/admin/roles/add'
+    ];
+}
+
+$this->set('headerTitle', $headerTitle);
+$this->set('headerDescription', $headerDescription);
+$this->set('headerActions', $headerActions);
+
+$userCounts = $roleUserCounts ?? null;
+
+$fields = [];
+
+$fields[] = [
+    'element' => 'checkbox',
+    'data_path' => 'Role.id',
+    'card_section' => 'selector',
 ];
 
-foreach ($permFlags as $k => $permFlag) {
+$fields[] = [
+    'name' => __('ID'),
+    'sort' => 'Role.id',
+    'data_path' => 'Role.id',
+    'element' => 'id',
+    'url' => $baseurl . '/roles/view/%id%',
+    'display_in' => ['table']
+];
+
+$fields[] = [
+    'name' => __('Name'),
+    'sort' => 'Role.name',
+    'data_path' => 'Role',
+    'element' => 'role_name',
+    'permFlags' => $permFlags,
+    'display_in' => ['table']
+];
+
+$fields[] = [
+    'name' => __('Users'),
+    'header_title' => __('Users holding the role'),
+    'requirement' => $isSiteAdmin && $userCounts !== null,
+    'element' => 'custom',
+    'function' => function (array $row) use ($userCounts, $baseurl) {
+        $id = (int)$row['Role']['id'];
+        $n = (int)($userCounts[$id] ?? 0);
+        $inner = '<i class="fas fa-users" aria-hidden="true"></i><b>' . h($n) . '</b>';
+        return $n
+            ? sprintf('<a class="rlk-count" href="%s" title="%s">%s</a>', h($baseurl . '/admin/users/index/searchrole:' . $id), h(__('Show these users')), $inner)
+            : '<span class="rlk-count is-zero">' . $inner . '</span>';
+    },
+    'display_in' => ['table']
+];
+
+$fields[] = [
+    'name' => __('Access Level'),
+    'sort' => 'Role.permission',
+    'data_path' => 'Role',
+    'element' => 'role_access_level',
+    'levels' => $options,
+    'display_in' => ['table']
+];
+
+$fields[] = [
+    'name' => __('Permissions'),
+    'header_title' => __('One dot per permission, by family: access, sync, content, sharing, analysis'),
+    'data_path' => 'Role',
+    'element' => 'role_permissions',
+    'permFlags' => $permFlags,
+    'display_in' => ['table']
+];
+
+$limitDefaults = [$default_memory_limit ?? '', $default_max_execution_time ?? ''];
+$limitColumns = [
+    'memory' => [__('Memory'), __('Memory limit'), 'Role.memory_limit'],
+    'time' => [__('Runtime'), __('Maximum execution time'), 'Role.max_execution_time'],
+    'rate' => [__('Searches'), __('Searches per 15 minutes'), 'Role.rate_limit_count'],
+    'restsearch' => [__('restSearch'), __('Maximum number of attributes returned by restSearch calls. For Objects and Events, this limit is divided by 3 and 10 respectively. If undefined, the server default is used.'), 'Role.restsearch_limit_result'],
+];
+foreach ($limitColumns as $limit => [$name, $title, $sort]) {
     $fields[] = [
-        'name' => $isAdmin ? $permFlag['text'] : Inflector::Humanize(substr($k, 5)),
-        'header_title' => $permFlag['title'],
-        'sort' => 'Role.' . $k,
-        'data_path' => 'Role.' . $k,
-        'element' => 'boolean',
-        'rotate_header' => $isAdmin,
-        'class' => $isAdmin ? 'rotate' : '',
-        'colors' => true,
+        'name' => $name,
+        'header_title' => $title,
+        'sort' => $sort,
+        'requirement' => $isAdmin,
+        'data_path' => 'Role',
+        'element' => 'role_limit',
+        'limit' => $limit,
+        'defaults' => $limitDefaults,
+        'display_in' => ['table']
     ];
 }
 
 $fields[] = [
-    'name' => __('Memory Limit'),
-    'sort' => 'Role.memory_limit',
-    'data_path' => 'Role.memory_limit',
-    'decorator' => function ($value) use ($default_memory_limit) {
-        return empty($value) ? $default_memory_limit : h($value);
-    },
-    'requirement' => $isAdmin,
+    'name' => __('Actions'),
+    'element' => 'row_actions',
+    'data_path' => 'Role.id',
+    'card_section' => 'extra',
+    'actions' => array_values(array_filter([
+        [
+            'type' => 'navigate',
+            'label' => __('View'),
+            'icon' => 'eye',
+            'url' => $baseurl . '/roles/view/%id%',
+        ],
+        $isSiteAdmin ? [
+            'type' => 'modal',
+            'label' => __('Edit'),
+            'icon' => 'pen-to-square',
+            'url' => $baseurl . '/admin/roles/edit/%id%',
+        ] : null,
+        $isSiteAdmin ? [
+            'type' => 'postLink',
+            'label' => __('Set as default'),
+            'icon' => 'star',
+            'url' => $baseurl . '/admin/roles/set_default/%id%',
+            'requirement' => function ($row) {
+                return empty($row['Role']['default']);
+            },
+        ] : null,
+        $isSiteAdmin ? [
+            'type' => 'modal',
+            'label' => __('Delete'),
+            'icon' => 'trash',
+            'size' => 'md',
+            'url' => $baseurl . '/admin/roles/deleteSelection/%id%',
+            'class' => 'text-danger',
+        ] : null,
+    ])),
 ];
 
-$fields[] = [
-    'name' => __('Max execution time'),
-    'sort' => 'Role.max_execution_time',
-    'data_path' => 'Role.max_execution_time',
-    'decorator' => function ($value) use ($default_max_execution_time) {
-        return (empty($value) ? $default_max_execution_time : h($value)) . '&nbsp;s';
-    },
-    'requirement' => $isAdmin,
-];
-
-$fields[] = [
-    'name' => __('Searches / 15 mins'),
-    'sort' => 'Role.rate_limit_count',
-    'element' => 'custom',
-    'function' => function (array $row) {
-        $value = $row['Role']['rate_limit_count'];
-        if (!$row['Role']['enforce_rate_limit'] || empty($value)) {
-            return __('Unlimited');
-        } else {
-            return h($value);
-        }
-    },
-    'requirement' => $isAdmin,
-];
-
-$fields[] = [
-    'name' => __('Max result by restSearch'),
-    'header_title' => __('Maximum number of attributes returned by restSearch calls. For Objects and Events, this limit is divided by 3 and 10 respectively. If undefined, the server default is used.'),
-    'sort' => 'Role.restsearch_limit_result',
-    'element' => 'custom',
-    'function' => function (array $row) {
-        $default = (int) Configure::read('MISP.default_restsearch_limit');
-        $value = $row['Role']['restsearch_limit_result'];
-        if (is_null($value) && !$row['Role']['perm_site_admin']) {
-            if ($default == 0) {
-                return __('Undefined - Fallback to <strong>Server Default (Unlimited)</strong>');
-            } else {
-                return __('Undefined - Fallback to <strong>Server Default (%s)</strong>', h($default));
-            }
-        } else if (is_null($value) && $row['Role']['perm_site_admin']) {
-            return __('Undefined - Fallback to <strong>Unlimited as Site Admin<strong>', h($default));
-        }
-        return (empty($value) ? __('Unlimited') : h($value));
-    },
-    'requirement' => $isAdmin,
+$scaffoldFilterBar = [
+    'pull' => 'right',
+    'children' => [
+        [
+            'type' => 'search',
+            'button' => __('Filter'),
+            'placeholder' => __('Enter value to search'),
+            'name'        => 'name',
+            'mode'        => 'quickFilter',
+        ],
+    ],
 ];
 
 if ($isSiteAdmin) {
-    $actions = [
-        [
-            'url' => $baseurl . '/admin/roles/edit',
-            'url_params_data_paths' => ['Role.id'],
-            'icon' => 'edit',
-            'title' => __('Edit role'),
-        ],
-        [
-            'class' => 'modal-open',
-            'url' => "$baseurl/admin/roles/delete",
-            'url_params_data_paths' => ['Role.id'],
-            'icon' => 'trash',
-            'title' => __('Delete role'),
-        ]
-    ];
-} else {
-    $actions = [];
+    $scaffoldFilterBar['delete'] = '/deleteSelection';
+    $scaffoldFilterBar['delete_url'] = '/admin/roles/deleteSelection';
 }
 
-echo $this->element('genericElements/IndexTable/scaffold', [
+echo $this->element('genericElements/assetLoader', [
+    'css' => ['index-cards', 'roles-index'],
+    'js' => ['events-index-cards'],
+]);
+// The events index's cards and grid (index-cards.css) hang off .dk-index
+echo '<div class="dk-index rlk-index">';
+echo $this->element('genericElementsBS5/IndexTable/scaffold', [
     'scaffold_data' => [
         'data' => [
             'data' => $data,
-            'top_bar' => [
-                'pull' => 'right',
-                'children' => [
-                    [
-                        'type' => 'simple',
-                        'children' => [
-                            'data' => [
-                                'type' => 'simple',
-                                'text' => __('Add role'),
-                                'fa-icon' => 'plus',
-                                'class' => 'btn-primary modal-open',
-                                'url' => "$baseurl/admin/roles/add",
-                                'requirement' => $isSiteAdmin,
-                            ]
-                        ]
-                    ],
-                    [
-                        'type' => 'search',
-                        'button' => __('Filter'),
-                        'placeholder' => __('Enter value to search'),
-                        'searchKey' => 'quickFilter'
-                    ]
-                ]
+            'card_element' => 'Roles/index_card',
+            'card_params' => [
+                'permFlags' => $permFlags,
+                'levels' => $options,
+                'userCounts' => $userCounts,
+                'showLimits' => $isAdmin || $isSiteAdmin,
+                'defaultMemoryLimit' => $default_memory_limit ?? '',
+                'defaultMaxExecutionTime' => $default_max_execution_time ?? '',
             ],
+            'primary_id_path' => 'Role.id',
+            'row_dblclick_url' => $baseurl . '/roles/view/%id%',
+            'filter_bar' => $scaffoldFilterBar,
             'fields' => $fields,
-            'title' => empty($ajax) ? __('Roles') : false,
-            'description' => empty($ajax) ? __('Instance specific permission roles.') : false,
-            'actions' => $actions,
         ]
-    ]
+    ],
+    'item_url' => '/roles'
 ]);
-
-?>
-
-<style>
-    .table thead th {
-        position: unset;
-        top: 40px;
-        z-index: 10;
-        background-color: unset;
-        vertical-align: bottom;
-        border-bottom: none;
-    }
-</style>
+echo '</div>';

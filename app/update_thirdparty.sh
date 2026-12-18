@@ -9,7 +9,6 @@ BOOTSTRAP_COLORPICKER='2.0.0'  # Anything higher supports transparent color and 
 BOOTSTRAP_DATEPICKER='1.5.1'  # Need to try 1.6.X
 BOOTSTRAP_TIMEPICKER='0.3.0'  # Latest version working with Bootstrap 2.X
 BOOTSTRAP_TRANSITION='2.3.2'  # Latest 2.X bootstrap
-CAL_HEATMAP='3.6.0'
 
 
 TMP_DIR='temp/'
@@ -20,7 +19,6 @@ wget https://github.com/d3/d3/releases/download/v${D3JS}/d3.zip -O ${TMP_DIR}/d3
 wget http://jqueryui.com/resources/download/jquery-ui-${JQUERY_UI}.zip -O ${TMP_DIR}/jquery-ui.zip
 wget https://github.com/jdewit/bootstrap-timepicker/releases/download/v${BOOTSTRAP_TIMEPICKER}/bootstrap-timepicker.zip -O ${TMP_DIR}/bootstrap-timepicker.zip
 wget http://getbootstrap.com/${BOOTSTRAP_TRANSITION}/assets/bootstrap.zip -O ${TMP_DIR}/bootstrap.zip
-wget https://github.com/wa0x6e/cal-heatmap/archive/${CAL_HEATMAP}.zip -O ${TMP_DIR}/cal_heatmap.zip
 
 wget https://code.jquery.com/jquery-${JQUERY}.js -O webroot/js/jquery.js
 
@@ -51,10 +49,6 @@ mv -f ${TMP_DIR}/bootstrap/js/bootstrap.js webroot/js/bootstrap.js
 mv -f ${TMP_DIR}/bootstrap/css/bootstrap.css webroot/css/bootstrap.css
 mv -f ${TMP_DIR}/bootstrap/img/glyphicons-halflings-white.png webroot/img/glyphicons-halflings-white.png
 mv -f ${TMP_DIR}/bootstrap/img/glyphicons-halflings.png webroot/img/glyphicons-halflings.png
-
-unzip -o ${TMP_DIR}/cal_heatmap.zip -d ${TMP_DIR}
-mv -f ${TMP_DIR}/cal-heatmap-${CAL_HEATMAP}/cal-heatmap.js webroot/js/cal-heatmap.js
-mv -f ${TMP_DIR}/cal-heatmap-${CAL_HEATMAP}/cal-heatmap.css webroot/css/cal-heatmap.css
 
 
 rm -rf ${TMP_DIR}

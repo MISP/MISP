@@ -69,6 +69,22 @@ class Noticelist extends AppModel
         return $updated;
     }
 
+    /**
+     * @param int $id
+     * @return bool
+     */
+    public function quickDelete($id)
+    {
+        $result = $this->NoticelistEntry->deleteAll(
+            ['NoticelistEntry.noticelist_id' => $id],
+            false
+        );
+        if ($result) {
+            $result = $this->delete($id, false);
+        }
+        return $result;
+    }
+
     private function __updateList($list, $current)
     {
         $list['enabled'] = 0;
@@ -135,5 +151,57 @@ class Noticelist extends AppModel
             }
         }
         return $noticelist_triggers;
+    }
+
+    /**
+     * What the noticelists of an index page watch, from their rules: one
+     * query for the page, one more for the colours of the tags they suggest.
+     *
+     * @param array $noticelists rows as the index finds them
+     * @return array id => [rules, fields => [field => values], tags => [name => colour|null]]
+     */
+    public function indexFacts(array $noticelists)
+    {
+        $facts = [];
+        foreach ($noticelists as $noticelist) {
+            $facts[(int)$noticelist['Noticelist']['id']] = ['rules' => 0, 'fields' => [], 'tags' => []];
+        }
+        if (empty($facts)) {
+            return [];
+        }
+        $entries = $this->NoticelistEntry->find('all', [
+            'fields' => ['NoticelistEntry.noticelist_id', 'NoticelistEntry.data'],
+            'conditions' => ['NoticelistEntry.noticelist_id' => array_keys($facts)],
+            'order' => ['NoticelistEntry.id' => 'ASC'],
+        ]);
+        $names = [];
+        foreach ($entries as $entry) {
+            $id = (int)$entry['NoticelistEntry']['noticelist_id'];
+            $data = (array)($entry['NoticelistEntry']['data'] ?? []);
+            $facts[$id]['rules']++;
+            foreach ((array)($data['field'] ?? []) as $field) {
+                // an object's meta-category is matched against the same values as a category
+                $field = $field === 'meta-category' ? 'category' : (string)$field;
+                foreach ((array)($data['value'] ?? []) as $value) {
+                    $facts[$id]['fields'][$field][(string)$value] = true;
+                }
+            }
+            foreach ((array)($data['tags'] ?? []) as $tag) {
+                $facts[$id]['tags'][(string)$tag] = null;
+                $names[(string)$tag] = true;
+            }
+        }
+        $colours = empty($names) ? [] : ClassRegistry::init('Tag')->find('list', [
+            'fields' => ['Tag.name', 'Tag.colour'],
+            'conditions' => ['Tag.name' => array_map('strval', array_keys($names))],
+        ]);
+        foreach ($facts as &$fact) {
+            $fact['fields'] = array_map('array_keys', $fact['fields']);
+            foreach ($fact['tags'] as $name => $colour) {
+                $fact['tags'][$name] = $colours[$name] ?? null;
+            }
+        }
+        unset($fact);
+        return $facts;
     }
 }

@@ -1,0 +1,37 @@
+/* SightingDB index (Overmind): what is its own, the card
+   (Elements/Sightingdb/index_card) and the table otherwise drawing the
+   shared parts of index-cards.css (SightingdbProfile helper). */
+
+.sdk-card .dk-lead > .misp-icon { color: var(--bs-sighting, var(--dk-accent)); }
+.sdk-card.is-off .dk-lead > .misp-icon { color: var(--dk-ink3); }
+
+.sdk-everyone { display: inline-flex; align-items: center; gap: 5px; cursor: default; font-size: .78rem; color: var(--dk-ink2); white-space: nowrap; }
+.sdk-everyone > i { font-size: .7rem; color: var(--dk-ink3); }
+
+/* the test and the search side by side, their answers full width under them */
+.sdk-probe {
+    position: relative; z-index: 2;
+    display: grid; grid-template-columns: auto minmax(0, 1fr); column-gap: 6px; row-gap: 4px; align-items: start;
+}
+/* the field wraps itself in .d-flex, an !important display */
+.sdk-probe > [data-on-demand] { display: contents !important; }
+.sdk-probe > [data-on-demand]:first-child > div:first-child { grid-column: 1; grid-row: 1; }
+.sdk-probe > [data-on-demand]:last-child > div:first-child { grid-column: 2; grid-row: 1; }
+.sdk-probe [data-on-demand-result] { grid-column: 1 / -1; min-width: 0; overflow-wrap: anywhere; font-size: .74rem; }
+.sdk-probe [data-on-demand-result]:empty { display: none; }
+.sdk-probe .btn { --bs-btn-padding-y: .12rem; --bs-btn-font-size: .76rem; }
+.sdk-probe .form-control { font-size: .78rem; padding-top: .12rem; padding-bottom: .12rem; min-width: 0; }
+
+/* ---------- card view ---------- */
+
+.sdk-card .dk-rows .org-id { position: relative; z-index: 2; font-size: .78rem; }
+.sdk-card .dk-rl i { width: 16px; }
+.sdk-card .dk-rows .dk-path > i { display: none; }
+.sdk-card .sdk-probe { margin: 10px 0; }
+.sdk-flag { position: relative; z-index: 2; flex: none; margin-left: auto; cursor: default; font-size: .74rem; color: var(--dk-ink3); }
+
+/* ---------- table ---------- */
+
+.sdk-index td.sdk-c-name { min-width: 14rem; }
+.sdk-index td.sdk-c-dest { max-width: 16rem; }
+.sdk-index td.sdk-c-probe .sdk-probe { width: 12rem; }

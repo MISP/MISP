@@ -34,6 +34,11 @@ class CryptoFlowRenderer extends ValueRendererBase
         'cryptocurrency-transaction',
     );
 
+    public $modules = array(
+        'blockchair', 'btc_steroids', 'etherscan', 'ransomlook_wallet',
+        'sochain',
+    );
+
     public $compact = 'Values/Renderers/crypto_flow_compact';
 
     public $full = 'Values/Renderers/crypto_flow_full';
@@ -116,6 +121,34 @@ class CryptoFlowRenderer extends ValueRendererBase
             'none_group' => __('of transactions naming no wallet of this'
                 . ' event'),
         );
+    }
+
+    public function sample()
+    {
+        $wallet = '1BvBMSEYstWetqTFn5Au4m4GFg7xJaNVN2';
+        $other = '3J98t1WpEZ73CNmQviecrnyiWrnqRhWNLy';
+        return array('objects' => array(
+            $this->sampleObject('btc_steroids', 'btc-wallet', array(
+                'wallet-address' => $wallet,
+                'balance_BTC' => '0.00542100',
+                'BTC_received' => '12.44000000',
+                'BTC_sent' => '12.43457900',
+                'time' => date('Y-m-d', time() - 3 * 86400),
+            )),
+            $this->sampleObject('btc_steroids', 'btc-transaction', array(
+                'transaction-number' => 'a1b2c3',
+                'time' => date('Y-m-d H:i:s', time() - 3 * 86400),
+                'btc-address' => array($wallet, $other,
+                    'bc1qar0srrr7xfkvy5l643lydnw9re59gtzzwf5mdq'),
+                'value_BTC' => '0.5',
+            )),
+            $this->sampleObject('btc_steroids', 'btc-transaction', array(
+                'transaction-number' => 'd4e5f6',
+                'time' => date('Y-m-d H:i:s', time() - 21 * 86400),
+                'btc-address' => array($wallet, $other),
+                'value_BTC' => '0.125',
+            )),
+        ));
     }
 
     public function matches(array $objects, array $attributes)

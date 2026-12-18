@@ -1,112 +1,290 @@
-<div class="events form">
-    <h2><?php echo __('Contact User(s)');?></h2>
-
-<?php echo $this->Form->create('User');?>
-    <fieldset>
-        <h4><?php echo __('Messaging - here\'s a quick guide on how this feature works');?></h4>
-        <?php echo __('You can use this view to send messages to your current or future users or send them a temporary password.');?>
-        <ul>
-            <li><?php echo __('When adding a new user to the system, or when you want to manually reset the password for a user, just use the "Send temporary password" setting.');?></li>
-            <li><?php echo __('After selecting the action, choose who the target of the e-mails should be (all users, a single user or a user not yet in the system).');?></li>
-            <li><?php echo __('You can then specify (if eligible) what the e-mail address of the target is (for existing users you can choose from a dropdown menu).');?></li>
-            <li><?php echo __('In the case of a new user, you can specify the future user\'s PGP key, to send his/her new key in an encrypted e-mail.');?></li>
-            <li><?php echo __('The system will automatically generate a message for you, but it is also possible to write a custom message if you tick the check-box,
-                        but don\'t worry about assigning a temporary password manually, the system will do that for you, right after your custom message.');?></li>
-        </ul>
-        <?php
-        // This choice will determine
-        $actionOptions=array(__('Custom message'), __('Welcome message'), __('Reset password'));
-        $recipientOptions=array(__('A single user'),  __('All users'), __('All users of the same organisation'));
-        ?>
-        <div class="row-fluid">
-            <?php echo $this->Form->input('action', array('type' => 'select', 'options' => $actionOptions, 'id' => 'action')); ?>
-            <div id="subject">
-                <?php echo $this->Form->input('subject', array('type' => 'text', 'label' => __('Subject'), 'style' => 'width:400px;')); ?>
-            </div>
-        </div>
-        <div class="row-fluid">
-            <?php echo $this->Form->input('recipient', array('type' => 'select', 'options' => $recipientOptions, 'id' => 'recipient')); ?>
-            <div id="recipientEmailList" class="hideAble">
-                <?php echo $this->Form->input('recipientEmailList', array('type' => 'select', 'options' => $recipientEmail, 'label' => __('Recipient Email'))); ?>
-            </div>
-            <div id="orgNameList" class="hideAble">
-                <?php echo $this->Form->input('orgNameList', array('type' => 'select', 'options' => $orgName, 'label' => __('Recipient Organisation Name'))); ?>
-            </div>
-        </div>
-        <div id="customMessage" class="row-fluid hideAble">
-            <?php
-            echo $this->Form->input('customMessage', array(
-                'label' => __('Enter a custom message'),
-                'type' => 'checkbox',
-                'id' => 'customMessageToggle'
-            ));
-            ?>
-        </div>
-        <div class="row-fluid">
-            <div id="messageDiv" class="messageDiv hideAble">
-                <?php
-                echo $this->Form->input('message', array('type' => 'textarea', 'class' => 'input-xxlarge'));
-                ?>
-            </div>
-        </div>
-        <div class="row-fluid">
-            <?php
-            echo $this->Form->button(__('Submit'), array('class' => 'btn btn-primary'));
-            echo $this->Form->end();
-            ?>
-        </div>
-    </fieldset>
-</div>
 <?php
-    echo $this->element('/genericElements/SideMenu/side_menu', array('menuList' => 'admin', 'menuItem' => 'contact'));
+$actionOptions    = [__('Custom message'), __('Welcome message'), __('Reset password')];
+$recipientOptions = [__('A single user'), __('All users'), __('All users of the same organisation')];
+$recipientsData = [];
+foreach ($users as $u) {
+    $recipientsData[] = [
+        'id'    => (int)$u['User']['id'],
+        'email' => $u['User']['email'],
+        'orgId' => isset($u['Organisation']['id']) ? (int)$u['Organisation']['id'] : null,
+    ];
+}
 ?>
-<script>
-$("#recipient").change(setAll);
-$("#action").change(setAll);
-$("#customMessage").change(setAll);
-$("#action").change(populateSubject);
-var subjects = [];
-var standardTexts = [];
-var submitAllowed = false;
-$(document).ready(function() {
-    var org = <?php echo json_encode($org, JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT); ?>;
-    subjects = ["", "[" + org + " MISP] " + "<?php echo __('New user registration');?>" , "[" + org + " MISP] " + "<?php echo __('Password reset');?>"];
-    standardTexts = ['', '<?php echo h($newUserText); ?>', '<?php echo h($passwordResetText); ?>'];
-    setAll();
 
-    // Confirm before submit
-    $('#UserAdminEmailForm').submit(function(e) {
-        var url = '<?php echo $baseurl; ?>/admin/users/email/true';
-        url += '/recipient:' + $('#recipient').val();
-        url += '/recipientEmailList:' + $('#UserRecipientEmailList').val();
-        url += '/orgNameList:' + $('#UserOrgNameList').val();
-        $.get(url, function(data) {
-            $("#confirmation_box").html(data);
-            openPopup("#confirmation_box");
+<?php
+echo $this->Form->create('User', [
+    'url'   => $baseurl . '/admin/users/email',
+    'id'    => 'omContactForm',
+    'class' => 'm-0',
+]);
+?>
+
+<?= $this->element('genericElementsBS5/Forms/modal_header', [
+    'eyebrow' => __('Users'),
+    'title' => __('Contact users'),
+    'description' => __('Send a message or temporary credentials to one or many users.'),
+    'titleIcon' => 'fas fa-envelope-open-text',
+    'icon' => 'fas fa-envelope',
+]) ?>
+
+<!-- ── STEP 1: FORM ─────────────────────────────────────────── -->
+<div id="omFormStep">
+    <div class="container-fluid px-4 py-4">
+        <div class="d-flex flex-column gap-4">
+
+            <!-- ACTION -->
+            <div>
+                <label for="UserAction" class="text-accent fw-bold text-uppercase mb-1" style="font-size:.65rem;">
+                    <?= __('Action') ?>
+                </label>
+                <?= $this->Form->select('action', $actionOptions, [
+                    'id'    => 'UserAction',
+                    'class' => 'form-select',
+                    'div'   => false,
+                    'value' => 0,
+                ]) ?>
+                <div class="form-text">
+                    <?= __('A welcome or reset action generates a temporary password for each recipient.') ?>
+                </div>
+            </div>
+
+            <!-- SUBJECT (custom message only) -->
+            <div id="omSubjectField">
+                <label for="UserSubject" class="text-accent fw-bold text-uppercase mb-1" style="font-size:.65rem;">
+                    <?= __('Subject') ?>
+                </label>
+                <?= $this->Form->text('subject', [
+                    'id'          => 'UserSubject',
+                    'class'       => 'form-control',
+                    'div'         => false,
+                    'placeholder' => __('Email subject'),
+                ]) ?>
+            </div>
+
+            <!-- RECIPIENT -->
+            <div>
+                <label for="UserRecipient" class="text-accent fw-bold text-uppercase mb-1" style="font-size:.65rem;">
+                    <?= __('Recipients') ?>
+                </label>
+                <?= $this->Form->select('recipient', $recipientOptions, [
+                    'id'    => 'UserRecipient',
+                    'class' => 'form-select',
+                    'div'   => false,
+                    'value' => 0,
+                ]) ?>
+            </div>
+
+            <!-- SINGLE USER -->
+            <div id="omRecipientEmailField">
+                <label for="UserRecipientEmailList" class="text-accent fw-bold text-uppercase mb-1" style="font-size:.65rem;">
+                    <?= __('Recipient email') ?>
+                </label>
+                <?= $this->Form->select('recipientEmailList', $recipientEmail, [
+                    'id'               => 'UserRecipientEmailList',
+                    'class'            => 'form-select tom-select',
+                    'div'              => false,
+                    'data-placeholder' => __('Select a user'),
+                ]) ?>
+            </div>
+
+            <!-- ORGANISATION -->
+            <div id="omOrgNameField">
+                <label for="UserOrgNameList" class="text-accent fw-bold text-uppercase mb-1" style="font-size:.65rem;">
+                    <?= __('Recipient organisation') ?>
+                </label>
+                <?= $this->Form->select('orgNameList', $orgName, [
+                    'id'               => 'UserOrgNameList',
+                    'class'            => 'form-select tom-select',
+                    'div'              => false,
+                    'data-placeholder' => __('Select an organisation'),
+                ]) ?>
+            </div>
+
+            <!-- CUSTOM MESSAGE TOGGLE (welcome / reset only) -->
+            <div id="omCustomMessageField" class="form-check">
+                <?= $this->Form->checkbox('customMessage', [
+                    'id'    => 'UserCustomMessage',
+                    'class' => 'form-check-input',
+                ]) ?>
+                <label for="UserCustomMessage" class="form-check-label">
+                    <?= __('Write a custom message') ?>
+                </label>
+            </div>
+
+            <!-- MESSAGE -->
+            <div id="omMessageField">
+                <label for="UserMessage" class="text-accent fw-bold text-uppercase mb-1" style="font-size:.65rem;">
+                    <?= __('Message') ?>
+                </label>
+                <?= $this->Form->textarea('message', [
+                    'id'          => 'UserMessage',
+                    'class'       => 'form-control',
+                    'div'         => false,
+                    'rows'        => 8,
+                    'placeholder' => __('Write your message…'),
+                ]) ?>
+                <div class="form-text">
+                    <?= __('The temporary password is appended automatically when a welcome or reset action is selected.') ?>
+                </div>
+            </div>
+
+        </div>
+    </div>
+
+    <?= $this->element('genericElementsBS5/Forms/modal_footer', [
+        'align' => 'end',
+        'bleed' => true,
+        'submit' => [
+            'label' => __('Review & send'),
+            'icon' => 'fas fa-list-check',
+            'id' => 'omReviewBtn',
+            'type' => 'button',
+        ],
+    ]) ?>
+</div>
+
+<!-- ── STEP 2: CONFIRMATION ─────────────────────────────────── -->
+<div id="omConfirmStep" class="d-none">
+    <div class="container-fluid px-4 py-4">
+        <div id="omConfirmEmpty" class="alert alert-warning d-none mb-0 d-flex align-items-center gap-2">
+            <i class="fas fa-triangle-exclamation"></i>
+            <span><?= __('No eligible recipient matches this selection.') ?></span>
+        </div>
+        <div id="omConfirmBody">
+            <p class="mb-2">
+                <?= __('You are about to send this e-mail to') ?>
+                <strong id="omConfirmCount">0</strong>
+                <?= __('recipient(s):') ?>
+            </p>
+            <div id="omConfirmList" class="border rounded"
+                 style="max-height:16rem; overflow:auto;"></div>
+        </div>
+    </div>
+
+    <?= $this->element('genericElementsBS5/Forms/modal_footer', [
+        'align' => 'end',
+        'bleed' => true,
+        /* Step 2 goes back to the form rather than closing the modal. */
+        'cancel' => [
+            'label' => __('Back'),
+            'icon' => 'fas fa-arrow-left',
+            'id' => 'omBackBtn',
+            'attrs' => [],
+        ],
+        'submit' => ['label' => __('Send'), 'icon' => 'fas fa-paper-plane', 'id' => 'omSendBtn'],
+    ]) ?>
+</div>
+
+<?= $this->Form->end() ?>
+
+<script type="application/json" id="omContactRecipients"><?= json_encode($recipientsData, JSON_HEX_TAG | JSON_HEX_AMP) ?></script>
+
+<script>
+(function () {
+    var form = document.getElementById('omContactForm');
+    if (!form) { return; }
+
+    var actionSel   = document.getElementById('UserAction');
+    var recipientSel = document.getElementById('UserRecipient');
+    var customMsgChk = document.getElementById('UserCustomMessage');
+    var subjectInput = document.getElementById('UserSubject');
+    var messageArea  = document.getElementById('UserMessage');
+    var emailSel     = document.getElementById('UserRecipientEmailList');
+    var orgSel       = document.getElementById('UserOrgNameList');
+
+    var subjectField        = document.getElementById('omSubjectField');
+    var recipientEmailField = document.getElementById('omRecipientEmailField');
+    var orgNameField        = document.getElementById('omOrgNameField');
+    var customMessageField  = document.getElementById('omCustomMessageField');
+    var messageField        = document.getElementById('omMessageField');
+
+    var formStep     = document.getElementById('omFormStep');
+    var confirmStep  = document.getElementById('omConfirmStep');
+    var confirmBody  = document.getElementById('omConfirmBody');
+    var confirmEmpty = document.getElementById('omConfirmEmpty');
+    var confirmList  = document.getElementById('omConfirmList');
+    var confirmCount = document.getElementById('omConfirmCount');
+    var reviewBtn    = document.getElementById('omReviewBtn');
+    var backBtn      = document.getElementById('omBackBtn');
+    var sendBtn      = document.getElementById('omSendBtn');
+
+    var org = <?= json_encode((string)$org, JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT) ?>;
+    var subjects = [
+        '',
+        '[' + org + ' MISP] ' + <?= json_encode(__('New user registration'), JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT) ?>,
+        '[' + org + ' MISP] ' + <?= json_encode(__('Password reset'), JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT) ?>
+    ];
+    var standardTexts = ['', <?= json_encode((string)$newUserText, JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT) ?>, <?= json_encode((string)$passwordResetText, JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT) ?>];
+
+    var recipients = [];
+    try {
+        recipients = JSON.parse(document.getElementById('omContactRecipients').textContent);
+    } catch (e) { recipients = []; }
+
+    function setAll() {
+        [subjectField, recipientEmailField, orgNameField, customMessageField, messageField]
+            .forEach(function (el) { if (el) { el.classList.add('d-none'); } });
+
+        var action = actionSel.value;
+        var recip  = recipientSel.value;
+        var custom = customMsgChk && customMsgChk.checked;
+
+        if (action === '0' || custom) { messageField.classList.remove('d-none'); }
+        if (action === '0') { subjectField.classList.remove('d-none'); }
+        else { customMessageField.classList.remove('d-none'); }
+        if (recip === '0') { recipientEmailField.classList.remove('d-none'); }
+        if (recip === '2') { orgNameField.classList.remove('d-none'); }
+    }
+
+    function populateSubject() {
+        var i = parseInt(actionSel.value, 10) || 0;
+        subjectInput.value = subjects[i] || '';
+        messageArea.value  = standardTexts[i] || '';
+    }
+
+    function computeRecipients() {
+        var recip = recipientSel.value;
+        if (recip === '0') {
+            var id = parseInt(emailSel.value, 10);
+            return recipients.filter(function (r) { return r.id === id; });
+        }
+        if (recip === '2') {
+            var orgId = parseInt(orgSel.value, 10);
+            return recipients.filter(function (r) { return r.orgId === orgId; });
+        }
+        return recipients.slice(); // all users
+    }
+
+    function showConfirm() {
+        var list = computeRecipients();
+        confirmCount.textContent = list.length;
+        confirmList.innerHTML = '';
+        list.forEach(function (r) {
+            var row = document.createElement('div');
+            row.className = 'px-3 py-2 border-bottom small';
+            row.textContent = r.email;
+            confirmList.appendChild(row);
         });
-        return submitAllowed;
+
+        var empty = list.length === 0;
+        confirmEmpty.classList.toggle('d-none', !empty);
+        confirmBody.classList.toggle('d-none', empty);
+        sendBtn.disabled = empty;
+
+        formStep.classList.add('d-none');
+        confirmStep.classList.remove('d-none');
+    }
+
+    actionSel.addEventListener('change', function () { populateSubject(); setAll(); });
+    recipientSel.addEventListener('change', setAll);
+    if (customMsgChk) { customMsgChk.addEventListener('change', setAll); }
+    reviewBtn.addEventListener('click', showConfirm);
+    backBtn.addEventListener('click', function () {
+        confirmStep.classList.add('d-none');
+        formStep.classList.remove('d-none');
     });
 
-});
-
-function submitMailsForm() {
-    submitAllowed = true;
-    $('#UserAdminEmailForm').submit();
-}
-
-function populateSubject() {
-    $("#UserSubject").val(subjects[$("#action").val()]);
-    $("#UserMessage").html(standardTexts[$("#action").val()]).text();
-}
-
-function setAll() {
-    $(".hideAble").hide();
-    if ($("#action option:selected").val() == 0 || $("#customMessageToggle").prop('checked')) $("#messageDiv").show();
-    if ($("#action option:selected").val() == 0) $("#subject").show();
-    else $("#customMessage").show();
-    if ($("#recipient option:selected").val() == 0) $("#recipientEmailList").show();
-    if ($("#recipient option:selected").val() == 2) $("#orgNameList").show();
-}
-
-
+    populateSubject();
+    setAll();
+})();
 </script>

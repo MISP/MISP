@@ -29,10 +29,13 @@ class Migration_20260909_175232_add_id_to_keyless_tables extends AbstractMigrati
      *
      * For the two natural keys the order matters: the unique index over the
      * old key column comes first, so the column is never unconstrained, then
-     * the primary key constraint goes, then the id arrives carrying the new
-     * one. system_settings keeps `setting` as the *model's* primary key, and
-     * the upsert Correlation::generateTopOnDemand() runs infers its conflict
-     * target from the unique index, so both keep working as they did.
+     * the primary key constraint goes, in the statement that adds the id
+     * carrying the new one. A bruteforces table created while MySQL's
+     * sql_generate_invisible_primary_key was on is keyed on an invisible
+     * my_row_id, which goes too. system_settings keeps `setting` as the
+     * *model's* primary key, and the upsert Correlation::generateTopOnDemand()
+     * runs infers its conflict target from the unique index, so both keep
+     * working as they did.
      *
      * Each table is guarded: a re-run after a partial failure declares only
      * what is still missing.
@@ -53,12 +56,14 @@ class Migration_20260909_175232_add_id_to_keyless_tables extends AbstractMigrati
                 continue;
             }
             $t = $schema->table($table);
-            if ($naturalKey !== null) {
-                if (!$inspector->hasIndex($table, $naturalKey, true, false)) {
-                    $t->addIndex($naturalKey, array('unique' => true));
-                }
-                if ($inspector->primaryKey($table) !== array()) {
-                    $t->dropPrimaryKey();
+            if ($naturalKey !== null && !$inspector->hasIndex($table, $naturalKey, true, false)) {
+                $t->addIndex($naturalKey, array('unique' => true));
+            }
+            $primaryKey = $inspector->primaryKey($table);
+            if ($primaryKey !== array()) {
+                $t->dropPrimaryKey();
+                if ($primaryKey === array('my_row_id')) {
+                    $t->dropColumn('my_row_id');
                 }
             }
             // 32-bit, as the install baselines carry it: `primary_key` has

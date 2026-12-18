@@ -2,6 +2,8 @@
 App::uses('AppModel', 'Model');
 App::uses('GalaxyMatrixLayout', 'Tools');
 App::uses('EventMatrixTool', 'Tools/EventOverview');
+App::uses('LegacyStixGalaxies', 'Tools');
+App::uses('LegacyStixIngest', 'Tools');
 App::uses('RedisTool', 'Tools');
 
 /**
@@ -190,10 +192,12 @@ class Galaxy extends AppModel
 
     /**
      * @param bool $force
-     * @return array Galaxy type => Galaxy ID
+     * @param array $otherGalaxyIds Set to the galaxies that were not bundled
+     *  galaxies before this update (ID => ID)
+     * @return array Galaxy type => ID of the bundled galaxy of that type
      * @throws Exception
      */
-    private function __load_galaxies($force = false)
+    private function __load_galaxies($force = false, &$otherGalaxyIds = [])
     {
         $files = new GlobIterator(APP . 'files' . DS . 'misp-galaxy' . DS . 'galaxies' . DS . '*.json');
         $galaxies = array();
@@ -201,30 +205,49 @@ class Galaxy extends AppModel
             $galaxies[] = FileAccessTool::readJsonFromFile($file->getPathname());
         }
         $existingGalaxies = $this->find('all', array(
-            'fields' => array('uuid', 'version', 'id', 'icon'),
+            'fields' => array('uuid', 'version', 'id', 'icon', 'default'),
             'recursive' => -1
         ));
         $existingGalaxies = array_column(array_column($existingGalaxies, 'Galaxy'), null, 'uuid');
+        $otherGalaxyIds = array_column($existingGalaxies, 'id', 'id');
+        $bundledIds = [];
         foreach ($galaxies as $galaxy) {
             $galaxy['default'] = true;
             $galaxy['org_id'] = 0;
             $galaxy['orgc_id'] = 0;
             $galaxy['distribution'] = 3;
-            if (isset($existingGalaxies[$galaxy['uuid']])) {
-                if (
-                    $force ||
-                    $existingGalaxies[$galaxy['uuid']]['version'] < $galaxy['version'] ||
-                    (!empty($galaxy['icon']) && ($existingGalaxies[$galaxy['uuid']]['icon'] != $galaxy['icon']))
-                ) {
-                    $galaxy['id'] = $existingGalaxies[$galaxy['uuid']]['id'];
-                    $this->save($galaxy);
-                }
-            } else {
+            if (!isset($existingGalaxies[$galaxy['uuid']])) {
                 $this->create();
-                $this->save($galaxy);
+                if ($this->save($galaxy)) {
+                    $bundledIds[$galaxy['type']] = $this->id;
+                }
+                continue;
             }
+            $existing = $existingGalaxies[$galaxy['uuid']];
+            if ($existing['default']) {
+                unset($otherGalaxyIds[$existing['id']]);
+            } else {
+                $galaxy['enabled'] = true;
+                $galaxy['local_only'] = false;
+            }
+            // A galaxy holding a bundled uuid becomes that bundled galaxy
+            if (
+                $force ||
+                !$existing['default'] ||
+                $existing['version'] < $galaxy['version'] ||
+                (
+                    !empty($galaxy['icon']) &&
+                    $existing['icon'] != $galaxy['icon']
+                )
+            ) {
+                $galaxy['id'] = $existing['id'];
+                if (!$this->save($galaxy) && !$existing['default']) {
+                    continue;
+                }
+            }
+            $bundledIds[$galaxy['type']] = $existing['id'];
         }
-        return $this->find('list', array('recursive' => -1, 'fields' => array('type', 'id')));
+        return $bundledIds;
     }
 
     private function __update_prepare_template(array $cluster_package, array $galaxies)
@@ -248,6 +271,7 @@ class Galaxy extends AppModel
     {
         $temp = $this->GalaxyCluster->find('all', array(
             'conditions' => array(
+                'GalaxyCluster.default' => true,
                 'GalaxyCluster.galaxy_id' => $galaxies[$cluster_package['type']]
             ),
             'recursive' => -1,
@@ -293,6 +317,7 @@ class Galaxy extends AppModel
     {
         $relations = [];
         $elements = [];
+        $saved = 0;
         $this->GalaxyCluster->bulkEntry = true;
 
         // Start transaction
@@ -329,6 +354,7 @@ class Galaxy extends AppModel
                 $this->log("Could not save galaxy cluster with UUID {$cluster_to_save['uuid']}.");
                 continue;
             }
+            $saved++;
             $galaxyClusterId = $this->GalaxyCluster->id;
             if (isset($cluster['meta'])) {
                 foreach ($cluster['meta'] as $key => $value) {
@@ -376,40 +402,160 @@ class Galaxy extends AppModel
         // Commit transaction
         $this->getDataSource()->commit();
 
-        return [$elements, $relations];
+        return [$elements, $relations, $saved];
+    }
+
+    /**
+     * Deletes the copies of bundled clusters that earlier updates wrote into
+     * other galaxies, where the bundled galaxy holds the same cluster.
+     *
+     * @param array $galaxies Galaxy type => ID of the bundled galaxy
+     * @param array $otherIds Galaxies that may hold such copies
+     */
+    private function __removeMisplacedClusters(array $galaxies, array $otherIds)
+    {
+        if (empty($galaxies) || empty($otherIds)) {
+            return;
+        }
+        $Cluster = $this->GalaxyCluster;
+        $found = $Cluster->find('all', [
+            'conditions' => [
+                'GalaxyCluster.galaxy_id' => array_values($otherIds),
+                'GalaxyCluster.default' => true,
+                'GalaxyCluster.type' => array_keys($galaxies),
+            ],
+            'fields' => ['id', 'uuid', 'type', 'galaxy_id'],
+            'recursive' => -1,
+        ]);
+        $copies = [];
+        foreach (array_column($found, 'GalaxyCluster') as $cluster) {
+            $bundledId = $galaxies[$cluster['type']] ?? null;
+            if ($bundledId !== null && $bundledId != $cluster['galaxy_id']) {
+                $copies[$bundledId][$cluster['uuid']][] = $cluster['id'];
+            }
+        }
+        $ids = [];
+        foreach ($copies as $bundledId => $copiesByUuid) {
+            $uuids = $Cluster->find('column', [
+                'conditions' => [
+                    'GalaxyCluster.galaxy_id' => $bundledId,
+                    'GalaxyCluster.default' => true,
+                    'GalaxyCluster.uuid' => array_keys($copiesByUuid),
+                ],
+                'fields' => ['GalaxyCluster.uuid'],
+            ]);
+            foreach (array_unique($uuids) as $uuid) {
+                if (isset($copiesByUuid[$uuid])) {
+                    array_push($ids, ...$copiesByUuid[$uuid]);
+                }
+            }
+        }
+        if (empty($ids)) {
+            return;
+        }
+        // By id only: the bundled clusters share the uuids of their copies
+        $Relation = $Cluster->GalaxyClusterRelation;
+        $relationIds = $Relation->find('column', [
+            'conditions' => ['GalaxyClusterRelation.galaxy_cluster_id' => $ids],
+            'fields' => ['GalaxyClusterRelation.id'],
+        ]);
+        if (!empty($relationIds)) {
+            $Relation->GalaxyClusterRelationTag->deleteAll(
+                ['galaxy_cluster_relation_id' => $relationIds],
+                false
+            );
+            $Relation->deleteAll(
+                ['GalaxyClusterRelation.id' => $relationIds],
+                false
+            );
+        }
+        $Relation->updateAll(
+            ['GalaxyClusterRelation.referenced_galaxy_cluster_id' => 0],
+            ['GalaxyClusterRelation.referenced_galaxy_cluster_id' => $ids]
+        );
+        $Cluster->GalaxyElement->deleteAll(
+            ['GalaxyElement.galaxy_cluster_id' => $ids],
+            false
+        );
+        $Cluster->deleteAll(['GalaxyCluster.id' => $ids], false);
     }
 
     public function update($force = false)
     {
-        $galaxies = $this->__load_galaxies($force);
+        $galaxies = $this->__load_galaxies($force, $otherGalaxyIds);
         $files = new GlobIterator(APP . 'files' . DS . 'misp-galaxy' . DS . 'clusters' . DS . '*.json');
         $force = (bool)$force;
         $allRelations = [];
-        foreach ($files as $file) {
-            $cluster_package = FileAccessTool::readJsonFromFile($file->getPathname());
-            if (!isset($galaxies[$cluster_package['type']])) {
-                continue;
-            }
-            $template = $this->__update_prepare_template($cluster_package, $galaxies);
-            $existingClusters = $this->__getPreExistingClusters($galaxies, $cluster_package);
-            $cluster_package = $this->__deleteOutdated($force, $cluster_package, $existingClusters);
+        $imported = [];
+        // One summary log entry for the import, not one row per cluster and relation
+        $silenced = $this->__disableRowLogging();
+        try {
+            foreach ($files as $file) {
+                $cluster_package = FileAccessTool::readJsonFromFile($file->getPathname());
+                if (!isset($galaxies[$cluster_package['type']])) {
+                    continue;
+                }
+                $template = $this->__update_prepare_template($cluster_package, $galaxies);
+                $existingClusters = $this->__getPreExistingClusters($galaxies, $cluster_package);
+                $cluster_package = $this->__deleteOutdated($force, $cluster_package, $existingClusters);
 
-            // create all clusters
-            list($elements, $relations) = $this->__createClusters($cluster_package, $template);
-            if (!empty($elements)) {
-                $db = $this->getDataSource();
-                $fields = array('galaxy_cluster_id', 'key', 'value');
-                $db->insertMulti('galaxy_elements', $fields, $elements);
+                // create all clusters
+                list($elements, $relations, $saved) = $this->__createClusters($cluster_package, $template);
+                if ($saved > 0) {
+                    $imported[$cluster_package['type']] = $saved;
+                }
+                if (!empty($elements)) {
+                    $db = $this->getDataSource();
+                    $fields = array('galaxy_cluster_id', 'key', 'value');
+                    $db->insertMulti('galaxy_elements', $fields, $elements);
+                }
+                array_push($allRelations, ...$relations);
             }
-            array_push($allRelations, ...$relations);
+            // Save relation as last part when all clusters are created
+            if (!empty($allRelations)) {
+                $this->GalaxyCluster->GalaxyClusterRelation->bulkSaveRelations($allRelations);
+            }
+        } finally {
+            foreach ($silenced as list($model, $behavior)) {
+                $model->Behaviors->enable($behavior);
+            }
         }
-        // Save relation as last part when all clusters are created
-        if (!empty($allRelations)) {
-            $this->GalaxyCluster->GalaxyClusterRelation->bulkSaveRelations($allRelations);
-        }
+        $this->__removeMisplacedClusters($galaxies, $otherGalaxyIds);
         // The clusters were replaced without callbacks: re-point the relations other galaxies hold towards them
         $this->GalaxyCluster->generateMissingRelations();
+        (new LegacyStixGalaxies())->fold();
+        if (!empty($imported)) {
+            $breakdown = [];
+            foreach ($imported as $type => $count) {
+                $breakdown[] = "$type ($count)";
+            }
+            $this->loadLog()->createLogEntry(
+                'SYSTEM',
+                'update',
+                'Galaxy',
+                0,
+                __('Galaxy update imported %s clusters and %s relations', array_sum($imported), count($allRelations)),
+                implode(', ', $breakdown)
+            );
+        }
         return true;
+    }
+
+    /**
+     * @return array [model, behavior] pairs switched off, for update() to switch back on
+     */
+    private function __disableRowLogging()
+    {
+        $disabled = [];
+        foreach ([$this->GalaxyCluster, $this->GalaxyCluster->GalaxyClusterRelation] as $model) {
+            foreach (['AuditLog', 'SysLogLogable'] as $behavior) {
+                if ($model->Behaviors->enabled($behavior)) {
+                    $model->Behaviors->disable($behavior);
+                    $disabled[] = [$model, $behavior];
+                }
+            }
+        }
+        return $disabled;
     }
 
     /**
@@ -425,27 +571,23 @@ class Galaxy extends AppModel
             return false;
         }
 
+        if (!$user['Role']['perm_site_admin'] && !$user['Role']['perm_galaxy_editor']) {
+            return false; // user has no permission to modify galaxy
+        }
+
         if ($fromPull) {
             $galaxy['org_id'] = $orgId;
         } else {
             $galaxy['org_id'] = $user['Organisation']['id'];
         }
 
-        if (!isset($galaxy['orgc_id']) && !isset($galaxy['Orgc'])) {
+        if (!$user['Role']['perm_sync'] && !$user['Role']['perm_site_admin']) {
+            // Only sync users and site admins create galaxies on behalf of other organisations;
+            // captureOrganisationAndSG() would take the creator from Orgc
+            unset($galaxy['Orgc']);
             $galaxy['orgc_id'] = $galaxy['org_id'];
-        } else {
-            if (!isset($galaxy['Orgc'])) {
-                if (isset($galaxy['orgc_id']) && $galaxy['orgc_id'] != $user['org_id'] && !$user['Role']['perm_sync'] && !$user['Role']['perm_site_admin']) {
-                    $galaxy['orgc_id'] = $galaxy['org_id']; // Only sync user can create cluster on behalf of other users
-                }
-            } else {
-                if ($galaxy['Orgc']['uuid'] != $user['Organisation']['uuid'] && !$user['Role']['perm_sync'] && !$user['Role']['perm_site_admin']) {
-                    $galaxy['orgc_id'] = $galaxy['org_id']; // Only sync user can create cluster on behalf of other users
-                }
-            }
-            if (isset($galaxy['orgc_id']) && $galaxy['orgc_id'] != $user['org_id'] && !$user['Role']['perm_sync'] && !$user['Role']['perm_site_admin']) {
-                $galaxy['orgc_id'] = $galaxy['org_id']; // Only sync user can create cluster on behalf of other users
-            }
+        } elseif (!isset($galaxy['orgc_id']) && !isset($galaxy['Orgc'])) {
+            $galaxy['orgc_id'] = $galaxy['org_id'];
         }
 
         if (!Configure::check('MISP.enableOrgBlocklisting') || Configure::read('MISP.enableOrgBlocklisting') !== false) {
@@ -460,16 +602,26 @@ class Galaxy extends AppModel
             }
         }
 
+        // A Legacy STIX galaxy is never recreated once its STIX galaxy exists
+        $stixGalaxyId = LegacyStixIngest::current()
+            ->stixGalaxyId($galaxy['type'] ?? null);
+        $existingGalaxy = $this->find('first', [
+            'recursive' => -1,
+            'conditions' => $stixGalaxyId === null
+                ? ['Galaxy.uuid' => $galaxy['uuid']]
+                : ['Galaxy.id' => $stixGalaxyId],
+        ]);
+        if (!empty($existingGalaxy) && !$this->__mayUpdateCapturedGalaxy($user, $existingGalaxy['Galaxy'])) {
+            // Refusing the update must not refuse the clusters: they still go into the galaxy as it is.
+            return $existingGalaxy;
+        }
+
         $galaxy = $this->GalaxyCluster->captureOrganisationAndSG(['Galaxy' => $galaxy], 'Galaxy', $user);
         $galaxy = $galaxy['Galaxy'];
         if (isset($galaxy['icon']) && !self::isValidIconName($galaxy['icon'])) {
             // A peer's icon that is not an icon name is never stored
             $galaxy['icon'] = '';
         }
-        $existingGalaxy = $this->find('first', [
-            'recursive' => -1,
-            'conditions' => ['Galaxy.uuid' => $galaxy['uuid']],
-        ]);
 
         unset($galaxy['id']);
         $galaxy['default'] = false;
@@ -483,6 +635,7 @@ class Galaxy extends AppModel
             $fieldsToSave['Galaxy']['created'] = $existingGalaxy['Galaxy']['created'];
             // Unset these so they don't get updated
             unset($existingGalaxy['Galaxy']['id'], $existingGalaxy['Galaxy']['uuid'], $existingGalaxy['Galaxy']['type'], $existingGalaxy['Galaxy']['created']);
+            unset($existingGalaxy['Galaxy']['org_id'], $existingGalaxy['Galaxy']['orgc_id'], $existingGalaxy['Galaxy']['default']);
             foreach (array_keys(array_intersect_key($existingGalaxy['Galaxy'], $galaxy)) as $key) {
                 if ($existingGalaxy['Galaxy'][$key] != $galaxy[$key]) {
                     $fieldsToSave['Galaxy'][$key] = $galaxy[$key];
@@ -496,10 +649,6 @@ class Galaxy extends AppModel
             return $existingGalaxy; // galaxy already exists and galaxy fields are the same
         }
 
-        if (!$user['Role']['perm_site_admin'] && !$user['Role']['perm_galaxy_editor']) {
-            return false; // user has no permission to modify galaxy
-        }
-
         if (empty($existingGalaxy)) {
             $this->create();
         }
@@ -509,6 +658,25 @@ class Galaxy extends AppModel
             'recursive' => -1,
             'conditions' => ['Galaxy.id' => $this->id],
         ]);
+    }
+
+    /**
+     * A captured galaxy may change an existing one only if that is not a default
+     * galaxy (those change only through the misp-galaxy update), and only for a
+     * site admin, its owner organisation or a sync user that can see it.
+     */
+    private function __mayUpdateCapturedGalaxy(array $user, array $existing)
+    {
+        if ($existing['default']) {
+            return false;
+        }
+        if ($user['Role']['perm_site_admin'] || $existing['org_id'] == $user['org_id']) {
+            return true;
+        }
+        if (!$user['Role']['perm_sync']) {
+            return false;
+        }
+        return $this->hasAny(array_merge(['Galaxy.id' => $existing['id']], $this->buildConditions($user)));
     }
 
     /**
@@ -576,9 +744,14 @@ class Galaxy extends AppModel
             } elseif (!empty($cluster['GalaxyCluster']['type'])) {
                 // The whole row rather than the id: captureCluster() needs the
                 // galaxy itself for a cluster that carries only its type.
+                $type = $cluster['GalaxyCluster']['type'];
+                $stixGalaxyId = LegacyStixIngest::current()
+                    ->stixGalaxyId($type);
                 $existingGalaxy = $this->find('first', array(
                     'recursive' => -1,
-                    'conditions' => array('Galaxy.type' => $cluster['GalaxyCluster']['type']),
+                    'conditions' => $stixGalaxyId === null
+                        ? array('Galaxy.type' => $type)
+                        : array('Galaxy.id' => $stixGalaxyId),
                 ));
                 if (empty($existingGalaxy)) { // We don't have enough info to create the galaxy
                     $results['failed']++;
@@ -676,7 +849,7 @@ class Galaxy extends AppModel
                 }
             }
             if (in_array('publish', $authorizations)) {
-                if ($galaxy[$this->alias]['orgc_id'] != $user['org_id'] && $user['Role']['perm_publish']) {
+                if ($galaxy[$this->alias]['orgc_id'] != $user['org_id']) {
                     $message = __('Only the creator organisation with publishing capabilities can publish the galaxy');
                     if ($throwErrors) {
                         throw new MethodNotAllowedException($message);
@@ -848,9 +1021,12 @@ class Galaxy extends AppModel
         if (!$user['Role']['perm_galaxy_editor'] && !$user['Role']['perm_site_admin']) {
             $errors[] = __('Incorrect permission');
         }
-        if (isset($galaxy['Galaxy']['uuid'])) {
+        if (isset($galaxy['Galaxy']['uuid']) && is_string($galaxy['Galaxy']['uuid'])) {
             $existingGalaxy = $this->find('first', [
-                'conditions' => array('Galaxy.uuid' => $galaxy['Galaxy']['uuid'])
+                'conditions' => array_merge(
+                    array('Galaxy.uuid' => $galaxy['Galaxy']['uuid']),
+                    $this->buildConditions($user)
+                )
             ]);
         } else {
             $errors[] = __('UUID not provided');
@@ -1016,7 +1192,8 @@ class Galaxy extends AppModel
             $orgc_id = $org_id;
         }
 
-        if (!$user['Role']['perm_site_admin'] && !$user['Role']['perm_sync']) {
+        // No sync exemption: replication never detaches through here
+        if (!$user['Role']['perm_site_admin']) {
             if (
                 ($target_type === 'tag_collection' && !$user['Role']['perm_tag_editor']) ||
                 ($target_type !== 'tag_collection' && !$user['Role']['perm_tagger']) ||
@@ -1024,6 +1201,9 @@ class Galaxy extends AppModel
             ) {
                 throw new MethodNotAllowedException('Invalid ' . Inflector::humanize($target_type) . '.');
             }
+        }
+        if ($target_type !== 'tag_collection') {
+            $this->Tag->EventTag->Event->assertNotProtectedFromSyncUser($user, $event);
         }
 
         $tag_id = $this->Tag->captureTag(array('name' => $cluster['GalaxyCluster']['tag_name'], 'colour' => '#0088cc', 'exportable' => 1), $user);
@@ -1102,6 +1282,7 @@ class Galaxy extends AppModel
             if (empty($attribute)) {
                 throw new NotFoundException('Invalid Attribute.');
             }
+            $targetId = (int)$attribute['Attribute']['id'];
             $event_id = $attribute['Attribute']['event_id'];
         } elseif ($targetType === 'event') {
             $event_id = $targetId;
@@ -1123,15 +1304,22 @@ class Galaxy extends AppModel
                     throw new NotFoundException('Invalid Tag Collection');
                 }
             }
+            $targetId = (int)$tag_collection['TagCollection']['id'];
         } else {
             $event = $this->GalaxyCluster->Tag->EventTag->Event->fetchSimpleEvent($user, $event_id);
             if (empty($event)) {
                 throw new NotFoundException('Invalid Event.');
             }
-            if (!$user['Role']['perm_site_admin'] && !$user['Role']['perm_sync']) {
+            // No sync exemption: replication never detaches through here
+            if (!$user['Role']['perm_site_admin']) {
                 if (!$user['Role']['perm_tagger'] || ($user['org_id'] !== $event['Event']['org_id'] && $user['org_id'] !== $event['Event']['orgc_id'])) {
                     throw new NotFoundException('Invalid Event.');
                 }
+            }
+            $this->GalaxyCluster->Tag->EventTag->Event->assertNotProtectedFromSyncUser($user, $event);
+            if ($targetType === 'event') {
+                // The event may have been named by a uuid: act on the authorised row's id only.
+                $targetId = (int)$event['Event']['id'];
             }
         }
         $connectorModel = Inflector::camelize($targetType) . 'Tag';
@@ -1191,23 +1379,26 @@ class Galaxy extends AppModel
         $this->loadLog()->createLogEntry($user, 'galaxy', ucfirst($targetType), $targetId, $logTitle);
     }
 
-    /**
-     * @param string $type
-     * @param string|array $namespace misp-galaxy renamed ATT&CK's namespace
-     *        from mitre-attack to mitre, so both are accepted by default
-     * @return int 0 when absent
-     */
-    public function getMitreAttackGalaxyId($type="mitre-attack-pattern", $namespace=['mitre-attack', 'mitre'])
+    public function getMitreAttackGalaxyId(
+        $type = 'mitre-attack-pattern',
+        $namespace = null
+    )
     {
-        $galaxy = $this->find('first', array(
+        // Bundled galaxies only: misp-galaxy renames namespaces, and a custom
+        // galaxy can reuse the type with a far higher (timestamp) version.
+        $conditions = [
+            'Galaxy.type' => $type,
+            'Galaxy.default' => true,
+        ];
+        if ($namespace !== null) {
+            $conditions['Galaxy.namespace'] = $namespace;
+        }
+        $galaxy = $this->find('first', [
             'recursive' => -1,
-            'fields' => array('Galaxy.id'),
-            'conditions' => array(
-                'Galaxy.type' => $type,
-                'Galaxy.namespace' => $namespace
-            ),
-            'order' => array('Galaxy.version' => 'DESC', 'Galaxy.id' => 'DESC'),
-        ));
+            'fields' => ['Galaxy.id'],
+            'conditions' => $conditions,
+            'order' => ['Galaxy.version DESC', 'Galaxy.id ASC'],
+        ]);
         return empty($galaxy) ? 0 : (int)$galaxy['Galaxy']['id'];
     }
 
@@ -1571,5 +1762,70 @@ class Galaxy extends AppModel
             }
         }
         return $names;
+    }
+
+    /**
+     * What the galaxies index cards show of each galaxy's clusters the user
+     * can see: how many were shipped, how many were made here, and the first
+     * few by name.
+     *
+     * @param array $user
+     * @param array $galaxyIds
+     * @param int $sample clusters named per galaxy
+     * @return array galaxy id => shipped, local, sample (id, value)
+     */
+    public function indexFacts(array $user, array $galaxyIds, $sample = 8)
+    {
+        $galaxyIds = array_values(array_unique(array_map('intval', $galaxyIds)));
+        if (empty($galaxyIds)) {
+            return [];
+        }
+        $facts = [];
+        foreach ($galaxyIds as $id) {
+            $facts[$id] = ['shipped' => 0, 'local' => 0, 'sample' => []];
+        }
+        $acl = $this->GalaxyCluster->buildConditions($user);
+        $rows = $this->GalaxyCluster->find('all', [
+            'recursive' => -1,
+            'fields' => [
+                'GalaxyCluster.galaxy_id', 'GalaxyCluster.default',
+                'COUNT(GalaxyCluster.id) AS n',
+            ],
+            'conditions' => [
+                'AND' => [
+                    $acl,
+                    'GalaxyCluster.galaxy_id' => $galaxyIds,
+                    'GalaxyCluster.deleted' => false,
+                ],
+            ],
+            'group' => ['GalaxyCluster.galaxy_id', 'GalaxyCluster.default'],
+            'callbacks' => false,
+        ]);
+        foreach ($rows as $row) {
+            $id = (int)$row['GalaxyCluster']['galaxy_id'];
+            $key = $row['GalaxyCluster']['default'] ? 'shipped' : 'local';
+            $facts[$id][$key] += (int)$row[0]['n'];
+        }
+        foreach ($galaxyIds as $id) {
+            if ($facts[$id]['shipped'] + $facts[$id]['local'] === 0) {
+                continue;
+            }
+            $clusters = $this->GalaxyCluster->find('all', [
+                'recursive' => -1,
+                'fields' => ['GalaxyCluster.id', 'GalaxyCluster.value'],
+                'conditions' => [
+                    'AND' => [
+                        $acl,
+                        'GalaxyCluster.galaxy_id' => $id,
+                        'GalaxyCluster.deleted' => false,
+                    ],
+                ],
+                'order' => ['GalaxyCluster.value'],
+                'limit' => $sample,
+                'callbacks' => false,
+            ]);
+            $facts[$id]['sample'] = array_column($clusters, 'GalaxyCluster');
+        }
+        return $facts;
     }
 }

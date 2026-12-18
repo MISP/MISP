@@ -1,50 +1,86 @@
 <?php
 /**
- * Dashboard layout (DD-08). Mirrors default.ctp's chrome — global
- * menu, flash messages, asset loader, footer, sql dump — but omits
- * the side-menu rail entirely (the side menu is opted into per-view
- * in MISP; this layout simply doesn't opt in, and View/Dashboards/
- * index.ctp emits its own in-page chrome instead).
+ * The dashboard layout (DD-08).
  *
- * The dashboard's CSS (dashboard.default.css + the dormant midnight
- * overlay) is loaded here so the view stays pure markup. The
- * `<script type="module" src=".../board.module.mjs">` tag stays in
- * the view because it's tied to the dashboard markup it operates on.
+ * It mirrors default.ctp's BS5 chrome path —
+ * navbar.ctp (Bootstrap-5 dark navbar) + footerBS5 + mainOvermind
+ * CSS + mispOvermind JS — but takes that path unconditionally,
+ * skipping the OvermindPages registry check Overmind's default.ctp
+ * uses. The dashboard is a BS5-style surface by design (DD-08:
+ * "modern and pleasant", away from BS2.3 styling) so the registry
+ * branch wouldn't add anything useful here.
+ *
+ * Notably skipped vs Overmind's default.ctp:
+ *   - headerSection — the dashboard already emits its own
+ *     `<header class="misp-dashboard-header">` with title +
+ *     toolbar + Edit toggle + "⋯ More" dropdown. Layering
+ *     Overmind's page-title bar on top would be redundant.
+ *   - The debug accordion — keeping the dashboard surface free
+ *     of MISP debug noise for this view. Cake's sql_dump element
+ *     is still emitted below so debug builds aren't silenced.
+ *
+ * The shared page-chrome behaviour (flash auto-dismiss, TomSelect
+ * filter-bar init, lazy ajax tabs) comes from mispOvermind.js and
+ * so runs here too; every piece of it is a no-op on a surface that
+ * has no .topbar-filter and no .ajax-tab-content.
+ *
+ * The dashboard's own CSS (dashboard.default.css + the dormant
+ * midnight overlay) is loaded after mainOvermind so its tokens
+ * and selectors win where they overlap.
  */
 App::uses('MispLanguage', 'Tools');
+App::uses('MispTheme', 'Lib/MispTheme');
+$bootstrapTheme = $bootstrapTheme ?? MispTheme::bootstrapTheme($me ?? null);
+// The global dark mode drives the dashboard's midnight overlay, so its
+// charts and globe go dark with the rest of the page.
+$hasDarkToggle = $bootstrapTheme['mode'] === 'both';
+$initialMode = $hasDarkToggle ? 'light' : $bootstrapTheme['mode'];
+$useRail = $bootstrapTheme['navbar'] === 'rail';
 ?>
 <!DOCTYPE html>
-<html lang="<?= h(MispLanguage::htmlLang((string)Configure::read('Config.language'))) ?>" dir="<?= h(MispLanguage::direction((string)Configure::read('Config.language'))) ?>">
+<html lang="<?= h(MispLanguage::htmlLang((string)Configure::read('Config.language'))) ?>" dir="<?= h(MispLanguage::direction((string)Configure::read('Config.language'))) ?>"<?= $useRail ? ' class="misp-railed"' : '' ?> data-misp-mode="<?= h($initialMode) ?>" data-misp-theme="<?= h($bootstrapTheme['name']) ?>"<?= $initialMode === 'dark' ? ' data-theme="midnight"' : '' ?>>
 <head>
     <meta charset="utf-8">
     <meta http-equiv="X-UA-Compatible" content="IE=edge">
-    <meta name="viewport" content="width=device-width">
-    <link rel="shortcut icon" href="<?= $baseurl ?>/img/favicon.png">
-    <title><?= h($title_for_layout), ' - ', h(Configure::read('MISP.title_text') ?: 'MISP') ?></title>
-    <?php echo $this->element('dashboard/theme_boot'); /* DD-51 no-FOUC light/dark boot */ ?>
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="misp-tag-palettes" content="<?= h(implode(' ', $this->TagChip->semanticNamespaces())) ?>">
+    <link rel="shortcut icon" href="<?= $baseurl ?>/img/faviconOvermind.png">
+    <title><?= h($title_for_layout) . ' - ' . h(Configure::read('MISP.title_text') ?: 'MISP') ?></title>
+    <?php if ($hasDarkToggle): ?>
+    <script>(function(){if(localStorage.getItem('darkMode')==='true'){var r=document.documentElement;r.setAttribute('data-bs-theme','dark');r.setAttribute('data-misp-mode','dark');r.setAttribute('data-theme','midnight');}})()</script>
+    <?php endif; ?>
     <?php
         $css = [
-            ['bootstrap', ['preload' => true]],
-            ['bootstrap-datepicker', ['preload' => true]],
-            ['bootstrap-colorpicker', ['preload' => true]],
-            ['font-awesome', ['preload' => true]],
-            ['chosen.min', ['preload' => true]],
-            ['main', ['preload' => true]],
+            [$bootstrapTheme['css'], ['preload' => true]],
+            ['tom-select.bootstrap5.min', ['preload' => true]],
+            ['mainOvermind', ['preload' => true]],
+            ['tag-chips', ['preload' => true]],
+            // The rail's styles come with the theme.
+            $useRail ? null : ['overmind-navbar', ['preload' => true]],
+            ['fontawesome7.min', ['preload' => true]],
             ['dashboard/dashboard.default', ['preload' => true]],
             ['dashboard/dashboard.midnight'],
             // misp-iconify icon set (generated CSS copied from the
-            // app/files/misp-iconify submodule's exports/css/icons.css —
-            // self-contained masked SVGs, currentColor). Used by StatGrid's
-            // misp-icon glyphs (AD-21).
+            // app/files/misp-iconify submodule; self-contained masked SVGs,
+            // currentColor). Lives in the main webroot — Cake's theme-aware
+            // resolver falls back to it like it does for dashboard.default
+            // above. Used by StatGrid's misp-icon glyphs (AD-21).
             ['misp-iconify'],
+            // Loaded last so its rules win where they overlap with
+            // dashboard.default.css.
+            ['dashboard/overmind', ['preload' => true]],
             ['print', ['media' => 'print']],
+            empty($sidePanels) ? null : ['side-panel', ['preload' => true]],
+            empty($sidePanels['news']) ? null : ['news-panel', ['preload' => true]],
+            empty($sidePanels['bookmarks']) ? null : ['bookmarks-panel', ['preload' => true]],
         ];
+        $css = array_values(array_filter($css));
         if (Configure::read('MISP.custom_css')) {
             $css[] = preg_replace('/\.css$/i', '', Configure::read('MISP.custom_css'));
         }
         $js = [
-            ['jquery', ['preload' => true]],
-            ['chosen.jquery.min', ['preload' => true]],
+            ['tom-select.complete.min', ['preload' => true]],
+            ['tag-chips', ['preload' => true]],
         ];
         if (!empty($additionalCss)) {
             $css = array_merge($css, $additionalCss);
@@ -61,73 +97,89 @@ App::uses('MispLanguage', 'Tools');
 <body class="misp-dashboard-page"
       data-controller="<?= h($this->params['controller']) ?>"
       data-action="<?= h($this->params['action']) ?>">
-    <div id="popover_form" class="ajax_popover_form"></div>
-    <div id="popover_form_large" class="ajax_popover_form ajax_popover_form_large"></div>
-    <div id="popover_form_x_large" class="ajax_popover_form ajax_popover_form_x_large"></div>
-    <div id="popover_matrix" class="ajax_popover_form ajax_popover_matrix"></div>
-    <div id="popover_box" class="popover_box"></div>
-    <div id="confirmation_box"></div>
-    <div id="gray_out"></div>
-    <div id="container">
-        <?php
-            echo $this->element('global_menu');
-            $topPadding = '50';
-            if (!empty($debugMode) && $debugMode != 'debugOff') {
-                $topPadding = '0';
-            }
-        ?>
-    </div>
-    <div id="flashContainer" style="padding-top:<?php echo $topPadding; ?>px; !important;">
-        <div id="main-view-container" class="container-fluid">
+    <div class="main-wrapper">
+        <header>
             <?php
-                echo $this->Flash->render();
+                // BS5 Overmind navbar — same build pattern as
+                // Layouts/default.ctp's BS5 branch.
+                $context = [
+                    'me' => $me,
+                    'baseurl' => $baseurl,
+                    'isAdmin' => $isAdmin,
+                    'isSiteAdmin' => $isSiteAdmin,
+                    'isAclSync' => $isAclSync,
+                    'isAclRegexp' => $isAclRegexp,
+                    'isAclAudit' => $isAclAudit,
+                    'hostOrgUser' => $hostOrgUser,
+                    'bookmarks' => $bookmarks,
+                    'intelGraph' => $intelGraph ?? null,
+                    'sidePanels' => $sidePanels ?? null,
+                    'darkModeToggle' => $hasDarkToggle,
+                    'bootstrapTheme' => $bootstrapTheme['name'],
+                    'bootstrapThemeChosen' => !empty($bootstrapTheme['userChoice']),
+                ];
+                $menus = $this->Navbar->build($context);
+                echo $this->element($useRail ? 'navbar_rail' : 'navbar', [
+                    'menus' => $menus,
+                    'baseurl' => $baseurl,
+                    'me' => $me ?? null,
+                    'builtinPalette' => $bootstrapTheme['navbar'] === 'builtin',
+                ]);
             ?>
-        </div>
+        </header>
+        <main role="main" class="content" style="padding-top:0;">
+            <div id="flashOverlay">
+                <div id="flashContainer" class="ov-toast-stack">
+                    <?= $this->Flash->render() ?>
+                </div>
+            </div>
+            <div>
+                <?= $this->fetch('content') ?>
+            </div>
+        </main>
     </div>
-    <div>
-        <?php
-            echo $this->fetch('content');
-        ?>
-    </div>
+
+    <?= $this->element('footerBS5') ?>
+    <?= $this->element('sql_dump') ?>
+
+    <!-- Modals, toasts, popovers and the loading overlay. Shared with
+         Overmind's default.ctp; BS5 set only, the dashboard never loads
+         misp.js. -->
+    <?= $this->element('chrome_containers') ?>
+
     <?php
     echo $this->element('genericElements/assetLoader', [
         'js' => [
-            'misp-touch',
-            'bootstrap',
-            'bootstrap-timepicker',
-            'bootstrap-datepicker',
-            'bootstrap-colorpicker',
-            'misp',
-            'keyboard-shortcuts-definition',
-            'keyboard-shortcuts',
+            'bootstrap.bundle.min',
+            'mispOvermind',
+            $useRail ? 'overmind-rail' : 'overmind-navbar',
         ],
     ]);
-    echo $this->element('footer');
-    echo $this->element('sql_dump');
+    if (!empty($intelGraph)) {
+        echo $this->element('intel_graph_boot');
+    }
+    if (!empty($sidePanels)) {
+        echo $this->element('side_panels', ['panels' => $sidePanels]);
+    }
     ?>
-    <div id="ajax_success_container" class="ajax_container">
-        <div id="ajax_success" class="ajax_result ajax_success"></div>
-    </div>
-    <div id="ajax_fail_container" class="ajax_container">
-        <div id="ajax_fail" class="ajax_result ajax_fail"></div>
-    </div>
-    <div class="loading">
-        <div class="spinner"></div>
-        <div class="loadingText"><?php echo __('Loading');?></div>
-    </div>
+
     <script>
-        var baseurl = '<?php echo $baseurl; ?>';
+        // Flash auto-dismiss now comes from mispOvermind.js ("Page chrome").
+        var baseurl = <?= json_encode($baseurl, JSON_UNESCAPED_SLASHES) ?>;
         // CSRF token for hand-built same-origin AJAX, which has no rendered form
         // to carry _Token fields. Sent as the X-CSRF-Token header - see
         // BetterSecurityComponent::_validateCsrf().
         var csrfToken = <?= json_encode(isset($this->request->params['_Token']['key']) ? $this->request->params['_Token']['key'] : '') ?>;
-        var here = '<?php
+        var here = <?php
                 if (substr($this->params['action'], 0, 6) === 'admin_') {
-                    echo $baseurl . '/admin/' . h($this->params['controller']) . '/' . h(substr($this->params['action'], 6));
+                    $here = $baseurl . '/admin/' . $this->params['controller']
+                        . '/' . substr($this->params['action'], 6);
                 } else {
-                    echo $baseurl . '/' . h($this->params['controller']) . '/' . h($this->params['action']);
+                    $here = $baseurl . '/' . $this->params['controller']
+                        . '/' . $this->params['action'];
                 }
-            ?>';
+                echo json_encode($here, JSON_UNESCAPED_SLASHES);
+            ?>;
     </script>
 </body>
 </html>

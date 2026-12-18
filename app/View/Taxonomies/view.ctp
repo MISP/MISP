@@ -1,77 +1,56 @@
 <?php
-$filterTagsConditions = [];
-$availableConditions = ['enabled', 'filter'];
-foreach ($availableConditions as $key) {
-    if (isset($this->request->params['named'][$key])) {
-        $filterTagsConditions[$key] = $this->request->params['named'][$key];
-    }
-}
-$filterTags = '';
-foreach ($filterTagsConditions as $key => $value) {
-    $filterTags .= sprintf('/%s:%s', h($key), h($value));
-}
+    $railCards = $railCards ?? [];
+    $this->set('headerTitle', $taxonomy['namespace'] ?? '');
+    $this->set('headerTitleHtml', sprintf(
+        '%s<span class="min-w-0">%s</span>',
+        $this->element('Taxonomies/tile', [
+            'namespace' => $taxonomy['namespace'] ?? '',
+            'palette' => $palette ?? [],
+            'size' => '1.4em',
+            'class' => 'align-self-center me-3',
+        ]),
+        h($taxonomy['namespace'] ?? '')
+    ));
+    $this->set('headerIdentity', $taxonomy);
 
-$enableHTML = '';
-if ($isSiteAdmin) {
-    if ($taxonomy['enabled']) {
-        $enableHTML .= $this->Form->postLink(__('Disable taxonomy'), array('action' => 'disable', h($taxonomy['id'])), array('title' => __('Disable')), (__('Are you sure you want to disable this taxonomy library?')));
-    } else {
-        $enableHTML .= $this->Form->postLink(__('Enable taxonomy'), array('action' => 'enable', h($taxonomy['id'])), array('title' => __('Enable')), (__('Are you sure you want to enable this taxonomy library?')));
-    }
-}
-echo $this->element(
-    'genericElements/SingleViews/single_view',
+    echo $this->element('genericElements/assetLoader', [
+        'css' => ['taxonomy-view'],
+    ]);
+
+    echo $this->element('genericElementsBS5/Layout/view_layout',
     [
-        'title' => __('%s Taxonomy Library', h(strtoupper($taxonomy['namespace']))),
         'data' => $taxonomy,
-        'fields' => [
+        'tabs' => [
             [
-                'key' => __('ID'),
-                'path' => 'id'
+                'id' => 'general',
+                'title' => __('General'),
+                'icon' => 'fas fa-info-circle',
+
+                // Content
+                'left' => array_merge(
+                    ['Taxonomies/View/taxonomies_general'],
+                    $this->RailCard->rail($railCards, ['taxonomy-vocabulary'], 'general')
+                ),
+                'right' => array_merge([
+                    'Taxonomies/View/taxonomies_actions',
+                ], $this->RailCard->rail($railCards, [
+                    'taxonomy-freshness', 'taxonomy-usage',
+                ], 'general')),
             ],
             [
-                'key' => __('Namespace'),
-                'path' => 'namespace'
-            ],
-            [
-                'key' => __('Description'),
-                'path' => 'description'
-            ],
-            [
-                'key' => __('Version'),
-                'path' => 'version'
-            ],
-            [
-                'key' => __('Enabled'),
-                'path' => 'enabled',
-                'type' => 'boolean'
-            ],
-            [
-                'key' => __('Highlighted'),
-                'path' => 'highlighted',
-                'type' => 'boolean'
-            ],
-            [
-                'key' => __('Action'),
-                'type' => 'custom',
-                'requirement' => !empty($enableHTML),
-                'function' => function ($taxonomy) use ($enableHTML) {
-                    return $enableHTML;
-                }
-            ],
-        ],
-        'children' => [
-            [
-                'url' => sprintf('/taxonomies/taxonomy_tags/{{0}}%s', $filterTags),
-                'url_params' => ['id'],
-                'title' => __('Taxonomy Tags'),
-                'elementId' => 'preview_taxonomy_tags_container',
-                'open' => true,
-            ],
-        ],
-        'menuData' => [
-            'menuList' => 'taxonomies',
-            'menuItem' => 'view'
+                'id' => 'tags',
+                'title' => __('Tags'),
+                'icon' => 'fas fa-tag',
+                'count' => $tag_count ?? 0,
+
+                // Content
+                'left' => [
+                    [
+                        'ajax' => sprintf('%s/taxonomies/taxonomy_tags/%s', $baseurl, h($taxonomy['id']))
+                    ]
+                ],
+            ]
         ]
-    ]
-);
+    ]);
+?>
+

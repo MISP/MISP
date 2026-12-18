@@ -1,0 +1,111 @@
+/* Warninglists index (Overmind): the card view
+   (Elements/Warninglists/index_card) on the events index's card
+   (index-cards.css) and grid, then the table, whose cells draw the
+   same pieces (WarninglistProfile helper). */
+
+.dk-index.wlk-index .idx-card-grid { grid-template-columns: repeat(auto-fill, minmax(340px, 1fr)); }
+
+/* index-cards.css may load again further down the page, hence the
+   doubled class. */
+.dk-card.wlk-card { height: 100%; }
+.wlk-card .dk-lead > i { color: var(--warninglist); font-size: .78rem; }
+
+/* ---------- shared ---------- */
+
+.wlk-state {
+    position: relative; z-index: 2; flex: none;
+    display: inline-flex; align-items: center; gap: 4px; padding: 0 7px; border-radius: 999px;
+    font-size: .68rem; font-weight: 600; line-height: 18px; cursor: default; white-space: nowrap;
+    color: var(--dk-ink2); background: var(--bs-tertiary-bg);
+}
+.wlk-state i { font-size: .6rem; }
+.wlk-state.is-on { color: var(--bs-success-text-emphasis); background: var(--bs-success-bg-subtle); }
+.wlk-state.is-off { color: var(--dk-ink3); background: transparent; box-shadow: inset 0 0 0 1px var(--dk-line); }
+.wlk-state.is-custom { color: var(--bs-info-text-emphasis); background: var(--bs-info-bg-subtle); }
+
+/* how it matches, on the warninglist colour */
+.wlk-tile {
+    position: relative; z-index: 2; flex: none; width: 40px; height: 40px; border-radius: 8px;
+    display: grid; place-items: center; font-size: 1rem; cursor: default;
+    color: var(--warninglist); background: color-mix(in srgb, var(--warninglist) 12%, transparent);
+}
+.wlk-card.is-off .wlk-tile { opacity: .6; }
+
+.wlk-cat, .wlk-match { display: inline-flex; align-items: center; gap: 5px; min-width: 0; cursor: default; white-space: nowrap; }
+.wlk-cat i, .wlk-match i { flex: none; font-size: .72rem; color: var(--warninglist); }
+.wlk-match > span { overflow: hidden; text-overflow: ellipsis; }
+
+/* a value search's hits; the card fades a cut one out, as the entries */
+.wlk-hits {
+    position: relative; z-index: 2; flex: 1 1 auto; display: flex; gap: 4px; min-width: 0; overflow: hidden;
+    -webkit-mask-image: linear-gradient(to right, #000 85%, transparent);
+    mask-image: linear-gradient(to right, #000 85%, transparent);
+}
+.dk-chip.wlk-hit {
+    flex: none; max-width: none;
+    gap: 5px; font-family: var(--bs-font-monospace); font-size: .69rem; padding: 0 6px;
+    color: var(--dk-amber-ink); background: var(--dk-amber-bg); border-color: var(--dk-amber-line);
+}
+.dk-chip.wlk-hit small { font-size: .95em; opacity: .75; }
+.dk-chip.wlk-hit i { font-size: .6rem; }
+
+/* the popover of the attribute types lives outside the index */
+.wlk-pop { width: 320px; }
+.wlk-pop-chips { display: flex; flex-wrap: wrap; gap: 4px; padding: 0 12px 10px; }
+.wlk-pop-chips .dk-chip { max-width: 100%; }
+
+/* ---------- card view ---------- */
+
+.wlk-head { display: flex; align-items: center; gap: 10px; margin-top: 8px; min-width: 0; }
+.wlk-name { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.wlk-card .dk-title { margin: 0; height: auto; }
+.wlk-card .dk-title a { -webkit-line-clamp: 1; }
+.wlk-sub { display: flex; min-width: 0; font-size: .76rem; color: var(--dk-ink2); }
+.wlk-desc {
+    margin: 7px 0 0; min-height: 2.7em;
+    font-size: .78rem; line-height: 1.35; color: var(--dk-ink2); cursor: default;
+    display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden;
+}
+
+.dk-rows.wlk-rows { grid-template-columns: 5.8rem minmax(0, 1fr); margin: 8px 0 10px; }
+.wlk-rows dd { margin: 0; }
+.wlk-rows .wlk-match { font-size: .78rem; }
+/* the mask makes a stacking context: the lane, not its chips, sits above the card's link */
+.wlk-lane {
+    position: relative; z-index: 2; flex: 1 1 auto; display: flex; gap: 4px; min-width: 0; overflow: hidden;
+    -webkit-mask-image: linear-gradient(to right, #000 85%, transparent);
+    mask-image: linear-gradient(to right, #000 85%, transparent);
+}
+.wlk-lane .dk-chip { flex: none; max-width: 12rem; }
+
+.wlk-entries > i { color: var(--warninglist); }
+a.wlk-entries:hover b { color: var(--dk-accent); text-decoration: underline; }
+.wlk-card .dk-xtra { align-items: center; }
+
+/* ---------- table view ---------- */
+.wlk-index td.idx-col-custom { white-space: nowrap; }
+.wlk-id { display: inline-flex; flex-direction: column; min-width: 0; max-width: 100%; vertical-align: middle; line-height: 1.25; }
+.wlk-id-line { display: inline-flex; align-items: center; gap: 6px; min-width: 0; }
+.wlk-id-name {
+    max-width: 26rem; overflow: hidden; text-overflow: ellipsis;
+    font-weight: 600; text-decoration: none; color: var(--bs-link-color);
+}
+.wlk-id-name:hover { color: var(--bs-link-hover-color); text-decoration: underline; }
+.wlk-id-desc {
+    max-width: 26rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+    font-size: .75rem; color: var(--bs-secondary-color);
+}
+.wlk-index td .wlk-cat, .wlk-index td .wlk-match { font-size: .82rem; }
+.wlk-index td .te-ctx { display: flex; align-items: center; gap: 4px; width: 12rem; max-width: 12rem; height: 22px; overflow: hidden; min-width: 0; }
+.wlk-index td .te-ctx .dk-chip { height: 20px; max-width: 100%; }
+.wlk-index td .wlk-hits { flex-direction: column; align-items: flex-start; gap: 3px; max-width: 18rem; -webkit-mask-image: none; mask-image: none; }
+.wlk-index td .dk-chip.wlk-hit { max-width: 18rem; }
+/* the Matched column takes its room from the name */
+.wlk-searched .wlk-id-name, .wlk-searched .wlk-id-desc { max-width: 20rem; }
+/* the entry count, as the events index draws its counts */
+.wlk-hicon { display: inline-flex; align-items: center; color: var(--warninglist); }
+.wlk-index th.wlk-num, .wlk-index td.wlk-num { text-align: right; }
+.wlk-index td.wlk-num { font-weight: 600; font-variant-numeric: tabular-nums; }
+.wlk-zero { color: var(--bs-tertiary-color); font-weight: 400; opacity: .7; }
+.wlk-count, .wlk-count:hover { color: inherit; text-decoration: none; }
+.wlk-count:focus-visible { outline: 2px solid var(--dk-accent); outline-offset: 1px; border-radius: 2px; }

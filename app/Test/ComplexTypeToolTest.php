@@ -159,6 +159,32 @@ EOT;
         $this->assertEquals('On port 8001', $results[0]['comment']);
     }
 
+    public function testCheckFreeTextIpv6WithPortThatIsPartOfAddress(): void
+    {
+        $complexTypeTool = new ComplexTypeTool();
+        $results = $complexTypeTool->checkFreeText('[2001:db8:443::1]:443');
+        $this->assertCount(1, $results);
+        $this->assertEquals('2001:db8:443::1|443', $results[0]['value']);
+        $this->assertEquals('ip-dst|port', $results[0]['default_type']);
+    }
+
+    public function testCheckFreeTextIpv6Defanged(): void
+    {
+        $complexTypeTool = new ComplexTypeTool();
+        $results = $complexTypeTool->checkFreeText('2001[:]db8[:]85a3[:][:]8a2e[:]370[:]7334');
+        $this->assertCount(1, $results);
+        $this->assertEquals('2001:db8:85a3::8a2e:370:7334', $results[0]['value']);
+        $this->assertEquals('ip-dst', $results[0]['default_type']);
+    }
+
+    public function testCheckFreeTextUrlEndingLikeItsPort(): void
+    {
+        $complexTypeTool = new ComplexTypeTool();
+        $results = $complexTypeTool->checkFreeText('hxxp://example[.]com:8080/path:8080');
+        $this->assertCount(1, $results);
+        $this->assertEquals('http://example.com:8080/path', $results[0]['value']);
+    }
+
     public function testCheckFreeTextDomain(): void
     {
         $complexTypeTool = new ComplexTypeTool();
@@ -408,6 +434,21 @@ EOT;
         $this->assertEquals('btc', $results[0]['default_type']);
     }
 
+    public function testCheckFreeTextNotBtc(): void
+    {
+        $complexTypeTool = new ComplexTypeTool();
+
+        // Starts like an address, but is a SHA-256 hash
+        $results = $complexTypeTool->checkFreeText('3d4f2bf27dc1ab73cd5aba23f7bc59dd78ed8d1ff47fcd4e2ad25b55ad2de8e6');
+        $this->assertCount(1, $results);
+        $this->assertEquals('sha256', $results[0]['default_type']);
+        $this->assertNotContains('btc', $results[0]['types']);
+
+        $this->assertCount(0, $complexTypeTool->checkFreeText('3abcdefghijkmnopqrstuvwxyzz_is_not_an_address'));
+        $this->assertCount(0, $complexTypeTool->checkFreeText('this_is_not_an_address_tb1qrp33g0q5c5txsp9arysrx4k6zdkfs4nce'));
+        $this->assertCount(0, $complexTypeTool->checkFreeText('1A1zP1eP5QGefi2DMPTfTL5SLmv7Divf0O'));
+    }
+
     public function testCheckFreeTextBtcBech32(): void
     {
         $complexTypeTool = new ComplexTypeTool();
@@ -584,6 +625,30 @@ EOT;
         $complexTypeTool = new ComplexTypeTool();
         foreach (['127.0.0.1', '127[.]0.0.1', '127[.]0[.]0[.]1', '127[dot]0[dot]0[dot]1', '127(dot)0(dot)0(dot)1'] as $test) {
             $this->assertEquals('127.0.0.1', $complexTypeTool->refangValue($test, 'ip-src'));
+        }
+    }
+
+    public function testRefangValueIpv6(): void
+    {
+        foreach (['2001:db8[:]:1', '2001[:]db8[:][:]1'] as $test) {
+            foreach (['ip-src', 'ip-dst'] as $type) {
+                $this->assertEquals('2001:db8::1', ComplexTypeTool::refangValue($test, $type));
+            }
+            $this->assertEquals('2001:db8::1|443', ComplexTypeTool::refangValue("$test|443", 'ip-dst|port'));
+            $this->assertEquals('example.com|2001:db8::1', ComplexTypeTool::refangValue("example[.]com|$test", 'domain|ip'));
+        }
+    }
+
+    public function testRefangValueIpPort(): void
+    {
+        $toCheck = [
+            '1[.]2[.]3[.]4|443' => '1.2.3.4|443',
+            '1[.]2[.]3[.]4[:]443' => '1.2.3.4:443',
+        ];
+        foreach ($toCheck as $test => $expected) {
+            foreach (['ip-src|port', 'ip-dst|port'] as $type) {
+                $this->assertEquals($expected, ComplexTypeTool::refangValue($test, $type));
+            }
         }
     }
 

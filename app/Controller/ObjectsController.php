@@ -24,13 +24,13 @@ class ObjectsController extends AppController
     {
         parent::beforeFilter();
         if (!$this->_isRest()) {
-            $this->Security->unlockedActions = array('revise_object', 'get_row', 'similar_objects');
+            $this->Security->unlockedActions = array('get_row', 'similar_objects', 'preview');
         }
-        // The delete confirmations post a hand-built body through fetch(), and the
-        // event Timeline posts editField as JSON, so there is no field hash for
-        // _validatePost() to compare and it can only blackhole.
+        // The delete and restore confirmations post a hand-built body through
+        // fetch(), and the event Timeline posts editField as JSON, so there is no
+        // field hash for _validatePost() to compare and it can only blackhole.
         // CSRF is still enforced, through the X-CSRF-Token header.
-        $this->_csrfTokenHeaderOnly(['delete', 'deleteSelection', 'editField']);
+        $this->_csrfTokenHeaderOnly(['delete', 'deleteSelection', 'restore', 'editField']);
     }
 
     /**
@@ -40,10 +40,6 @@ class ObjectsController extends AppController
     public function index()
     {
         $this->__htmlOnly();
-        if (!MispTheme::carriesView($this->theme, 'Objects', 'index')) {
-            $this->Flash->info(__('The objects index needs the Overmind theme.'));
-            return $this->redirect(['controller' => 'attributes', 'action' => 'index']);
-        }
         $user = $this->Auth->user();
         $filters = $this->__indexFilters();
         $page = (int)($this->request->params['named']['page'] ?? ($this->request->query['page'] ?? 1));
@@ -108,8 +104,30 @@ class ObjectsController extends AppController
         }
         $this->set('object', $page['Object'][0]);
         $this->set('eventId', $eventId);
+        // A table row opens on a table of the attributes, a card on their cards.
+        $this->set('asTable', $this->request->query('view') === 'table');
         $this->layout = false;
         $this->render('ajax/index_card');
+    }
+
+    /**
+     * An object's peek, the popover an attribute index opens on the chip of
+     * the object holding a row (Fields/attribute_object): fetched on the
+     * first hover.
+     *
+     * @param int $id
+     */
+    public function peek($id)
+    {
+        $this->__htmlOnly();
+        $this->request->allowMethod(['get']);
+        $row = $this->MispObject->fetchPeek($this->_closeSession(), (int)$id);
+        if ($row === null) {
+            throw new NotFoundException(__('Invalid object.'));
+        }
+        $this->set('row', $row);
+        $this->layout = false;
+        $this->render('/Elements/Objects/peek');
     }
 
     /**
@@ -215,93 +233,6 @@ class ObjectsController extends AppController
         return $this->MispObject->indexRelationOptions($names[0] ?? null, $uuids[0] ?? null);
     }
 
-    public function revise_object($action, $event_id, $template_id, $object_id = false, $update_template_available = false, $similar_objects_display_threshold=15)
-    {
-        if (!$this->request->is('post') && !$this->request->is('put')) {
-            throw new MethodNotAllowedException(__('This action can only be reached via POST requests'));
-        }
-        $this->request->data = $this->MispObject->attributeCleanup($this->request->data);
-        $template = $this->MispObject->ObjectTemplate->find('first', array(
-            'conditions' => array('ObjectTemplate.id' => $template_id),
-            'recursive' => -1,
-            'contain' => array(
-                'ObjectTemplateElement'
-            )
-        ));
-        $event = $this->MispObject->Event->fetchSimpleEvent($this->Auth->user(), $event_id, ['contain' => ['Orgc']]);
-        if (empty($event)) {
-            throw new NotFoundException(__('Invalid event.'));
-        }
-        if (!$this->__canModifyEvent($event)) {
-            throw new ForbiddenException(__('You do not have permission to do that.'));
-        }
-        $sharing_groups = array();
-        if ($this->request->data['Object']['distribution'] == 4) {
-            $sharing_groups[$this->request->data['Object']['sharing_group_id']] = false;
-        }
-        foreach ($this->request->data['Attribute'] as $attribute) {
-            if ($attribute['distribution'] == 4) {
-                $sharing_groups[$attribute['sharing_group_id']] = false;
-            }
-        }
-        if (!empty($sharing_groups)) {
-            $sgs = $this->MispObject->SharingGroup->fetchAllAuthorised($this->Auth->user(), 'name', false, array_keys($sharing_groups));
-            $this->set('sharing_groups', $sgs);
-        }
-
-        if (isset($this->request->data['Attribute'])) {
-            foreach ($this->request->data['Attribute'] as &$attribute) {
-                if (empty($attribute['uuid'])) {
-                    $attribute['uuid'] = CakeText::uuid();
-                }
-                $validation = $this->MispObject->Attribute->validateAttribute($attribute, false);
-                if ($validation !== true) {
-                    $attribute['validation'] = $validation;
-                }
-            }
-        }
-
-        $this->set('distributionLevels', $this->MispObject->Attribute->distributionLevels);
-        $this->set('action', $action);
-        $this->set('template', $template);
-        $this->set('object_id', $object_id);
-        $this->set('event', $event);
-        $this->set('data', $this->request->data);
-        $this->set('update_template_available', !empty($update_template_available));
-        // Make sure the data stored in the session applies to this object. User might be prompted to perform a merge with another object if the session's data is somehow not cleaned
-        $curObjectTmpUuid = CakeText::uuid();
-        $this->set('cur_object_tmp_uuid', $curObjectTmpUuid);
-        $this->Session->write('object_being_created', array(
-            'cur_object_tmp_uuid' => $curObjectTmpUuid,
-            'data' => $this->request->data
-        ));
-
-        if ($action === 'add') {
-            list($similar_objects_count, $similar_objects, $simple_flattened_attribute, $simple_flattened_attribute_noval) = $this->MispObject->findSimilarObjects(
-                $this->Auth->user(),
-                $event_id,
-                $this->request->data['Attribute'],
-                $template,
-                $similar_objects_display_threshold
-            );
-            if ($similar_objects_count) {
-                $this->set('similar_objects_count', $similar_objects_count);
-                $this->set('similar_objects', $similar_objects);
-                $this->set('similar_objects_display_threshold', $similar_objects_display_threshold);
-                $this->set('simple_flattened_attribute', $simple_flattened_attribute);
-                $this->set('simple_flattened_attribute_noval', $simple_flattened_attribute_noval);
-
-                $multiple_template_elements = Hash::extract($template['ObjectTemplateElement'],'{n}[multiple=true]');
-                $multiple_attribute_allowed = array();
-                foreach ($multiple_template_elements as $template_element) {
-                    $relation_type = $template_element['object_relation'] . ':' . $template_element['type'];
-                    $multiple_attribute_allowed[$relation_type] = true;
-                }
-                $this->set('multiple_attribute_allowed', $multiple_attribute_allowed);
-            }
-        }
-    }
-
     /**
      * Create an object using a template
      * POSTing will take the input and validate it against the template
@@ -311,6 +242,16 @@ class ObjectsController extends AppController
     {
         if (!$this->userRole['perm_modify']) {
             throw new ForbiddenException(__('You don\'t have permissions to create objects.'));
+        }
+
+        // The add form picks its template on its first step: the field hash
+        // seals the form's URL, so the template travels in a field instead.
+        if (!$this->_isRest() && $this->request->is('post')) {
+            $posted = $this->request->data['Object']['template_id'] ?? null;
+            unset($this->request->data['Object']['template_id']);
+            if (empty($templateId) && is_numeric($posted)) {
+                $templateId = (int)$posted;
+            }
         }
 
         if (!empty($templateId) && Validation::uuid($templateId)) {
@@ -485,11 +426,7 @@ class ObjectsController extends AppController
                 } else {
                     if (is_numeric($result)) {
                         $this->Flash->success($groupMessage ?? 'Object saved.');
-                        if ($this->theme === 'Overmind') {
-                            $this->redirect(array('controller' => 'events', 'action' => 'view', $eventId, '#' => 'tab-objects'));
-                        } else {
-                            $this->redirect(array('controller' => 'events', 'action' => 'view', $eventId));
-                        }
+                        $this->redirect(array('controller' => 'events', 'action' => 'view', $eventId, '#' => 'tab-objects'));
                     }
                 }
             }
@@ -505,10 +442,19 @@ class ObjectsController extends AppController
             // Pre-validation rejected the object before it reached saveObject().
             return $this->__objectSaveJsonResponse(false, $error);
         } else {
+            // ?attributes=1 asks for the Attributes step alone: the form swaps
+            // it in when its template changes.
+            $attributesOnly = $this->request->is('ajax') && !empty($this->request->query['attributes']);
+            if ($attributesOnly && empty($template)) {
+                throw new NotFoundException(__('Invalid template.'));
+            }
             if (!empty($error) && !empty($template)) {
                 $this->Flash->error($error);
             }
-            $this->set('templateList', empty($template) ? $this->__templatePickerList() : []);
+            $this->set('templateList', $attributesOnly ? [] : $this->__templatePickerList());
+            if (!$attributesOnly) {
+                $this->set('templateUsage', $this->MispObject->recentTemplateUsage());
+            }
             $seed = $this->request->data;
             if (!empty($template) && !empty($groupIds)) {
                 $group = $this->__groupSeed($eventId, $template, $groupIds);
@@ -532,6 +478,10 @@ class ObjectsController extends AppController
             $this->set('event', $event);
             $this->set('action', 'add');
             $this->set('template', $template);
+            if ($attributesOnly) {
+                $this->layout = false;
+                return $this->render('ajax/add_attributes');
+            }
         }
     }
 
@@ -693,8 +643,8 @@ class ObjectsController extends AppController
      * After an object composed from loose attributes is saved: each source
      * whose value made it into the object unchanged hands its tags and
      * sightings to its counterpart there and is deleted - for good if the event
-     * was never published, as groupAttributesIntoObject() does. A source edited
-     * or dropped in the form stays as it was.
+     * was never published. A source edited or dropped in the form stays as it
+     * was.
      *
      * @param array $event
      * @param int   $objectId
@@ -776,12 +726,11 @@ class ObjectsController extends AppController
     /**
      * Objects in this event that overlap the one being composed.
      *
-     * The legacy add form reached `findSimilarObjects()` through revise_object;
-     * the Overmind modal asks for it from its review step instead, so that an
-     * analyst is warned about a duplicate before the save rather than after it.
+     * The add modal asks for it from its review step, so that an analyst is
+     * warned about a duplicate before the save rather than after it.
      *
-     * Unlocked like revise_object, and for the same reason: the form it is called
-     * from grows rows client-side, so it cannot produce a matching field hash.
+     * Unlocked: the form it is called from grows rows client-side, so it
+     * cannot produce a matching field hash.
      * It reads nothing it is not already allowed to read and writes nothing.
      *
      * @param int $eventId
@@ -855,15 +804,189 @@ class ObjectsController extends AppController
         ]);
     }
 
+    /**
+     * The add / edit form's Review step: the object as a row of the event's
+     * Objects table will draw it, from what the form holds. Nothing is saved.
+     *
+     * @param int $eventId
+     * @param int $templateId
+     * @param int|null $objectId the object being edited
+     * @return CakeResponse|null
+     */
+    public function preview($eventId, $templateId, $objectId = null)
+    {
+        if (!$this->request->is('post')) {
+            throw new MethodNotAllowedException(__('This action can only be reached via POST requests.'));
+        }
+        $user = $this->Auth->user();
+        $event = $this->MispObject->Event->fetchSimpleEvent($user, $eventId);
+        if (empty($event)) {
+            throw new NotFoundException(__('Invalid event.'));
+        }
+        if (!$this->__canModifyEvent($event)) {
+            throw new ForbiddenException(__('You do not have permission to do that.'));
+        }
+        $eventId = (int)$event['Event']['id'];
+        $template = $this->MispObject->ObjectTemplate->find('first', [
+            'conditions' => ['ObjectTemplate.id' => $templateId],
+            'fields' => ['ObjectTemplate.uuid', 'ObjectTemplate.name',
+                'ObjectTemplate.meta-category', 'ObjectTemplate.version'],
+            'recursive' => -1,
+        ]);
+        if (empty($template)) {
+            throw new NotFoundException(__('Invalid template.'));
+        }
+        $template = $template['ObjectTemplate'];
+
+        $saved = null;
+        if (!empty($objectId)) {
+            $saved = $this->MispObject->find('first', [
+                'conditions' => [
+                    'Object.id' => $objectId,
+                    'Object.event_id' => $eventId,
+                    'Object.deleted' => 0,
+                ],
+                'fields' => ['Object.id', 'Object.uuid'],
+                'recursive' => -1,
+            ]);
+            if (empty($saved)) {
+                throw new NotFoundException(__('Invalid object.'));
+            }
+        }
+
+        $posted = $this->request->data;
+        $fields = $posted['Object'] ?? [];
+        $rank = $this->MispObject->fieldOrderByTemplate([$template['uuid']])[$template['uuid']] ?? [];
+        $attributes = [];
+        foreach ((array)($posted['Attribute'] ?? []) as $attribute) {
+            $value = trim((string)($attribute['value'] ?? ''));
+            if ($value === '' || empty($attribute['type'])) {
+                continue;
+            }
+            $parts = explode('|', $value, 2);
+            $attributes[] = [
+                'id' => 0,
+                'uuid' => '',
+                'object_relation' => (string)($attribute['object_relation'] ?? ''),
+                'type' => (string)$attribute['type'],
+                'category' => (string)($attribute['category'] ?? ''),
+                'value' => $value,
+                'value1' => $parts[0],
+                'value2' => $parts[1] ?? '',
+                'to_ids' => !empty($attribute['to_ids']),
+                'disable_correlation' => !empty($attribute['disable_correlation']),
+                'distribution' => (int)($attribute['distribution'] ?? 0),
+                'comment' => (string)($attribute['comment'] ?? ''),
+                'deleted' => false,
+                'AttributeTag' => [],
+                'Galaxy' => [],
+            ];
+        }
+        usort($attributes, function ($a, $b) use ($rank) {
+            return ($rank[$a['object_relation']] ?? PHP_INT_MAX)
+                <=> ($rank[$b['object_relation']] ?? PHP_INT_MAX);
+        });
+
+        $references = [];
+        if ($saved) {
+            $conditions = [
+                'ObjectReference.object_id' => $saved['Object']['id'],
+                'ObjectReference.deleted' => 0,
+            ];
+            // The ones the form removes go when it is saved.
+            $removed = array_values(array_filter(array_map(
+                'intval',
+                (array)($posted['RemovedReference'] ?? [])
+            )));
+            if (!empty($removed)) {
+                $conditions['NOT'] = ['ObjectReference.id' => $removed];
+            }
+            $rows = $this->MispObject->ObjectReference->find('all', [
+                'conditions' => $conditions,
+                'recursive' => -1,
+            ]);
+            foreach ($rows as $row) {
+                $references[] = $row['ObjectReference'];
+            }
+        }
+        foreach ((array)($posted['Reference'] ?? []) as $reference) {
+            if (empty($reference['referenced_uuid']) || !Validation::uuid($reference['referenced_uuid'])) {
+                continue;
+            }
+            $references[] = [
+                'id' => 0,
+                'relationship_type' => (string)($reference['relationship_type'] ?? ''),
+                'referenced_uuid' => $reference['referenced_uuid'],
+                'referenced_type' => ($reference['referenced_type'] ?? '') === 'object' ? 1 : 0,
+                'referenced_id' => 0,
+                'comment' => (string)($reference['comment'] ?? ''),
+            ];
+        }
+        $targets = $this->MispObject->ObjectReference->describeTargets($user, $references);
+        foreach ($references as &$reference) {
+            if (isset($targets[$reference['referenced_uuid']])) {
+                $reference['Target'] = $targets[$reference['referenced_uuid']];
+            }
+        }
+        unset($reference);
+
+        $headline = null;
+        if (!empty($attributes)) {
+            $headline = [
+                'relation' => $attributes[0]['object_relation'],
+                'value' => $attributes[0]['value'],
+            ];
+        }
+        $this->set('row', [
+            'Object' => [
+                'id' => $saved ? (int)$saved['Object']['id'] : 0,
+                'uuid' => $saved ? $saved['Object']['uuid'] : '',
+                'event_id' => $eventId,
+                'name' => $template['name'],
+                'meta-category' => $template['meta-category'],
+                'template_version' => $template['version'],
+                'distribution' => (int)($fields['distribution'] ?? 0),
+                'comment' => (string)($fields['comment'] ?? ''),
+                'first_seen' => $fields['first_seen'] ?? null,
+                'last_seen' => $fields['last_seen'] ?? null,
+                'attribute_count' => count($attributes),
+                'headline' => $headline,
+                'timestamp' => 0,
+                'deleted' => false,
+            ],
+            'open' => true,
+        ]);
+        $inbound = 0;
+        if ($saved) {
+            $id = (int)$saved['Object']['id'];
+            list(, $incoming) = $this->MispObject->indexReferenceCounts($user, [$id]);
+            $inbound = (int)($incoming[$id] ?? 0);
+        }
+        $this->set('attributes', $attributes);
+        $this->set('references', $references);
+        $this->set('inbound', $inbound);
+        $this->layout = false;
+        return $this->render('ajax/preview');
+    }
+
     public function get_row($template_id, $object_relation, $k)
     {
+        if (!ctype_digit((string)$template_id)) {
+            throw new NotFoundException(__('Invalid object template.'));
+        }
+        if (!ctype_digit((string)$k)) {
+            throw new BadRequestException(__('Invalid row index.'));
+        }
         $template = $this->MispObject->ObjectTemplate->find('first', array(
-            'conditions' => array('ObjectTemplate.id' => $template_id),
+            'conditions' => array('ObjectTemplate.id' => (int)$template_id),
             'recursive' => -1,
             'contain' => array(
                 'ObjectTemplateElement'
             )
         ));
+        if (empty($template)) {
+            throw new NotFoundException(__('Invalid object template.'));
+        }
         $template = $this->MispObject->prepareTemplate($template);
         $element = array();
         foreach ($template['ObjectTemplateElement'] as $templateElement) {
@@ -880,7 +1003,7 @@ class ObjectsController extends AppController
         $distributionData = $this->MispObject->Event->Attribute->fetchDistributionData($this->Auth->user());
         $this->layout = false;
         $this->set('distributionData', $distributionData);
-        $this->set('k', $k);
+        $this->set('k', (int)$k);
         $this->set('element', $element);
     }
 
@@ -914,38 +1037,27 @@ class ObjectsController extends AppController
             ));
         }
         if (empty($template) && !$this->_isRest() && !$update_template_available) {
-            $this->Flash->error('Object cannot be edited, no valid template found. ', ['params' => ['url' => sprintf('/objects/edit/%s/1/0', $id), 'urlName' => __('Force update anyway')]]);
-            if($this->theme === "Overmind"){
-                $this->redirect(array('controller' => 'events', 'action' => 'view', $object['Object']['event_id'], '#' => 'tab-objects'));
-            } else {
-                $this->redirect(array('controller' => 'events', 'action' => 'view', $object['Object']['event_id']));
+            $message = 'Object cannot be edited, no valid template found. ';
+            $params = ['url' => sprintf('/objects/edit/%s/1/0', $id), 'urlName' => __('Force update anyway')];
+            if ($this->request->is('ajax')) {
+                // Cake replays an ajax redirect internally: the modal gets the toast instead.
+                $this->layout = false;
+                $this->set(compact('message', 'params'));
+                return $this->render('/Elements/Flash/error');
             }
+            $this->Flash->error($message, ['params' => $params]);
+            $this->redirect(array('controller' => 'events', 'action' => 'view', $object['Object']['event_id'], '#' => 'tab-objects'));
         }
         if (!empty($template) || $update_template_available) {
             $templateData = $this->MispObject->resolveUpdatedTemplate($template, $object, $update_template_available);
             $this->set('updateable_attribute', $templateData['updateable_attribute']);
             $this->set('not_updateable_attribute', $templateData['not_updateable_attribute']);
             $this->set('original_template_unknown', $templateData['original_template_unknown']);
-            if (!empty($this->Session->read('object_being_created')) && !empty($this->params['named']['cur_object_tmp_uuid'])) {
-                $revisedObjectData = $this->Session->read('object_being_created');
-                if ($this->params['named']['cur_object_tmp_uuid'] == $revisedObjectData['cur_object_tmp_uuid']) { // ensure that the passed session data is for the correct object
-                    $revisedObjectData = $revisedObjectData['data'];
-                } else {
-                    $this->Session->delete('object_being_created');
-                    $revisedObjectData = array();
-                }
-            }
-            if (!empty($revisedObjectData)) {
-                $revisedData = $this->MispObject->reviseObject($revisedObjectData, $object, $template);
-                $this->set('revised_object', $revisedData['revised_object_both']);
-                $object = $revisedData['object'];
-            }
             if (!empty($templateData['template'])) {
                 $template = $this->MispObject->prepareTemplate($templateData['template'], $object);
             }
         }
         if ($this->request->is('post') || $this->request->is('put')) {
-            $this->Session->delete('object_being_created');
             if (isset($this->request->data['request'])) {
                 $this->request->data = $this->request->data['request'];
             }
@@ -1030,11 +1142,7 @@ class ObjectsController extends AppController
                     } else {
                         $this->Flash->error($error_message);
                     }
-                    if ($this->theme === 'Overmind') {
-                        $this->redirect(array('controller' => 'events', 'action' => 'view', $object['Object']['event_id'], '#' => 'tab-objects'));
-                    } else {
-                        $this->redirect(array('controller' => 'events', 'action' => 'view', $object['Object']['event_id']));
-                    }
+                    $this->redirect(array('controller' => 'events', 'action' => 'view', $object['Object']['event_id'], '#' => 'tab-objects'));
                 }
             }
         } else {
@@ -1070,7 +1178,7 @@ class ObjectsController extends AppController
         $this->set('object', $object);
         $this->set('update_template_available', $update_template_available);
         $this->set('newer_template_version', empty($templateData['newer_template_version']) ? false : $templateData['newer_template_version']);
-        if ($this->theme === 'Overmind' && $this->request->is('ajax')) {
+        if (!$this->_isRest() && $this->request->is('ajax')) {
             $this->layout = false;
         }
         $this->set('templateList', []);
@@ -1091,7 +1199,9 @@ class ObjectsController extends AppController
         ]);
         $this->set('existingReferences', $existingReferences);
         $this->set('referenceTargets', $this->MispObject->ObjectReference->describeTargets(
-            $this->Auth->user(), array_column($existingReferences, 'ObjectReference')
+            $this->Auth->user(),
+            array_column($existingReferences, 'ObjectReference'),
+            true
         ));
         $this->render('add');
     }
@@ -1128,8 +1238,10 @@ class ObjectsController extends AppController
         if ((!$this->request->is('post') && !$this->request->is('put'))) {
             throw new MethodNotAllowedException(__('This function can only be accessed via POST or PUT'));
         }
+        $conditions = $this->MispObject->buildConditions($this->Auth->user());
+        $conditions['AND'][] = $this->__objectIdToConditions($id);
         $object = $this->MispObject->find('first', array(
-            'conditions' => $this->__objectIdToConditions($id),
+            'conditions' => $conditions,
             'contain' => 'Event',
             'recursive' => -1
         ));
@@ -1253,79 +1365,6 @@ class ObjectsController extends AppController
         $this->render('ajax/objectEdit' . $fieldURL . 'Form');
     }
 
-    // Construct a template with valid object attributes to add to an object
-    public function quickFetchTemplateWithValidObjectAttributes($id)
-    {
-        $params = array(
-            'conditions' => array('Object.id' => $id),
-            'fields' => array('template_uuid', 'template_version', 'id'),
-            'flatten' => 1,
-        );
-        // fetchObjects restrict access based on user
-        $object = $this->MispObject->fetchObjects($this->Auth->user(), $params);
-        if (empty($object)) {
-            if ($this->request->is('ajax')) {
-                return $this->RestResponse->saveFailResponse('Objects', 'add', false, 'Invalid object', $this->response->type());
-            } else {
-                throw new NotFoundException(__('Invalid object'));
-            }
-        } else {
-            $object = $object[0];
-        }
-        // get object attributes already set
-        $existsObjectRelation = array();
-        foreach ($object['Attribute'] as $attr) {
-            $existsObjectRelation[$attr['object_relation']] = true;
-        }
-        // get object attribute defined in the object's template
-        $template = $this->MispObject->ObjectTemplate->find('first', array(
-            'conditions' => array(
-                'ObjectTemplate.uuid' => $object['Object']['template_uuid'],
-                'ObjectTemplate.version' => $object['Object']['template_version'],
-            ),
-            'recursive' => -1,
-            'flatten' => 1,
-            'contain' => 'ObjectTemplateElement'
-        ));
-        if (empty($template)) {
-            if ($this->request->is('ajax')) {
-                return $this->RestResponse->saveFailResponse('Objects', 'add', false, 'Invalid template', $this->response->type());
-            } else {
-                throw new NotFoundException(__('Invalid template'));
-            }
-        }
-        // unset object invalid object attribute
-        foreach ($template['ObjectTemplateElement'] as $i => $objAttr) {
-            if (isset($existsObjectRelation[$objAttr['object_relation']]) && !$objAttr['multiple']) {
-                unset($template['ObjectTemplateElement'][$i]);
-            }
-        }
-        if ($this->request->is('get') || $this->request->is('post')) {
-            $this->set('template', $template);
-            $this->set('objectId', $object['Object']['id']);
-
-            $items = array();
-            foreach ($template['ObjectTemplateElement'] as $objectAttribute) {
-                $name = sprintf('%s :: %s', $objectAttribute['object_relation'], $objectAttribute['type']);
-                $items[] = array(
-                    'name' => $name,
-                    'value' => '/objects/quickAddAttributeForm/' . $object['Object']['id'] . '/' . $objectAttribute['object_relation'],
-                    'template' => array(
-                        'name' => $name,
-                        'infoExtra' => $objectAttribute['description'],
-                    )
-                );
-            }
-            $this->set('options', array(
-                'flag_redraw_chosen' => true
-            ));
-            $this->set('items', $items);
-            $this->render('/Elements/generic_picker');
-        } else {
-            return $template;
-        }
-    }
-
     /**
      * GET: Returns a form allowing to add a valid object attribute to an object
      * POST/PUT: Add the attribute to the object
@@ -1409,10 +1448,12 @@ class ObjectsController extends AppController
         if (!$this->userRole['perm_modify']) {
             throw new ForbiddenException(__('You don\'t have permissions to delete objects.'));
         }
+        $conditions = $this->MispObject->buildConditions($this->Auth->user());
+        $conditions['AND'][] = $this->__objectIdToConditions($id);
         $object = $this->MispObject->find('first', array(
             'recursive' => -1,
-            'fields' => array('Object.id', 'Object.event_id', 'Event.id', 'Event.uuid', 'Event.orgc_id', 'Event.user_id'),
-            'conditions' => $this->__objectIdToConditions($id),
+            'fields' => array('Object.id', 'Object.event_id', 'Object.deleted', 'Event.id', 'Event.uuid', 'Event.orgc_id', 'Event.user_id'),
+            'conditions' => $conditions,
             'contain' => array(
                 'Event'
             )
@@ -1486,19 +1527,76 @@ class ObjectsController extends AppController
                 }
             }
         } else {
-            if ($this->request->is('ajax') || $this->theme === 'Overmind') {
+            if ($this->request->is('ajax') || !$this->_isRest()) {
                 $this->layout = false;
                 $this->set('hard', $hard);
                 $this->set('id', $id);
                 $this->set('idArray', [$id]);
                 $this->set('event_id', $eventId);
-                if ($this->theme === 'Overmind') {
+                // The event view's Objects tab counts live objects.
+                $this->set('countedIds', empty($object['Object']['deleted'])
+                    ? [(int)$object['Object']['id']] : []);
+                if (!$this->_isRest()) {
                     $this->render('ajax/objectDeleteConfirmationForm');
                 } else {
                     $this->render('ajax/delete');
                 }
             }
         }
+    }
+
+    /**
+     * Restore a soft-deleted object, with what was deleted along with it (see
+     * MispObject::restoreObject()). GET renders the confirmation, POST does it.
+     *
+     * @param int|string $id
+     * @return CakeResponse|void
+     */
+    public function restore($id)
+    {
+        if (!$this->userRole['perm_modify']) {
+            throw new ForbiddenException(__('You don\'t have permissions to restore objects.'));
+        }
+        $object = $this->MispObject->find('first', [
+            'recursive' => -1,
+            'fields' => ['Object.id', 'Object.name', 'Object.deleted', 'Event.id', 'Event.orgc_id', 'Event.user_id'],
+            'conditions' => $this->__objectIdToConditions($id),
+            'contain' => ['Event'],
+        ]);
+        if (empty($object)) {
+            throw new NotFoundException(__('Invalid object.'));
+        }
+        if (!$this->__canModifyEvent($object)) {
+            throw new ForbiddenException(__('You do not have permission to do that.'));
+        }
+        if (empty($object['Object']['deleted'])) {
+            throw new BadRequestException(__('This object is not deleted.'));
+        }
+        $objectId = $object['Object']['id'];
+        if ($this->request->is('post')) {
+            if (!$this->_isRest()) {
+                $this->MispObject->Event->insertLock($this->Auth->user(), $object['Event']['id']);
+            }
+            $restored = $this->MispObject->restoreObject($objectId);
+            if ($this->request->is('ajax')) {
+                $body = $restored
+                    ? ['saved' => true, 'success' => __('Object restored.')]
+                    : ['saved' => false, 'errors' => __('Object could not be restored.')];
+                return new CakeResponse(['body' => json_encode($body), 'status' => 200, 'type' => 'json']);
+            }
+            if ($this->_isRest()) {
+                return $restored
+                    ? $this->RestResponse->saveSuccessResponse('Objects', 'restore', $objectId, $this->response->type(), __('Object restored.'))
+                    : $this->RestResponse->saveFailResponse('Objects', 'restore', $objectId, __('Object could not be restored.'), $this->response->type());
+            }
+            throw new MethodNotAllowedException(__('This action is only available from the event view.'));
+        }
+        if (!$this->request->is('ajax')) {
+            throw new MethodNotAllowedException(__('This action expects a POST request.'));
+        }
+        $this->layout = false;
+        $this->set('object', $object['Object']);
+        $this->render('ajax/objectRestoreConfirmationForm');
     }
 
     /**
@@ -1538,6 +1636,10 @@ class ObjectsController extends AppController
             $this->layout = false;
             $this->set('idArray', $idList);
             $this->set('hard', (bool)$hard || $alreadyDeleted);
+            // The event view's Objects tab counts live objects.
+            $this->set('countedIds', array_keys(array_filter($deletedFlags, function ($deleted) {
+                return !$deleted;
+            })));
             $this->render('ajax/objectDeleteSelectionForm');
             return;
         }
@@ -1658,7 +1760,7 @@ class ObjectsController extends AppController
                 $object['Object']['Attribute'] = $object['Attribute'];
             }
             return $this->RestResponse->viewData(array('Object' => $object['Object']), $this->response->type());
-        } else if (($this->theme ?? null) === 'Overmind') {
+        } else {
             $this->redirect([
                 'controller' => 'events',
                 'action' => 'view',
@@ -1666,8 +1768,6 @@ class ObjectsController extends AppController
                 'object' => $object['Object']['id'],
                 '#' => 'tab-objects',
             ]);
-        } else {
-            $this->redirect('/events/view/' . $object['Object']['event_id']);
         }
     }
 
@@ -1748,208 +1848,17 @@ class ObjectsController extends AppController
         ], 'json');
     }
 
-    public function orphanedObjectDiagnostics()
+    public function queryDescribe()
     {
-        $objectIds = $this->MispObject->find('list', array(
-            'fields' => array('id', 'event_id')
-        ));
-        $template_uuids = $this->MispObject->ObjectTemplate->find('list', array(
-            'recursive' => -1,
-            'fields' => array('ObjectTemplate.version', 'ObjectTemplate.id', 'ObjectTemplate.uuid')
-        ));
-        $template_ids = array();
-        foreach ($template_uuids as $template_uuid) {
-            $template_ids[] = end($template_uuid);
+        if (!$this->_isRest()) {
+            throw new MethodNotAllowedException(__('This action is only available via the API.'));
         }
-        $templates = $this->MispObject->ObjectTemplate->find('all', array(
-            'conditions' => array('ObjectTemplate.id' => $template_ids),
-            'recursive' => -1,
-            'fields' => array(
-                'ObjectTemplate.id',
-                'ObjectTemplate.uuid',
-                'ObjectTemplate.name',
-                'ObjectTemplate.version',
-                'ObjectTemplate.description',
-                'ObjectTemplate.meta-category',
-            ),
-            'contain' => array('ObjectTemplateElement' => array('fields' => array('ObjectTemplateElement.object_relation', 'ObjectTemplateElement.type')))
-        ));
-        foreach ($templates as $k => $v) {
-            $templates[$k]['elements'] = array();
-            foreach ($v['ObjectTemplateElement'] as $k2 => $v2) {
-                $templates[$k]['elements'][$v2['object_relation']] = $v2['type'];
-            }
-            unset($templates[$k]['ObjectTemplateElement']);
-        }
-        $count = 0;
-        $capturedObjects = array();
-        $unmappedAttributes = array();
-        foreach ($objectIds as $objectId => $event_id) {
-            $attributes = $this->MispObject->Attribute->find('all', array(
-                'conditions' => array(
-                    'Attribute.object_id' => $objectId,
-                    'Attribute.event_id !=' => $event_id,
-                    'Attribute.deleted' => 0
-                ),
-                'recursive' => -1
-            ));
-            $matched_template = false;
-            if (!empty($attributes)) {
-                foreach ($templates as $template) {
-                    $fail = false;
-                    $original_event_id = false;
-                    $original_timestamp = false;
-                    foreach ($attributes as $ka => $attribute) {
-                        if ($original_event_id == false) {
-                            $original_event_id = $attribute['Attribute']['event_id'];
-                        }
-                        if ($original_timestamp == false) {
-                            $original_timestamp = $attribute['Attribute']['timestamp'] -1;
-                        } elseif ($original_event_id != $attribute['Attribute']['event_id']) {
-                            unset($attributes[$ka]);
-                            break;
-                        }
-                        if (!isset($template['elements'][$attribute['Attribute']['object_relation']]) || $template['elements'][$attribute['Attribute']['object_relation']] != $attribute['Attribute']['type']) {
-                            $fail = true;
-                            break;
-                        }
-                    }
-                    $template['ObjectTemplate']['timestamp'] = $original_timestamp;
-                    if (!$fail) {
-                        $matched_template = $template;
-                        $template['ObjectTemplate']['template_uuid'] = $template['ObjectTemplate']['uuid'];
-                        unset($template['ObjectTemplate']['uuid']);
-                        $template['ObjectTemplate']['template_version'] = $template['ObjectTemplate']['version'];
-                        unset($template['ObjectTemplate']['version']);
-                        $template['ObjectTemplate']['original_id'] = $objectId;
-                        unset($template['ObjectTemplate']['id']);
-                        $template['ObjectTemplate']['distribution'] = 0;
-                        $template['ObjectTemplate']['sharing_group_id'] = 0;
-                        $template['ObjectTemplate']['comment'] = '';
-                        $template['ObjectTemplate']['event_id'] = $original_event_id;
-                        $capturedObjects[$objectId]['Object'] = $template['ObjectTemplate'];
-                        $capturedObjects[$objectId]['Attribute'] = array();
-                        foreach ($attributes as $attribute) {
-                            if ($attribute['Attribute']['event_id'] == $original_event_id) {
-                                $capturedObjects[$objectId]['Attribute'][] = $attribute['Attribute'];
-                            } else {
-                                $unmappedAttributes[] = $attribute['Attribute'];
-                            }
-                        }
-                        $this->loadModel('Log');
-                        $logEntries = $this->Log->find('list', array(
-                            'recursive' => -1,
-                            'conditions' => array(
-                                'model_id' => $template['ObjectTemplate']['original_id'],
-                                'action' => 'add',
-                                'model' => 'MispObject'
-                            ),
-                            'fields' => array('id', 'change'),
-                            'sort' => array('id asc')
-                        ));
-                        $capturedOriginalData = array();
-                        // reconstructing object details via log entries
-                        if (!empty($logEntries)) {
-                            $logEntry = reset($logEntries);
-                            preg_match('/event_id.\(\).\=\>.\(([0-9]+)?\)/', $logEntry, $capturedOriginalData['event_id']);
-                            preg_match('/uuid.\(\).\=\>.\(([0-9a-f\-]+)?\)/', $logEntry, $capturedOriginalData['uuid']);
-                            preg_match('/distribution.\(\).\=\>.\(([0-9]+)?\)/', $logEntry, $capturedOriginalData['distribution']);
-                            preg_match('/sharing_group_id.\(\).\=\>.\(([0-9]+)?\)/', $logEntry, $capturedOriginalData['sharing_group_id']);
-                            if (!empty($capturedOriginalData['event_id']) && $capturedOriginalData['event_id'] == $original_event_id) {
-                                if (isset($capturedOriginalData['uuid'][1])) {
-                                    $capturedObjects[$objectId]['uuid'] = $capturedOriginalData['uuid'][1];
-                                }
-                                if (isset($capturedOriginalData['distribution'][1])) {
-                                    $capturedObjects[$objectId]['distribution'] = $capturedOriginalData['distribution'][1];
-                                }
-                                if (isset($capturedOriginalData['sharing_group_id'][1])) {
-                                    $capturedObjects[$objectId]['sharing_group_id'] = $capturedOriginalData['sharing_group_id'][1];
-                                }
-                            } else {
-                                $capturedOriginalData = array();
-                            }
-                        }
-                        $objectReferences = $this->MispObject->ObjectReference->find('all', array(
-                            'recursive' => -1,
-                            'conditions' => array(
-                                'ObjectReference.event_id' => $original_event_id,
-                                'ObjectReference.object_id' => $template['ObjectTemplate']['original_id']
-                            )
-                        ));
-                        $objectReferencesReverse = $this->MispObject->ObjectReference->find('all', array(
-                            'recursive' => -1,
-                            'conditions' => array(
-                                'ObjectReference.event_id' => $original_event_id,
-                                'ObjectReference.referenced_id' => $template['ObjectTemplate']['original_id'],
-                                'ObjectReference.referenced_type' => 1,
-                            )
-                        ));
-                        $original_uuid = false;
-                        if (!empty($objectReferences)) {
-                            foreach ($objectReferences as $objectReference) {
-                                $original_uuid = $objectReference['ObjectReference']['object_uuid'];
-                                $capturedObjects[$objectId]['ObjectReference'][] = $objectReference['ObjectReference'];
-                            }
-                        }
-                        if (!empty($objectReferencesReverse)) {
-                            foreach ($objectReferencesReverse as $objectReference) {
-                                $original_uuid = $objectReference['ObjectReference']['object_uuid'];
-                                $capturedObjects[$objectId]['ObjectReferenceReverse'][] = $objectReference['ObjectReference'];
-                            }
-                        }
-                        break;
-                    }
-                }
-            }
-        }
-        if ($this->request->is('post')) {
-            $success = 0;
-            $log = ClassRegistry::init('Log');
-            $queries = array();
-            $counterQueries = array();
-            foreach ($capturedObjects as $object) {
-                $this->MispObject->create();
-                $result = $this->MispObject->save($object);
-                $id = intval($this->MispObject->id);
-                if ($id > 0) {
-                    $success++;
-                    $saveResult['success']['Object'][] = $id;
-                    foreach ($object['Attribute'] as $attribute) {
-                        if (!empty($attribute['id']) && $attribute['id'] > 0) {
-                            $queries[] = 'UPDATE attributes SET object_id = ' . $id . ' WHERE id = ' . intval($attribute['id']) . ';';
-                            $counterQueries[] = 'UPDATE attributes SET object_id = ' . intval($attribute['object_id']) . ' WHERE id = ' . intval($attribute['id']) . ';';
-                        }
-                    }
-                    if (!empty($object['ObjectReference'])) {
-                        foreach ($object['ObjectReference'] as $reference) {
-                            if (!empty($reference['id']) && $reference['id'] > 0) {
-                                $queries[] = 'UPDATE object_references SET object_id = ' . $id . ' WHERE id = ' . intval($reference['id']) . ';';
-                                $counterQueries[] = 'UPDATE object_references SET object_id = ' . intval($reference['object_id']) . ' WHERE id = ' . intval($reference['id']) . ';';
-                            }
-                        }
-                    }
-                    if (!empty($object['ObjectReferenceReverse'])) {
-                        foreach ($object['ObjectReferenceReverse'] as $reference) {
-                            if (!empty($reference['id']) && $reference['id'] > 0) {
-                                $queries[] = 'UPDATE object_references SET referenced_id = ' . $id . ' WHERE id = ' . intval($reference['id']) . ';';
-                                $counterQueries[] = 'UPDATE object_references SET referenced_id = ' . intval($reference['referenced_id']) . ' WHERE id = ' . intval($reference['id']) . ';';
-                            }
-                        }
-                    }
-                }
-            }
-            file_put_contents(APP . 'files/scripts/tmp/object_recovery_' . time() . '.sql', implode("\n", $counterQueries));
-            // One statement per call. MySQL's driver happens to accept several
-            // in one prepared string; PostgreSQL's refuses them outright.
-            foreach ($queries as $query) {
-                $this->MispObject->query($query);
-            }
-            $message = '';
-            $this->Flash->success(__('%s objects successfully reconstructed.', $success));
-            $this->redirect('/objects/orphanedObjectDiagnostics');
-        }
-        $this->set('captured', $capturedObjects);
-        $this->set('unmapped', $unmappedAttributes);
+        App::uses('ComplexObjectQueryTool', 'Tools');
+        $tool = new ComplexObjectQueryTool($this->MispObject->Attribute, $this->Auth->user(), ComplexQueryTool::limitsFromConfig());
+        return $this->RestResponse->viewData(
+            $tool->discovery('objects', '/objects/restSearch', [], 'Object'),
+            'json'
+        );
     }
 
     public function proposeObjectsFromAttributes($eventId, $selectedAttributes='[]')
@@ -1963,142 +1872,9 @@ class ObjectsController extends AppController
         $this->set('potential_templates', $res['templates']);
         $this->set('selected_types', $res['types']);
         $this->set('event_id', $eventId);
-        if ($this->theme === 'Overmind') {
+        if (!$this->_isRest()) {
             $this->set('selectedAttributeIds', $selectedAttributes);
             $this->layout = false;
-        }
-    }
-
-    public function groupAttributesIntoObject($event_id, $selected_template, $selected_attribute_ids='[]')
-    {
-        if (!$this->request->is('ajax')) {
-            throw new MethodNotAllowedException(__('This action can only be reached via AJAX.'));
-        }
-
-        $event = $this->MispObject->Event->find('first', array(
-            'recursive' => -1,
-            // Event::afterSave(), reached through unpublishEvent(), reads the distribution pair
-            'fields' => array('Event.id', 'Event.uuid', 'Event.orgc_id', 'Event.user_id', 'Event.publish_timestamp', 'Event.distribution', 'Event.sharing_group_id'),
-            'conditions' => array('Event.id' => $event_id)
-        ));
-        if (empty($event)) {
-            throw new NotFoundException(__('Invalid event.'));
-        }
-        if (!$this->__canModifyEvent($event)) {
-            throw new ForbiddenException(__('You do not have permission to do that.'));
-        }
-        $hard_delete_attribute = $event['Event']['publish_timestamp'] == 0;
-        if ($this->request->is('post')) {
-            $template = $this->MispObject->ObjectTemplate->find('first', array(
-                'recursive' => -1,
-                'conditions' => array('ObjectTemplate.id' => $selected_template, 'ObjectTemplate.active' => true)
-            ));
-            if (empty($template)) {
-                throw new NotFoundException(__('Invalid template.'));
-            }
-            $distribution = $this->request->data['Object']['distribution'];
-            $sharingGroupId = $this->request->data['Object']['sharing_group_id'] ?? 0;
-            $comment = $this->request->data['Object']['comment'];
-            $selected_attribute_ids = $this->_jsonDecode($this->request->data['Object']['selectedAttributeIds']);
-            $selected_object_relation_mapping = $this->_jsonDecode($this->request->data['Object']['selectedObjectRelationMapping']);
-            if ($distribution == 4) {
-                $sg = $this->MispObject->SharingGroup->fetchSG($sharingGroupId, $this->Auth->user());
-                if (empty($sg)) {
-                    throw new NotFoundException(__('Invalid sharing group.'));
-                }
-            } else {
-                $sharingGroupId = 0;
-            }
-            $object = array(
-                'Object' => array(
-                    'distribution' => $distribution,
-                    'sharing_group_id' => $sharingGroupId,
-                    'comment' => $comment,
-                ),
-                'Attribute' => array()
-            );
-            $result = $this->MispObject->groupAttributesIntoObject($this->Auth->user(), $event_id, $object, $template, $selected_attribute_ids, $selected_object_relation_mapping, $hard_delete_attribute);
-            if (is_numeric($result)) {
-                $this->MispObject->Event->unpublishEvent($event);
-                return $this->RestResponse->saveSuccessResponse('Objects', 'Created from Attributes', $result, $this->response->type());
-            } else {
-                $error = __('Failed to create an Object from Attributes. Error: ') . PHP_EOL . h($result);
-                return $this->RestResponse->saveFailResponse('Objects', 'Created from Attributes', false, $error, $this->response->type());
-            }
-        } else {
-            $selected_attribute_ids = $this->_jsonDecode($selected_attribute_ids);
-            $selected_attributes = $this->MispObject->Attribute->fetchAttributes($this->Auth->user(), array('conditions' => array(
-                'Attribute.id' => $selected_attribute_ids,
-                'Attribute.event_id' => $event_id,
-                'Attribute.object_id' => 0
-            )));
-            if (empty($selected_attributes)) {
-                throw new MethodNotAllowedException(__('No Attribute selected.'));
-            }
-            $template = $this->MispObject->ObjectTemplate->find('first', array(
-                'recursive' => -1,
-                'conditions' => array('ObjectTemplate.id' => $selected_template, 'ObjectTemplate.active' => true),
-                'contain' => 'ObjectTemplateElement'
-            ));
-            if (empty($template)) {
-                throw new NotFoundException(__('Invalid template.'));
-            }
-            $attributeTypes = array_column(array_column($selected_attributes, 'Attribute'), 'type');
-            $conformity_result = $this->MispObject->ObjectTemplate->checkTemplateConformityBasedOnTypes($template, $attributeTypes);
-            $skipped_attributes = 0;
-            foreach ($selected_attributes as $i => $attribute) {
-                if (in_array($attribute['Attribute']['type'], $conformity_result['invalidTypes'], true)) {
-                    unset($selected_attributes[$i]);
-                    $array_position = array_search($attribute['Attribute']['id'], $selected_attribute_ids);
-                    unset($selected_attribute_ids[$array_position]);
-                    $skipped_attributes++;
-                }
-            }
-            $object_relations = array();
-            foreach ($template['ObjectTemplateElement'] as $template_element) {
-                $object_relations[$template_element['type']][] = $template_element;
-            }
-
-            $object_references = $this->MispObject->ObjectReference->find('all', array(
-                'conditions' => array(
-                    'ObjectReference.referenced_id' => $selected_attribute_ids,
-                ),
-                'recursive' => -1
-            ));
-
-            foreach ($object_references as $i => $object_reference) {
-                $temp_object = $this->MispObject->find('first', [
-                    'conditions' => [
-                        'id' => $object_reference['ObjectReference']['object_id']
-                    ],
-                    'recursive' => -1
-                ]);
-                $temp_attribute = $this->MispObject->Attribute->find('first', [
-                    'conditions' => [
-                        'id' => $object_reference['ObjectReference']['referenced_id'],
-                    ],
-                    'recursive' => -1
-                ]);
-                if (!empty($temp_object) && !empty($temp_attribute)) {
-                    $temp_object = $temp_object['Object'];
-                    $temp_attribute = $temp_attribute['Attribute'];
-                    $object_references[$i]['ObjectReference']['object_name'] = $temp_object['name'];
-                    $object_references[$i]['ObjectReference']['attribute_name'] = sprintf('%s/%s: "%s"', $temp_attribute['category'], $temp_attribute['type'], $temp_attribute['value']);
-                }
-            }
-
-            $distributionData = $this->MispObject->Event->Attribute->fetchDistributionData($this->Auth->user());
-            $this->set('event_id', $event_id);
-            $this->set('hard_delete_attribute', $hard_delete_attribute);
-            $this->set('distributionData', $distributionData);
-            $this->set('distributionLevels', $this->MispObject->Attribute->distributionLevels);
-            $this->set('selectedTemplateTd', $selected_template);
-            $this->set('selectedAttributeIds', $selected_attribute_ids);
-            $this->set('template', $template);
-            $this->set('object_relations', $object_relations);
-            $this->set('attributes', $selected_attributes);
-            $this->set('skipped_attributes', $skipped_attributes);
-            $this->set('object_references', $object_references);
         }
     }
 

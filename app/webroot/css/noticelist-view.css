@@ -1,0 +1,186 @@
+/* Noticelist view (Overmind): its General card
+   (Noticelists/View/noticelists_general), what only its Coverage and
+   Suggested tags cards draw (Noticelists/Rail/coverage and tags), and its
+   Notices tab (Noticelists/ajax/notices, Noticelists/notice_card). The frame, the bar
+   and the rules of Coverage are the shared Composition (rail-cards.css,
+   .cmp-*), the index the shared card kit (index-cards.css, .dk-*). A rule's
+   pieces come from the NoticelistProfile helper. */
+
+/* the colour of a notice on the attribute form, lifted on a dark page */
+.nlv-general, [data-rail-card="noticelist-coverage"], [data-rail-card="noticelist-tags"], .nlr-index {
+    --nl-ink: var(--misp-tone-blue-solid, #0d6efd);
+}
+[data-misp-mode="dark"] :is(.nlv-general, [data-rail-card="noticelist-coverage"], [data-rail-card="noticelist-tags"], .nlr-index) {
+    --nl-ink: color-mix(in srgb, var(--misp-tone-blue-solid, #0d6efd) 55%, var(--bs-emphasis-color));
+}
+
+/* a notice as the attribute form draws it */
+.nlr-notice {
+    border: 1px solid color-mix(in srgb, var(--nl-ink) 25%, transparent);
+    border-radius: 6px;
+    background: color-mix(in srgb, var(--nl-ink) 6%, transparent);
+    font-size: .8rem;
+}
+
+/* ---------- General card ---------- */
+
+.nlv-where { display: flex; flex-direction: column; gap: .5rem; }
+@media (min-width: 768px) { .nlv-where { flex-direction: row; gap: 1rem; } }
+.nlv-where-main { display: flex; align-items: center; gap: .5rem; min-width: 0; flex: 0 1 26rem; }
+.nlv-tile {
+    flex: none; display: inline-grid; place-items: center; width: 1.75rem; height: 1.75rem; border-radius: .5rem;
+    color: var(--nl-ink); background: color-mix(in srgb, var(--nl-ink) 14%, transparent);
+}
+.nlv-field, .nlv-lang, .nlv-ref {
+    display: inline-flex; align-items: center; gap: 5px; max-width: 100%; padding: 1px 8px;
+    border: 1px solid var(--bs-border-color); border-radius: 999px; background: var(--bs-tertiary-bg);
+    font-size: .76rem; line-height: 1.5; color: var(--bs-emphasis-color); white-space: nowrap; cursor: default;
+}
+.nlv-field i { font-size: .7rem; color: var(--nl-ink); }
+.nlv-field b {
+    min-width: 1.1rem; padding: 0 4px; border-radius: 999px; text-align: center;
+    font-size: .66rem; font-weight: 650; color: var(--nl-ink); background: color-mix(in srgb, var(--nl-ink) 12%, transparent);
+}
+.nlv-field.is-unchecked { border-style: dashed; background: transparent; color: var(--bs-tertiary-color); }
+.nlv-field.is-unchecked i { color: inherit; }
+.nlv-lang { font-weight: 600; font-size: .7rem; letter-spacing: .03em; }
+.nlv-ref { text-decoration: none; color: var(--bs-secondary-color); }
+.nlv-ref > span { overflow: hidden; text-overflow: ellipsis; }
+.nlv-ref:hover { color: var(--bs-emphasis-color); }
+.nlv-ref i { font-size: .66rem; opacity: .6; }
+/* where it applies: the NoticelistProfile helper's areas, as the index draws them */
+.nlv-general .nlk-areas { display: inline-flex; align-items: center; gap: 10px; min-width: 0; }
+.nlv-general .nlk-area { display: inline-flex; align-items: center; gap: 6px; cursor: default; white-space: nowrap; font-weight: 600; }
+.nlv-general .nlk-area img { flex: none; height: 24px !important; border-radius: 2px; }
+.nlv-general .nlk-area > i { font-size: .85rem; color: var(--bs-tertiary-color); }
+.nlv-general .nlk-area.is-any { font-weight: 400; color: var(--bs-secondary-color); }
+.nlv-flag {
+    flex: none; display: inline-grid; place-items: center; width: 1.75rem; height: 1.75rem; border-radius: .5rem;
+    color: var(--bs-secondary-color); background: var(--bs-secondary-bg);
+}
+.nlv-flag.is-on { color: var(--bs-success-text-emphasis); background: var(--bs-success-bg-subtle); }
+
+/* ---------- Coverage card ---------- */
+
+.cmp-wrap.nlc { --cmp-accent: var(--nl-ink); --cmp-first: 12.5rem; }
+.nlc .cmp-rules .nlc-warn, .nlc .cmp-rules .nlc-warn i { color: var(--bs-warning-text-emphasis); }
+
+.nlc-grid {
+    list-style: none; margin: 0; padding: 0;
+    display: grid; grid-template-columns: repeat(auto-fill, minmax(13.5rem, 1fr)); gap: 0 18px;
+}
+.nlc-cell {
+    display: grid; grid-template-columns: 4px minmax(0, 1fr) auto; align-items: center; gap: 0 8px;
+    min-height: 30px; padding: 3px 0; border-bottom: 1px solid var(--bs-border-color-translucent); cursor: default;
+}
+.nlc-mark { align-self: stretch; margin: 3px 0; border-radius: 2px; background: var(--cmp-accent); }
+.nlc-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: .8rem; color: var(--bs-emphasis-color); }
+.nlc-name small { font-size: .72rem; color: var(--bs-secondary-color); }
+.nlc-end { display: inline-flex; gap: 3px; }
+.nlc-cell.is-none .nlc-mark { background: color-mix(in srgb, var(--bs-secondary-color) 24%, var(--bs-body-bg)); }
+.nlc-cell.is-none .nlc-name { color: var(--bs-tertiary-color); }
+.nlc-cell.is-never { grid-template-columns: 1em minmax(0, 1fr) auto; }
+.nlc-cell.is-never .nlc-mark { align-self: center; margin: 0; background: none; font-size: .72rem; color: var(--bs-warning); }
+.nlc-cell.is-never .nlc-name { color: var(--bs-warning-text-emphasis); text-decoration: line-through; text-decoration-color: color-mix(in srgb, currentColor 45%, transparent); }
+.nlc-cell.is-never .nlc-name small { text-decoration: none; display: inline-block; }
+.nlc-dash { font-size: .76rem; color: var(--bs-tertiary-color); }
+/* a notice's number */
+.nlc-no {
+    display: inline-grid; place-items: center; min-width: 18px; height: 18px; padding: 0 4px; border-radius: 999px;
+    font-size: .66rem; font-weight: 650; font-variant-numeric: tabular-nums; cursor: default;
+    color: var(--nl-ink); background: color-mix(in srgb, var(--nl-ink) 12%, transparent);
+}
+.nlc-h { margin-top: 16px; }
+.nlc-types { display: flex; flex-wrap: wrap; gap: 5px; }
+.nlc-type {
+    display: inline-flex; align-items: center; gap: 5px; padding: 1px 3px 1px 8px; border-radius: 999px;
+    border: 1px solid var(--bs-border-color); background: var(--bs-tertiary-bg); cursor: default;
+}
+.nlc-type code { font-size: .74rem; color: var(--bs-emphasis-color); }
+.nlc-type small { font-size: .7rem; color: var(--bs-secondary-color); }
+.nlc-type.is-never { border-color: var(--bs-warning-border-subtle); background: var(--bs-warning-bg-subtle); }
+.nlc-type.is-never > i { font-size: .66rem; color: var(--bs-warning); }
+.nlc-type.is-never code { color: var(--bs-warning-text-emphasis); text-decoration: line-through; }
+
+/* ---------- Suggested tags card ---------- */
+
+.nlt .nlt-tax { list-style: none; margin: 12px 0 0; padding: 10px 0 0; border-top: 1px solid var(--bs-border-color-translucent); display: flex; flex-direction: column; gap: 6px; }
+.nlt-tax li { display: flex; align-items: center; gap: 7px; min-width: 0; }
+.nlt-tax li > i { font-size: .72rem; color: var(--bs-tertiary-color); }
+.nlt-name { font-weight: 650; font-size: .86rem; text-decoration: none; color: var(--bs-emphasis-color); }
+a.nlt-name:hover { text-decoration: underline; text-underline-offset: 2px; }
+.nlt-count { font-size: .76rem; color: var(--bs-tertiary-color); font-variant-numeric: tabular-nums; }
+.nlt-state {
+    margin-left: auto; display: inline-flex; align-items: center; gap: 4px; padding: 0 7px; border-radius: 999px;
+    font-size: .68rem; font-weight: 600; line-height: 18px; white-space: nowrap; cursor: default;
+}
+.nlt-state i { font-size: .6rem; }
+.nlt-state.is-on { color: var(--bs-success-text-emphasis); background: var(--bs-success-bg-subtle); }
+.nlt-state.is-off { color: var(--bs-secondary-color); box-shadow: inset 0 0 0 1px var(--bs-border-color); }
+.nlt-state.is-missing { color: var(--bs-warning-text-emphasis); background: var(--bs-warning-bg-subtle); }
+.nlt .nlt-note { margin: 12px 0 0; padding: .5rem .625rem; }
+
+/* ---------- Notices tab: the parts its table and cards share ---------- */
+
+.nlr-off {
+    display: flex; align-items: center; gap: 8px; margin: 0 0 10px; padding: 8px 12px; border-radius: 6px;
+    font-size: .82rem; color: var(--bs-secondary-color); background: var(--bs-tertiary-bg);
+}
+.nlr-on { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; margin-bottom: 5px; }
+.nlr-fields { display: inline-flex; flex-wrap: wrap; gap: 4px; }
+.nlr-field {
+    display: inline-flex; align-items: center; gap: 4px; font-size: .72rem; font-weight: 650;
+    text-transform: uppercase; letter-spacing: .03em; color: var(--bs-secondary-color); cursor: default;
+}
+.nlr-field i { font-size: .68rem; color: var(--nl-ink); }
+.nlr-field.is-unchecked { font-weight: 500; text-transform: none; letter-spacing: 0; color: var(--bs-tertiary-color); }
+.nlr-field.is-unchecked i { color: inherit; }
+.nlr-field + .nlr-field::before { content: '·'; margin-right: 2px; color: var(--bs-tertiary-color); }
+.nlr-values { display: flex; flex-wrap: wrap; gap: 4px; }
+.nlr-value {
+    display: inline-flex; align-items: center; gap: 4px; padding: 1px 7px; border-radius: 5px;
+    border: 1px solid color-mix(in srgb, var(--nl-ink) 30%, transparent);
+    background: color-mix(in srgb, var(--nl-ink) 8%, transparent);
+    font-size: .76rem; line-height: 1.45; color: var(--bs-emphasis-color); cursor: default;
+}
+.nlr-value.is-never { border-style: dashed; border-color: var(--bs-warning-border-subtle); background: var(--bs-warning-bg-subtle); color: var(--bs-warning-text-emphasis); }
+.nlr-value.is-never > i { font-size: .64rem; color: var(--bs-warning); }
+.nlr-value small { font-size: .7rem; color: var(--bs-secondary-color); }
+.nlr-issue {
+    display: inline-flex; align-items: center; gap: 4px; padding: 0 7px; border-radius: 999px;
+    font-size: .68rem; font-weight: 600; line-height: 18px; white-space: nowrap; cursor: default;
+    color: var(--bs-warning-text-emphasis); background: var(--bs-warning-bg-subtle);
+}
+.nlr-issue i { font-size: .6rem; }
+.nlr-issue.is-never { color: var(--bs-danger-text-emphasis); background: var(--bs-danger-bg-subtle); }
+.nlr-message {
+    margin: 0; font-size: .8rem; line-height: 1.45; color: var(--bs-body-color);
+    display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden;
+}
+.nlr-message.is-none, .nlr-notice.is-none, .nlr-none { font-style: italic; font-size: .78rem; color: var(--bs-tertiary-color); }
+.nlr-lang {
+    display: inline-block; margin-right: 6px; padding: 0 5px; border-radius: 4px; vertical-align: 1px;
+    border: 1px solid var(--bs-border-color); font-size: .62rem; font-weight: 650; letter-spacing: .03em; color: var(--bs-secondary-color);
+}
+
+/* ---------- Notices tab: table ---------- */
+
+.nlr-index td.nlr-c-pos { font-variant-numeric: tabular-nums; color: var(--bs-tertiary-color); }
+.nlr-index td.nlr-c-on { min-width: 16rem; max-width: 26rem; }
+.nlr-index td.nlr-c-message { min-width: 22rem; }
+.nlr-index td.nlr-c-tags { min-width: 12rem; max-width: 22rem; }
+
+/* ---------- Notices tab: cards ---------- */
+
+.dk-index.nlr-index { --dk-card-min: 360px; }
+.nlr-card .dk-lead > i { color: var(--nl-ink); }
+.nlr-card.is-never { border-style: dashed; }
+.nlr-kick-end { margin-left: auto; min-width: 0; overflow: hidden; }
+.nlr-when { display: flex; flex-direction: column; gap: 4px; margin-top: 8px; }
+.nlr-when-label { font-size: .7rem; font-weight: 600; color: var(--bs-secondary-color); }
+.nlr-notice {
+    margin: 10px 0; padding: 8px 10px; line-height: 1.45; color: var(--bs-body-color);
+    display: -webkit-box; -webkit-line-clamp: 6; -webkit-box-orient: vertical; overflow: hidden;
+}
+.nlr-card .nlr-foot { height: auto; min-height: 34px; gap: 8px; padding: 6px 0; white-space: normal; }
+.nlr-foot-icon { flex: none; font-size: .78rem; color: var(--bs-tertiary-color); }

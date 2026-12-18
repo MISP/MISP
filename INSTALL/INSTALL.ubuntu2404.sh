@@ -1,5 +1,5 @@
 #!/bin/bash
-# MISP 2.5 installation for Ubuntu 24.04 LTS
+# MISP 3.0 installation for Ubuntu 24.04 LTS
 
 # This guide is meant to be a simply installation of MISP on a pristine Ubuntu 24.04 LTS server.
 # Keep in mind that whilst this installs the software along with all of its dependencies, it's up to you to properly secure it.
@@ -125,7 +125,7 @@ function os_version_check() {
     # Check if we're on Ubuntu 24.04 as expected:
     UBUNTU_VERSION=$(sh -c '. /etc/os-release && echo $VERSION_ID')
     if [[ "$UBUNTU_VERSION" != "24.04" ]]; then
-        print_error "This upgrade tool expects you to be running Ubuntu 24.04. If you are on a prior upgrade of Ubuntu, please make sure that you upgrade your distribution first, then execute this script again."
+        print_error "This installer expects you to be running Ubuntu 24.04. If you are on a prior upgrade of Ubuntu, please make sure that you upgrade your distribution first, then execute this script again."
         exit 1
     fi
 }
@@ -138,6 +138,18 @@ function set_misp_setting() {
     sudo -u "${APACHE_USER}" "${MISP_PATH}/app/Console/cake" Admin setSetting "$1" "$2" &>>$logfile
 }
 
+# pecl and make install do not enable what they build; a missing .so would
+# make PHP warn on every start
+function enable_php_extension() {
+    if [ -f "$(php -r 'echo ini_get("extension_dir");')/$1.so" ]; then
+        printf '; priority=20\nextension=%s.so\n' "$1" >"${PHP_ETC_BASE}/mods-available/$1.ini"
+        phpenmod -v "${PHP_ETC_BASE##*/}" "$1"
+        error_check_soft "Enabling the PHP $1 extension"
+    else
+        print_error "The PHP $1 extension was not built, so it is not enabled"
+    fi
+}
+
 BLUE="\033[1;34m"
 NC="\033[0m"
 echo -e "${BLUE}███╗   ███╗${NC}██╗███████╗██████╗ "
@@ -146,7 +158,7 @@ echo -e "${BLUE}██╔████╔██║${NC}██║█████�
 echo -e "${BLUE}██║╚██╔╝██║${NC}██║╚════██║██╔═══╝ "
 echo -e "${BLUE}██║ ╚═╝ ██║${NC}██║███████║██║     "
 echo -e "${BLUE}╚═╝     ╚═╝${NC}╚═╝╚══════╝╚═╝     "
-echo -e "v2.5 Setup on Ubuntu 24.04 LTS"
+echo -e "v3.0 Setup on Ubuntu 24.04 LTS"
 
 os_version_check
 
@@ -269,10 +281,10 @@ print_status "Installing PECL extensions..."
 pecl channel-update pecl.php.net &>>$logfile || echo "Continuing despite error in updating PECL channel"
 pecl install brotli &>>$logfile
 error_check_soft "PECL brotli extension installation" || echo "Continuing despite error in installing PECL brotli extension"
-pecl install simdjson &>>$logfile
-error_check_soft "PECL simdjson extension installation" || echo "Continuing despite error in installing PECL simdjson extension"
 pecl install zstd &>>$logfile
 error_check_soft "PECL zstd extension installation" || echo "Continuing despite error in installing PECL zstd extension"
+enable_php_extension brotli
+enable_php_extension zstd
 
 if [ "$INSTALL_SSDEEP" == "y" ]; then
     apt install make -y &>>$logfile
@@ -286,6 +298,7 @@ if [ "$INSTALL_SSDEEP" == "y" ]; then
 
     cd /tmp/pecl-text-ssdeep && phpize && ./configure && make && make install
     error_check "Jakub Onderka's PHP8 SSDEEP extension compilation and installation" || echo "Continuing despite error in SSDEEP compilation and installation"
+    enable_php_extension ssdeep
 fi
 
 print_status "Cloning MISP"
@@ -300,15 +313,15 @@ if [ -d "$MISP_PATH" ]; then
         exit 1
     fi
 else
-    git clone -b 2.5 https://github.com/MISP/MISP.git "${MISP_PATH}" &>>$logfile
+    git clone -b 3.0 https://github.com/MISP/MISP.git "${MISP_PATH}" &>>$logfile
     error_check "MISP cloning"
 fi
 
 cd "${MISP_PATH}" || exit 1
-git fetch origin 2.5 &>>$logfile
-error_check "Fetching 2.5 branch"
-git checkout 2.5 &>>$logfile
-error_check "Checking out 2.5 branch"
+git fetch origin 3.0 &>>$logfile
+error_check "Fetching 3.0 branch"
+git checkout 3.0 &>>$logfile
+error_check "Checking out 3.0 branch"
 
 print_status "Cloning MISP submodules..."
 if ! git config --global --get-all safe.directory 2>/dev/null | grep -Fxq "${MISP_PATH}"; then
@@ -724,7 +737,6 @@ set_misp_setting "debug" 0
 set_misp_setting "Security.auth_enforced" false
 set_misp_setting "Security.log_each_individual_auth_fail" false
 set_misp_setting "Security.rest_client_baseurl" ""
-set_misp_setting "Security.advanced_authkeys" true
 set_misp_setting "Security.password_policy_length" 12
 set_misp_setting "Security.password_policy_complexity" '/^((?=.*\\d)|(?=.*\\W+))(?![\\n])(?=.*[A-Z])(?=.*[a-z]).*$|.{16,}/'
 set_misp_setting "Security.self_registration_message" "If you would like to send us a registration request, please fill out the form below. Make sure you fill out as much information as possible in order to ease the task of the administrators."
@@ -733,7 +745,6 @@ set_misp_setting "Security.self_registration_message" "If you would like to send
 set_misp_setting "Security.disable_browser_cache" false
 set_misp_setting "Security.check_sec_fetch_site_header" true
 set_misp_setting "Security.csp_enforce" true
-set_misp_setting "Security.advanced_authkeys" true
 set_misp_setting "Security.do_not_log_authkeys" true
 
 # Appease the security audit, #loggin
