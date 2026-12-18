@@ -1538,6 +1538,7 @@ class EventsController extends AppController
             ],
             'conditions' => ['ShadowAttribute.event_id' => $eventIds, 'ShadowAttribute.deleted' => 0],
             'group' => ['ShadowAttribute.event_id', 'ShadowAttribute.org_id'],
+            'order' => ['ShadowAttribute.org_id' => 'ASC'],
             'recursive' => -1,
             'callbacks' => false,
         ]);
@@ -6556,84 +6557,17 @@ class EventsController extends AppController
 
     public function proposalEventIndex()
     {
-        if (!$this->_isRest()) {
-            // The events index, over the events with proposals: for a site
-            // admin all of them, for anyone else those of their organisation.
-            $proposals = 'exists (select id from shadow_attributes where shadow_attributes.event_id = Event.id'
-                . ' and shadow_attributes.deleted = FALSE'
-                . ($this->_isSiteAdmin() ? '' : ' and shadow_attributes.event_org_id = ' . (int)$this->Auth->user('org_id'))
-                . ')';
-            $this->set('indexAction', 'proposalEventIndex');
-            return $this->__eventIndex(['conditions' => $proposals, 'proposals' => true]);
+        if ($this->_isRest()) {
+            throw new NotFoundException(__('The events with proposals are not available through the API.'));
         }
-        $this->loadModel('ShadowAttribute');
-        $conditions = array('ShadowAttribute.deleted' => 0);
-        if (!$this->_isSiteAdmin()) {
-            $conditions[] = array('ShadowAttribute.event_org_id' => $this->Auth->user('org_id'));
-        }
-        $result = $this->ShadowAttribute->find('column', [
-            'fields' => ['event_id'],
-            'conditions' => $conditions,
-            'unique' => true,
-        ]);
-        $this->Event->recursive = -1;
-
-        if (empty($result)) {
-            $conditions = array('Event.id' => -1);
-        } else {
-            $conditions = array('Event.id' => $result);
-        }
-        $this->paginate = array(
-            'fields' => array('Event.id', 'Event.org_id', 'Event.orgc_id', 'Event.publish_timestamp', 'Event.distribution', 'Event.info', 'Event.date', 'Event.published'),
-            'conditions' => $conditions,
-            'contain' => array(
-                'User' => array(
-                    'fields' => array(
-                        'User.email'
-                )),
-                'ShadowAttribute'=> array(
-                    'fields' => array(
-                        'ShadowAttribute.id', 'ShadowAttribute.org_id', 'ShadowAttribute.event_id'
-                    ),
-                    'conditions' => array(
-                        'ShadowAttribute.deleted' => 0
-                    ),
-                ),
-            )
-        );
-        // if not admin or own org, check private as well..
-        if (!$this->_isSiteAdmin()) {
-            $conditions = $this->Event->createEventConditions($this->Auth->user());
-            if ($this->userRole['perm_sync'] && $this->Auth->user('Server')['push_rules']) {
-                $conditions['AND'][] = $this->Event->filterRulesToConditions($this->Auth->user('Server')['push_rules']);
-            }
-            $this->paginate['AND'][] = $conditions;
-            $this->paginate = Set::merge($this->paginate, array('conditions' => $conditions));
-        }
-        $events = $this->paginate();
-        $orgIds = array();
-        foreach ($events as $k => $event) {
-            $orgs = array();
-            foreach ($event['ShadowAttribute'] as $sa) {
-                if (!in_array($sa['org_id'], $orgs)) {
-                    $orgs[] = $sa['org_id'];
-                }
-                if (!in_array($sa['org_id'], $orgIds)) {
-                    $orgIds[] = $sa['org_id'];
-                }
-            }
-            $events[$k]['orgArray'] = $orgs;
-            $events[$k]['Event']['proposal_count'] = count($event['ShadowAttribute']);
-        }
-        $orgs = $this->Event->Orgc->find('list', array(
-            'conditions' => array('Orgc.id' => $orgIds),
-            'fields' => array('Orgc.id', 'Orgc.name')
-        ));
-        $this->set('orgs', $orgs);
-        $this->set('events', $events);
-        $this->set('eventDescriptions', $this->Event->fieldDescriptions);
-        $this->set('analysisLevels', $this->Event->analysisLevels);
-        $this->set('distributionLevels', $this->Event->distributionLevels);
+        // The events index, over the events with proposals: for a site
+        // admin all of them, for anyone else those of their organisation.
+        $proposals = 'exists (select id from shadow_attributes where shadow_attributes.event_id = Event.id'
+            . ' and shadow_attributes.deleted = FALSE'
+            . ($this->_isSiteAdmin() ? '' : ' and shadow_attributes.event_org_id = ' . (int)$this->Auth->user('org_id'))
+            . ')';
+        $this->set('indexAction', 'proposalEventIndex');
+        return $this->__eventIndex(['conditions' => $proposals, 'proposals' => true]);
     }
 
     public function addTag($id = false, $tag_id = false)

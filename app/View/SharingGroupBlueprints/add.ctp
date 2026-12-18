@@ -48,22 +48,12 @@ echo $this->Form->create('SharingGroupBlueprint', [
 
         <!-- ── NAME ────────────────────────────────────────────── -->
         <div class="w-100 px-2">
-            <div class="d-flex align-items-center gap-2 text-accent fw-bold
-                        text-uppercase mb-2"
-                 style="font-size:.65rem; letter-spacing:.1em;">
-                <?= __('Blueprint Name') ?>
-                <span class="badge bg-primary"
-                      style="font-size:.55rem; opacity:.8; font-weight:700;">
-                    <?= __('REQUIRED') ?>
-                </span>
-            </div>
-            <?= $this->Form->text('name', [
+            <?= $this->element('genericElementsBS5/Forms/title_field', [
+                'field' => 'name',
                 'id' => 'BlueprintName',
-                'class' => 'w-100 border-0 bg-transparent fs-5 py-1',
-                'style' => 'border-bottom:1px solid var(--misp-field-line, #d8dde3) !important;'
-                    . ' outline:none;',
+                'label' => __('Blueprint Name'),
                 'placeholder' => __('e.g. European financial institutions'),
-                'autocomplete' => 'off',
+                'requiredMsg' => __('Please provide a name for the blueprint.'),
             ]) ?>
             <?= $this->element('genericElementsBS5/Forms/field_hint', [
                 'text' => __('Also used as the name of the sharing group the blueprint creates.'),
@@ -155,7 +145,6 @@ echo $this->Form->create('SharingGroupBlueprint', [
     var OPERANDS = <?= json_encode($operandList, JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT) ?>;
     var HINTS = <?= json_encode($filterHints, JSON_FORCE_OBJECT | JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT) ?>;
     var L = {
-        nameRequired: <?= json_encode(__('Please provide a name for the blueprint.')) ?>,
         notNested: <?= json_encode(__('A NOT branch cannot hold another branch — the model refuses it.')) ?>,
         unknownKey: <?= json_encode(__('"%s" is neither an operator nor a known filter, so it would match nothing.')) ?>,
         unknown: <?= json_encode(__('Unknown key')) ?>,
@@ -280,32 +269,11 @@ echo $this->Form->create('SharingGroupBlueprint', [
     if (form) {
         form.addEventListener('submit', function (e) {
             if (!nameEl || nameEl.value.trim()) { return; }
-            if (!document.getElementById('BlueprintNameError')) {
-                var msg = document.createElement('div');
-                msg.id = 'BlueprintNameError';
-                msg.className = 'text-danger d-flex align-items-center gap-1';
-                msg.style.fontSize = '.75rem';
-                msg.style.marginTop = '.35rem';
-                var icon = document.createElement('i');
-                icon.className = 'fas fa-circle-exclamation';
-                msg.appendChild(icon);
-                msg.appendChild(document.createTextNode(L.nameRequired));
-                nameEl.parentNode.insertBefore(msg, nameEl.nextSibling);
-            }
-            nameEl.style.setProperty('border-bottom-color', 'var(--misp-tone-red-solid, #dc3545)', 'important');
+            markFieldInvalid(nameEl);
             e.preventDefault();
             e.stopPropagation();
             nameEl.focus();
         });
-
-        if (nameEl) {
-            nameEl.addEventListener('input', function () {
-                if (!nameEl.value.trim()) { return; }
-                nameEl.style.setProperty('border-bottom-color', 'var(--misp-field-line, #d8dde3)', 'important');
-                var msg = document.getElementById('BlueprintNameError');
-                if (msg) { msg.remove(); }
-            });
-        }
     }
 })();
 </script>

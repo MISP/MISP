@@ -55,20 +55,12 @@ $fieldError = function ($field) {
     <div class="d-flex flex-column gap-4">
 
         <div class="w-100 px-2">
-            <?= $this->element('genericElementsBS5/Forms/section_label', [
-                'accent' => 'primary',
-                'label' => __('Name'),
-                'required' => true,
-                'for' => 'CerebrateName',
-            ]) ?>
-            <?= $this->Form->text('name', [
+            <?= $this->element('genericElementsBS5/Forms/title_field', [
+                'field' => 'name',
                 'id' => 'CerebrateName',
-                'class' => 'ov-form-line fs-5',
+                'label' => __('Name'),
                 'placeholder' => __('e.g. Community Cerebrate'),
-                'autocomplete' => 'off',
-                'required' => true,
-                'data-required-msg' => __('Please provide a name for the node.'),
-                'error' => false,
+                'requiredMsg' => __('Please provide a name for the node.'),
             ]) ?>
             <?= $fieldError('name') ?>
         </div>

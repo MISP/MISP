@@ -64,7 +64,7 @@ class UsageDataWidget
         }
         $this->Event = ClassRegistry::init('Event');
         $this->Correlation = ClassRegistry::init('Correlation');
-        $thisMonth = strtotime('first day of this month');
+        $thisMonth = strtotime('first day of this month 00:00:00');
         $hasDateRange = !empty($options['start_date']);
         $orgConditions = [];
         $orgIdList = null;

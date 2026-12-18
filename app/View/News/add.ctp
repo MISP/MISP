@@ -23,18 +23,11 @@ echo $this->element('genericElementsBS5/Forms/modal_header', [
 
         <!-- ── TITLE ───────────────────────────────────────────── -->
         <div class="w-100 px-2">
-            <?= $this->element('genericElementsBS5/Forms/section_label', [
-                'label' => __('Title'),
-                'required' => true,
-                'for' => 'NewsTitle',
-            ]) ?>
-            <?= $this->Form->text('title', [
+            <?= $this->element('genericElementsBS5/Forms/title_field', [
+                'field' => 'title',
                 'id' => 'NewsTitle',
-                'class' => 'w-100 border-0 bg-transparent fs-5 py-1',
-                'style' => 'border-bottom:1px solid var(--misp-field-line, #d8dde3) !important; outline:none;',
+                'label' => __('Title'),
                 'placeholder' => __('e.g. Scheduled maintenance on Saturday'),
-                'autocomplete' => 'off',
-                'required' => true,
             ]) ?>
         </div>
 

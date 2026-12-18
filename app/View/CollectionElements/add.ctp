@@ -30,23 +30,13 @@ echo $this->Form->create('CollectionElement', [
 
         <!-- ── ELEMENT UUID ────────────────────────────────────── -->
         <div class="w-100 px-2" id="collectionElementUuidBox">
-            <div class="d-flex align-items-center gap-2 text-accent fw-bold
-                        text-uppercase mb-2"
-                 style="font-size:.65rem; letter-spacing:.1em;">
-                <?= __('Element UUID') ?>
-                <span class="badge bg-primary"
-                      style="font-size:.55rem; opacity:.8; font-weight:700;">
-                    <?= __('REQUIRED') ?>
-                </span>
-            </div>
-            <?= $this->Form->text('element_uuid', [
+            <?= $this->element('genericElementsBS5/Forms/title_field', [
+                'field' => 'element_uuid',
                 'id' => 'CollectionElementElementUuid',
-                'class' => 'w-100 border-0 bg-transparent fs-5 py-1 font-monospace',
-                'style' => 'border-bottom:1px solid var(--misp-field-line, #d8dde3) !important;'
-                    . ' outline:none;',
-                'maxlength' => 36,
+                'label' => __('Element UUID'),
                 'placeholder' => 'XXXXXXXX-XXXX-XXXX-XXXX-XXXXXXXXXXXX',
-                'autocomplete' => 'off',
+                'mono' => true,
+                'inputAttrs' => ['maxlength' => 36],
             ]) ?>
             <?= $this->element('genericElementsBS5/Forms/field_hint', [
                 'text' => __('The RFC 4122 UUID of the event, galaxy cluster, attribute or object to attach.'),
@@ -168,32 +158,6 @@ echo $this->Form->create('CollectionElement', [
         applyType();
     }
     if (form && uuidEl) {
-        var errorId = 'collectionElementUuidError';
-
-        var showError = function (message) {
-            uuidEl.style.setProperty('border-bottom-color', 'var(--misp-tone-red-solid, #dc3545)', 'important');
-            var msg = document.getElementById(errorId);
-            if (!msg) {
-                msg = document.createElement('div');
-                msg.id = errorId;
-                msg.className = 'text-danger d-flex align-items-center gap-1';
-                msg.style.fontSize = '.75rem';
-                msg.style.marginTop = '.35rem';
-                var icon = document.createElement('i');
-                icon.className = 'fas fa-circle-exclamation';
-                msg.appendChild(icon);
-                msg.appendChild(document.createTextNode(''));
-                uuidEl.parentNode.insertBefore(msg, uuidEl.nextSibling);
-            }
-            msg.lastChild.textContent = message;
-        };
-
-        var clearError = function () {
-            uuidEl.style.setProperty('border-bottom-color', 'var(--misp-field-line, #d8dde3)', 'important');
-            var msg = document.getElementById(errorId);
-            if (msg) { msg.remove(); }
-        };
-
         form.addEventListener('submit', function (e) {
             if (isValue()) {
                 if (valueEl.value.trim()) { return; }
@@ -208,12 +172,8 @@ echo $this->Form->create('CollectionElement', [
             if (value && UUID_RE.test(value)) { return; }
             e.preventDefault();
             e.stopPropagation();
-            showError(value ? UUID_INVALID : UUID_REQUIRED);
+            markFieldInvalid(uuidEl, value ? UUID_INVALID : UUID_REQUIRED);
             uuidEl.focus();
-        });
-
-        uuidEl.addEventListener('input', function () {
-            if (UUID_RE.test(uuidEl.value.trim())) { clearError(); }
         });
     }
 })();

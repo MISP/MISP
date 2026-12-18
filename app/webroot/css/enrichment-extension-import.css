@@ -193,7 +193,8 @@
     margin: .6rem 0 .25rem;
 }
 .eei-nf > * { min-width: 0; }
-.eei-nf .ov-form-line { font-size: .925rem; overflow: hidden; field-sizing: content; }
+.eei-nf .ov-title-field { padding-top: .3rem; padding-bottom: .3rem; }
+.eei-nf .ov-title-input { font-size: .925rem; }
 /* beside the date box, the same height */
 .eei-nf .eei-dface { min-height: calc(2.35rem + 2px); font-size: .925rem; }
 @container eeidock (min-width: 30rem) {

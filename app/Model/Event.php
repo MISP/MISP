@@ -2679,6 +2679,7 @@ class Event extends AppModel
                 'conditions' => $conditions,
                 'fields' => [$alias . '.distribution', 'COUNT(*) AS count'],
                 'group' => [$alias . '.distribution'],
+                'order' => false,
                 'recursive' => -1,
             ]);
             $result[$alias] = [];
@@ -3167,6 +3168,7 @@ class Event extends AppModel
                 'ShadowAttribute.old_id !=' => 0,
             ],
             'unique' => true,
+            'order' => false,
         ]);
     }
 
@@ -3201,6 +3203,7 @@ class Event extends AppModel
                 $attrDeleted,
             ],
             'unique' => true,
+            'order' => false,
         ]);
     }
 
@@ -3245,6 +3248,7 @@ class Event extends AppModel
                 'Attribute.deleted' => 1,
             ],
             'unique' => true,
+            'order' => false,
         ]);
     }
 
@@ -4140,6 +4144,7 @@ class Event extends AppModel
                     ],
                 ],
                 'unique' => true,
+                'order' => false,
             ]);
             $conditions[] = ['OR' => [
                 'Object.uuid LIKE' => $needle,

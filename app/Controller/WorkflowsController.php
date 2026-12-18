@@ -123,11 +123,13 @@ class WorkflowsController extends AppController
             ]),
         ]);
 
+        // Quoted by hand: behind COUNT(*), Cake's PostgreSQL driver quotes no field
+        $counter = $this->Workflow->getDataSource()->name('Workflow.counter');
         $totals = $this->Workflow->find('first', [
             'recursive' => -1,
             'fields' => [
                 'COUNT(*) AS total',
-                'SUM(Workflow.counter) AS runs',
+                'SUM(' . $counter . ') AS runs',
             ],
             'callbacks' => false,
         ]);

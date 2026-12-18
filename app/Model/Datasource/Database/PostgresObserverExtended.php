@@ -1,6 +1,7 @@
 <?php
 App::uses('Postgres', 'Model/Datasource/Database');
 App::uses('CurrentColumnListTrait', 'Model/Datasource/Database');
+App::uses('SqlPortabilityCheckTrait', 'Model/Datasource/Database');
 App::uses('RedisTool', 'Tools');
 
 /**
@@ -91,6 +92,7 @@ App::uses('RedisTool', 'Tools');
 class PostgresObserverExtended extends Postgres
 {
     use CurrentColumnListTrait;
+    use SqlPortabilityCheckTrait;
 
     /**
      * @var array What this driver can be asked to do. Same vocabulary as
@@ -285,6 +287,9 @@ class PostgresObserverExtended extends Postgres
      */
     public function fields(Model $model, $alias = null, $fields = array(), $quote = true)
     {
+        if ($quote) {
+            $this->checkFieldsPortability($model, $fields);
+        }
         if (is_array($fields)) {
             foreach ($fields as $i => $field) {
                 if (is_object($field) && isset($field->type) && $field->type === 'expression') {
@@ -310,6 +315,7 @@ class PostgresObserverExtended extends Postgres
      */
     public function buildStatement($query, Model $Model)
     {
+        $this->checkStatementPortability($query, $Model);
         $outer = $this->selectAliases;
         $this->selectAliases = [];
         $alias = '/\sAS\s+"?([A-Za-z_][A-Za-z0-9_]*)"?\s*$/i';

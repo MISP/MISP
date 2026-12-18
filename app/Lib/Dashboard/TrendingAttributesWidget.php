@@ -122,40 +122,29 @@ class TrendingAttributesWidget
                 $conditions['Event.orgc_id IN'] = [-1];
             }
         }
-        // Grouped on the exact value: case variants are counted apart, unlike 2.x
-        if (!empty($user['Role']['perm_site_admin'])) {
-            $values = $attributeModel->find('all', [
-                'recursive' => -1,
-                'fields' => ['Attribute.value1_id', 'count(Attribute.id) AS frequency'],
-                'group' => ['Attribute.value1_id'],
-                'conditions' => $conditions,
-                'contain' => ['Event.orgc_id'],
-                'order' => 'count(Attribute.id) desc',
-                'limit' => empty($options['threshold']) ? 10 : $options['threshold']
-            ]);
-        } else {
-            $conditions['AND'][] = [
-                'OR' => [
-                    'Event.orgc_id' => $user['org_id'],
-
-                ]
-            ];
-            $values = $attributeModel->find('all', [
-                'recursive' => -1,
-                'fields' => ['Attribute.value1_id', 'count(Attribute.id) AS frequency', 'Attribute.distribution', 'Attribute.sharing_group_id'],
-                'group' => 'Attribute.value1_id',
-                'contain' => [
-                    'Event.org_id',
-                    'Event.distribution',
-                    'Event.sharing_group_id',
-                    'Object.distribution',
-                    'Object.sharing_group_id'
-                ],
-                'conditions' => $conditions,
-                'order' => 'count(Attribute.id) desc',
-                'limit' => empty($options['threshold']) ? 10 : $options['threshold']
-            ]);
+        $siteAdmin = !empty($user['Role']['perm_site_admin']);
+        if (!$siteAdmin) {
+            $conditions['Event.orgc_id'] = $user['org_id'];
         }
+        $joins = [];
+        if (!$siteAdmin || !empty($options['org_filter'])) {
+            $joins[] = [
+                'table' => $attributeModel->Event->table,
+                'alias' => 'Event',
+                'type' => 'INNER',
+                'conditions' => ['Event.id = Attribute.event_id'],
+            ];
+        }
+        // Grouped on the exact value: case variants are counted apart, unlike 2.x
+        $values = $attributeModel->find('all', [
+            'recursive' => -1,
+            'fields' => ['Attribute.value1_id', 'count(Attribute.id) AS frequency'],
+            'joins' => $joins,
+            'group' => ['Attribute.value1_id'],
+            'conditions' => $conditions,
+            'order' => 'count(Attribute.id) desc',
+            'limit' => $threshold,
+        ]);
         $data = [];
         foreach ($values as $value) {
             $data[$value['Attribute']['value1']] = $value[0]['frequency'];

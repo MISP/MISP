@@ -1,646 +1,453 @@
 <?php
 /*
- * Add or edit an object — two screens in one file, told apart by $template.
+ * Add or edit an object, in four steps over one form: the template and the
+ * object's own fields, its attributes, its relationships, a review.
  *
- * Without a template this renders the picker alone; with one it renders the
- * form alone. The controller only sends $templateList for the first, because
- * the 378-row list is a quarter of a megabyte the form never reads again.
+ * The Attributes step depends on the template, so it is rendered here only
+ * when the template is known (edit, a template in the URL, a rejected save);
+ * one picked on the first step fetches it (Objects/add_attributes_step).
  */
 $templateList = $templateList ?? [];
-$hasTemplate  = !empty($template);
-$eventId      = h($event['Event']['id']);
-$action       = $action ?? 'add';
-$isEdit       = $action === 'edit';
-
-$pickerUrl = $baseurl . '/objects/add/' . $eventId;
-// Composed from the attribute index's "Object" mass action: the way back is the
-// list of templates the selection fits, not the whole picker.
+$hasTemplate = !empty($template);
+$eventId = (int)$event['Event']['id'];
+$action = $action ?? 'add';
+$isEdit = $action === 'edit';
+$isModal = $this->request->is('ajax');
 $groupSource = $groupSource ?? null;
-if (!empty($groupSource)) {
-    $pickerUrl = $baseurl . '/objects/proposeObjectsFromAttributes/' . $eventId
-        . '/' . json_encode($groupSource['ids']);
-}
 
-if (!$hasTemplate):
-
-$metaCategories = [];
-foreach ($templateList as $t) {
-    $meta = $t['ObjectTemplate']['meta-category'];
-    if (!in_array($meta, $metaCategories, true)) {
-        $metaCategories[] = $meta;
-    }
-}
-sort($metaCategories);
-?>
-
-<?= $this->element('genericElementsBS5/Forms/modal_header', [
-    'accent' => 'object',
-    'eyebrow' => __('Objects'),
-    'title' => __('Add Object'),
-    'description' => __('An object groups related attributes under a template that describes what they mean together.'),
-    'icon' => 'misp-icon misp-icon-object misp-simple',
-]) ?>
-
-<div class="container-fluid px-4 py-4" id="objectTemplatePicker">
-    <div class="px-2">
-        <div class="mb-3">
-            <?= $this->element('genericElementsBS5/Forms/section_label', [
-                'accent' => 'object',
-                'label' => __('Meta-category'),
-            ]) ?>
-            <div class="d-flex flex-wrap gap-2" id="metaCategoryList"
-                 role="group" aria-label="<?= __('Filter templates by meta-category') ?>">
-                <button type="button"
-                        class="btn btn-sm btn-outline-object meta-cat-btn active"
-                        data-meta="" aria-pressed="true">
-                    <?= __('All') ?>
-                    <span class="badge rounded-pill ov-obj-step-badge is-on ms-1"><?= count($templateList) ?></span>
-                </button>
-                <?php foreach ($metaCategories as $meta): ?>
-                    <button type="button"
-                            class="btn btn-sm btn-outline-object meta-cat-btn"
-                            data-meta="<?= h($meta) ?>" aria-pressed="false">
-                        <?= h(Inflector::humanize($meta)) ?>
-                        <span class="badge rounded-pill ov-obj-step-badge ms-1"><?= count(array_filter(
-                            $templateList,
-                            function ($t) use ($meta) { return $t['ObjectTemplate']['meta-category'] === $meta; }
-                        )) ?></span>
-                    </button>
-                <?php endforeach; ?>
-            </div>
-        </div>
-
-        <?= $this->element('genericElementsBS5/Forms/section_label', [
-            'accent' => 'object',
-            'label' => __('Template'),
-            'required' => true,
-            'for' => 'objectTemplateSelect',
-        ]) ?>
-        <select id="objectTemplateSelect" class="form-select"></select>
-        <?= $this->element('genericElementsBS5/Forms/field_hint', [
-            'text' => __('Searching matches the name first, then the description. A meta-category narrows the list without dropping what you already picked.'),
-        ]) ?>
-
-        <div id="templateDescPreview" class="alert alert-light border mt-3 d-none"></div>
-    </div>
-
-    <?= $this->element('genericElementsBS5/Forms/modal_footer', [
-        'accent' => 'object',
-        'submit' => [
-            'label' => __('Next'),
-            'icon' => 'fas fa-arrow-right',
-            'id' => 'objNextBtn',
-            'type' => 'button',
-            'disabled' => true,
-        ],
-    ]) ?>
-</div>
-
-<script type="application/json" id="objectPickerData"><?= json_encode([
-    'eventId' => $eventId,
-    'formUrl' => $baseurl . '/objects/add/' . $eventId,
-    'templates' => array_map(function ($t) {
-        return [
-            'id' => (string)$t['ObjectTemplate']['id'],
-            'name' => Inflector::humanize($t['ObjectTemplate']['name']),
-            'meta' => $t['ObjectTemplate']['meta-category'],
-            'desc' => $t['ObjectTemplate']['description'],
-            'version' => (string)$t['ObjectTemplate']['version'],
-        ];
-    }, array_values($templateList)),
-], JSON_UNESCAPED_SLASHES | JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT) ?></script>
-
-<?php
-    return;
-endif;
-
-/*
- * In edit mode the form posts to edit(), which deltaMerges into the existing
- * object; posting to add() would create a duplicate.
- */
+// The add form posts to a template-free URL: the field hash seals the URL, and
+// the template can still change on the first step.
 if ($isEdit && !empty($object['Object']['id'])) {
-    $formUrl = $baseurl . '/objects/edit/' . h($object['Object']['id']);
+    $formUrl = $baseurl . '/objects/edit/' . (int)$object['Object']['id'];
     if (!empty($update_template_available)) {
         $formUrl .= '/1';
     }
 } else {
-    $formUrl = $baseurl . '/objects/add/' . $eventId . '/' . h($template['ObjectTemplate']['id']);
+    $formUrl = $baseurl . '/objects/add/' . $eventId;
 }
 
+$steps = [
+    'template' => [__('Template'), __('Sharing, dates, comment')],
+    'attributes' => [__('Attributes'), __('Required and optional')],
+    'relationships' => [__('Relationships'), __('Optional')],
+    'review' => [__('Review'), __('The object as saved')],
+];
+
+// The Review step draws the object as the event's Objects tab does; an
+// attribute's category is picked from the list its inline edit opens.
+echo $this->element('genericElements/assetLoader', [
+    'css' => ['index-cards', 'events-index-table', 'objects-index', 'attributes-index'],
+    'js' => ['attribute-inline-edit'],
+]);
+
 echo $this->Form->create('Object', [
-    'id'         => 'objectAddForm',
-    'url'        => $formUrl,
-    'enctype'    => 'multipart/form-data',
+    'id' => 'objectAddForm',
+    'url' => $formUrl,
+    'enctype' => 'multipart/form-data',
     'novalidate' => true,
 ]);
 
-/*
- * Rows are added client-side, so their fields cannot be in the token hash the
- * server compares against. Unlocking the subtree here, before any row renders,
- * keeps FormHelper from listing them in the first place.
- */
+// Rows are added client-side and the Attributes step can be swapped whole, so
+// none of its fields can be in the token hash.
 $this->Form->unlockField('Attribute');
-
+if (!$isEdit) {
+    $this->Form->unlockField('Object.template_id');
+    echo $this->Form->hidden('Object.template_id', [
+        'id' => 'ObjectTemplateId',
+        'value' => $hasTemplate ? $template['ObjectTemplate']['id'] : '',
+    ]);
+}
 if (!empty($groupSource)) {
     echo $this->Form->hidden('Object.group_attribute_ids', [
         'value' => json_encode($groupSource['ids']),
     ]);
 }
-
 ?>
+<div class="ov-wiz is-object<?= $isModal ? ' is-modal' : '' ?>" id="objWizard" data-modal-static>
 
-<?= $this->element('genericElementsBS5/Forms/modal_header', [
-    'accent' => 'object',
-    'eyebrow' => __('Objects'),
-    'title' => $isEdit ? __('Edit Object') : __('Add Object'),
-    'description' => __('An object groups related attributes under a template that describes what they mean together.'),
-    'icon' => 'misp-icon misp-icon-object misp-simple',
-    'isEdit' => $isEdit,
-]) ?>
+    <?= $this->element('genericElementsBS5/Forms/modal_header', [
+        'accent' => 'object',
+        'eyebrow' => __('Objects'),
+        'title' => $isEdit ? __('Edit Object') : __('Add Object'),
+        'titleBadge' => '<span class="ov-wiz-title-name" id="objTitleName">'
+            . ($hasTemplate ? '· ' . h($template['ObjectTemplate']['name']) : '')
+            . '</span>',
+        'description' => __('An object groups related attributes under a template that describes what they mean together.'),
+        'icon' => 'misp-icon misp-icon-object misp-simple',
+        'isEdit' => $isEdit,
+    ]) ?>
 
-<div class="container-fluid px-4 py-4">
-
-    <!-- Chosen template, and the way back to the picker -->
-    <div class="ov-obj-template-bar d-flex align-items-center gap-3 flex-wrap px-3 py-2 mb-4 rounded">
-        <span class="badge bg-object"><?= $isEdit ? h(__('Template')) : '1' ?></span>
-        <span class="fw-semibold"><?= h(Inflector::humanize($template['ObjectTemplate']['name'])) ?></span>
-        <span class="badge rounded-pill text-bg-light border text-secondary fw-normal">
-            <?= h($template['ObjectTemplate']['meta-category']) ?>
-        </span>
-        <?= $this->element('genericElementsBS5/Badges/version', ['version' => $template['ObjectTemplate']['version']]) ?>
-
-        <?php if (!empty($template['ObjectTemplate']['description'])): ?>
-            <span class="ov-obj-template-desc text-muted small text-truncate"
-                  title="<?= h($template['ObjectTemplate']['description']) ?>">
-                <?= h($template['ObjectTemplate']['description']) ?>
-            </span>
-        <?php endif; ?>
-
-        <?php if (!$isEdit): ?>
-            <button type="button"
-                    class="btn btn-sm btn-outline-object ms-auto"
-                    id="objChangeTemplateBtn"
-                    data-picker-url="<?= h($pickerUrl) ?>">
-                <i class="fas fa-rotate-left me-1"></i><?= __('Change template') ?>
+    <nav class="ov-wiz-steps" aria-label="<?= h(__('Steps')) ?>">
+        <?php $n = 0; foreach ($steps as $key => list($label, $sub)): $n++; ?>
+            <button type="button" class="ov-wiz-step<?= $n === 1 ? ' is-now' : '' ?>" data-wiz-step="<?= h($key) ?>">
+                <span class="ov-wiz-step-dot"><?= $n ?></span>
+                <span class="min-w-0">
+                    <span class="ov-wiz-step-name"><?= h($label) ?></span>
+                    <span class="ov-wiz-step-sub" data-wiz-sub="<?= h($key) ?>"><?= h($sub) ?></span>
+                </span>
             </button>
-        <?php endif; ?>
-    </div>
+        <?php endforeach; ?>
+    </nav>
 
-    <?php if (!empty($groupSource)):
-        $placed = count($groupSource['ids']);
-    ?>
-        <div class="alert alert-info d-flex gap-2 small mb-4">
-            <i class="fas fa-object-group mt-1"></i>
-            <div>
-                <div>
-                    <?= __n(
-                        'The selected attribute is filled in below.',
-                        'The %s selected attributes are filled in below.',
-                        $placed, $placed
-                    ) ?>
-                    <?= $groupSource['hardDelete']
-                        ? __('Once the object is saved, each one kept as it is moves into it, tags and sightings included, and is deleted for good from the loose attributes (the event was never published).')
-                        : __('Once the object is saved, each one kept as it is moves into it, tags and sightings included, and is soft-deleted from the loose attributes.') ?>
-                    <?= __('One you remove or edit here stays where it is.') ?>
-                </div>
-                <?php if (!empty($groupSource['skipped'])): ?>
-                    <div class="mt-1">
-                        <?= __('Left out:') ?>
-                        <?php foreach ($groupSource['skipped'] as $skipped): ?>
-                            <span class="badge text-bg-light border font-monospace"
-                                  title="<?= h($skipped['reason'] === 'attachment'
-                                      ? __('An attachment cannot be carried into the form.')
-                                      : __('This template has no free relation of this type.')) ?>">
-                                <?= h($skipped['type']) ?>: <?= h(mb_strimwidth($skipped['value'], 0, 40, '…')) ?>
-                            </span>
-                        <?php endforeach; ?>
-                    </div>
-                <?php endif; ?>
-            </div>
+    <div class="ov-wiz-body is-sheet" id="objWizardBody">
+
+        <?php /* The chosen template heads every step but the Review; a new
+               object's is drawn by the script once one is picked. */ ?>
+        <div id="objTemplateCard" class="ov-obj-template-card"<?= $isEdit ? '' : ' hidden' ?>>
+            <?php if ($isEdit): ?>
+                <?= $this->element('Objects/object_header', [
+                    'object' => $template['ObjectTemplate'],
+                    'ctx' => [
+                        'count' => 0,
+                        'deleted' => false,
+                        'firstValue' => '',
+                        'firstRelation' => '',
+                        'distribution' => false,
+                        'icon' => true,
+                        'version' => $template['ObjectTemplate']['version'],
+                        'description' => (string)($template['ObjectTemplate']['description'] ?? ''),
+                    ],
+                ]) ?>
+            <?php endif; ?>
         </div>
-    <?php endif; ?>
 
-    <div class="accordion" id="objectAccordion">
-
-        <!-- ===== OBJECT ===== -->
-        <div class="accordion-item border mb-4 rounded shadow-sm">
-            <h2 class="accordion-header" id="objHeading2">
-                <button class="accordion-button ov-accordion-static rounded"
-                        type="button"
-                        aria-expanded="true"
-                        aria-controls="objCollapse2">
-                    <span class="badge bg-object me-2"><?= $isEdit ? '1' : '2' ?></span>
-                    <?= __('Object') ?>
-                </button>
-            </h2>
-            <div id="objCollapse2" class="accordion-collapse collapse show" aria-labelledby="objHeading2">
-                <div class="accordion-body">
-
-                    <!-- Distribution + sharing group -->
-                    <div class="mb-3">
-                        <?= $this->element('genericElementsBS5/Forms/distribution_field', [
-                            'accent' => 'object',
-                            'field' => 'Object.distribution',
-                            'id' => 'ObjectDistribution',
-                            'value' => $object['Object']['distribution'] ?? $distributionData['initial'],
-                            'selectAttrs' => ['class' => 'Object_distribution_select'],
-                            'sgId' => 'ObjectSharingGroup',
-                            'showSg' => true,
-                        ]) ?>
-                    </div>
-
-                    <!-- First Seen / Last Seen -->
-                    <div class="row g-3 mb-3">
-                        <div class="col-md-6">
-                            <?= $this->element('genericElementsBS5/Forms/section_label', [
-                                'accent' => 'object',
-                                'label' => __('First Seen (UTC)'),
-                                'for' => 'ObjectFirstSeenDisplay',
-                            ]) ?>
-                            <?= $this->element('genericElementsBS5/Forms/date_field', [
-                                'field' => 'first_seen',
-                                'id' => 'ObjectFirstSeen',
-                                'mode' => 'datetime',
-                                'accent' => 'object',
-                                'before' => '#ObjectLastSeen',
-                                'rangeMsg' => __('First seen cannot be later than last seen.'),
-                            ]) ?>
+        <!-- ═══ 1 · TEMPLATE ═══ -->
+        <section class="ov-wiz-pane" data-wiz-pane="template">
+            <?php if ($isEdit): ?>
+                <div>
+                    <?= $this->element('genericElementsBS5/Forms/field_hint', [
+                        'text' => __('An object keeps the template it was created with.'),
+                        'class' => 'mt-0',
+                    ]) ?>
+                    <?php if (!empty($newer_template_version)): ?>
+                        <div class="small mt-1 text-warning-emphasis">
+                            <i class="fas fa-circle-up me-1"></i>
+                            <?= __('Version %s of this template is available.', h($newer_template_version)) ?>
                         </div>
-                        <div class="col-md-6">
-                            <?= $this->element('genericElementsBS5/Forms/section_label', [
-                                'accent' => 'object',
-                                'label' => __('Last Seen (UTC)'),
-                                'for' => 'ObjectLastSeenDisplay',
-                            ]) ?>
-                            <?= $this->element('genericElementsBS5/Forms/date_field', [
-                                'field' => 'last_seen',
-                                'id' => 'ObjectLastSeen',
-                                'mode' => 'datetime',
-                                'accent' => 'object',
-                                'after' => '#ObjectFirstSeen',
-                                'rangeMsg' => __('Last seen cannot be earlier than first seen.'),
-                            ]) ?>
-                        </div>
-                    </div>
-
-                    <!-- Comment -->
-                    <div class="mb-4">
+                    <?php endif; ?>
+                </div>
+            <?php else:
+                $profile = $this->ObjectTemplateProfile;
+                $templateByUuid = [];
+                foreach ($templateList as $t) {
+                    $templateByUuid[$t['ObjectTemplate']['uuid']] = $t['ObjectTemplate'];
+                }
+                $popular = [];
+                foreach (array_keys($templateUsage ?? []) as $uuid) {
+                    if (isset($templateByUuid[$uuid])) {
+                        $popular[] = $templateByUuid[$uuid];
+                    }
+                    if (count($popular) === 8) {
+                        break;
+                    }
+                }
+            ?>
+                <div>
+                    <div class="d-flex align-items-center justify-content-between gap-2">
                         <?= $this->element('genericElementsBS5/Forms/section_label', [
                             'accent' => 'object',
-                            'label' => __('Comment'),
-                            'for' => 'ObjectComment',
+                            'label' => __('Template'),
+                            'required' => true,
+                            'for' => 'objTemplateSearch',
                         ]) ?>
-                        <?= $this->Form->textarea('Object.comment', [
-                            'class'       => 'form-control',
-                            'rows'        => 2,
-                            'required'    => false,
-                            'allowEmpty'  => true,
-                            'placeholder' => __('Optional comment…'),
-                            'label'       => false,
-                            'div'         => false,
-                        ]) ?>
+                        <?php if (!empty($groupSource)): ?>
+                            <button type="button" class="btn btn-link btn-sm p-0 mb-2" id="objFitTemplatesBtn"
+                                    data-url="<?= h($baseurl . '/objects/proposeObjectsFromAttributes/' . $eventId . '/' . json_encode($groupSource['ids'])) ?>">
+                                <i class="fas fa-object-group me-1"></i><?= __('Templates the selection fits') ?>
+                            </button>
+                        <?php endif; ?>
                     </div>
-
-                    <?php if (!empty($template['warnings'])): ?>
-                        <div class="alert alert-warning mb-4">
-                            <strong><?= __('Warning, issues found with the template') ?>:</strong>
-                            <?php foreach ($template['warnings'] as $warning): ?>
-                                <div><?= h($warning) ?></div>
+                    <div class="ov-tpl-search">
+                        <i class="fas fa-magnifying-glass" aria-hidden="true"></i>
+                        <input type="search" id="objTemplateSearch" class="ov-tpl-search-input"
+                               placeholder="<?= h(__('Search %s templates by name, meta-category or description…', count($templateList))) ?>"
+                               autocomplete="off" spellcheck="false"
+                               role="combobox" aria-autocomplete="list" aria-expanded="false"
+                               aria-controls="objTemplateResults">
+                        <kbd class="ov-tpl-search-kbd" title="<?= h(__('Press / to search')) ?>">/</kbd>
+                        <button type="button" class="ov-clear ov-tpl-search-clear" id="objTemplateSearchClear"
+                                title="<?= h(__('Clear')) ?>" aria-label="<?= h(__('Clear')) ?>">
+                            <i class="fas fa-xmark" aria-hidden="true"></i>
+                        </button>
+                    </div>
+                    <div id="objTemplateResults" class="ov-tpl-results" role="listbox"
+                         aria-label="<?= h(__('Templates')) ?>" hidden></div>
+                    <?php if (!empty($popular)): ?>
+                        <div class="ov-tpl-popular" id="objTemplatePopular">
+                            <span class="ov-tpl-popular-label"><?= __('Most used') ?></span>
+                            <?php foreach ($popular as $t): ?>
+                                <?php $glyph = $this->Icon->objectGlyph($t['name']); ?>
+                                <button type="button" class="ov-tpl-chip" data-template-id="<?= h($t['id']) ?>"
+                                        title="<?= h($t['description']) ?>">
+                                    <?php if ($glyph !== null): ?>
+                                        <span class="ov-obj-icon" style="--ov-obj-glyph:<?= h('"\\' . $glyph . '"') ?>;" aria-hidden="true"></span>
+                                    <?php else: ?>
+                                        <i class="<?= h($profile->metaIcon($t['meta-category'])) ?>" aria-hidden="true"></i>
+                                    <?php endif; ?>
+                                    <?= h($t['name']) ?>
+                                </button>
                             <?php endforeach; ?>
                         </div>
                     <?php endif; ?>
+                    <div id="objTemplateSwap" class="ov-wiz-warning mt-2 d-none" role="alert">
+                        <i class="fas fa-triangle-exclamation"></i>
+                        <span class="flex-grow-1" data-swap-text></span>
+                        <button type="button" class="btn btn-sm btn-warning" data-swap="confirm"></button>
+                        <button type="button" class="btn btn-sm btn-outline-secondary" data-swap="cancel"></button>
+                    </div>
+                    <?php /* The pieces the JS draws a template with, from the shared elements; __V__ is the value. */ ?>
+                    <template id="objPickerPieces">
+                        <span data-piece="version"><?= $this->element('genericElementsBS5/Badges/version', ['version' => '__V__']) ?></span>
+                    </template>
+                </div>
+            <?php endif; ?>
 
-                    <!-- Attributes -->
-                    <?php
-                    /*
-                     * Three groups, and only the first is laid out up front:
-                     *   required      - the template will not save without them
-                     *   requiredOneOf - at least one of them, picked from a palette
-                     *   the rest      - picked from a palette too
-                     * A relation nobody has asked for is a <template>, not a hidden
-                     * card: it is cloned on demand, so nothing it contains is ever
-                     * submitted or reachable by tabbing.
-                     */
-                    $requiredRelations = $template['ObjectTemplate']['requirements']['required'] ?? [];
-                    $oneOfRelations    = $template['ObjectTemplate']['requirements']['requiredOneOf'] ?? [];
+            <?= $this->element('genericElementsBS5/Forms/distribution_field', [
+                'accent' => 'object',
+                'field' => 'Object.distribution',
+                'id' => 'ObjectDistribution',
+                'value' => $object['Object']['distribution'] ?? $distributionData['initial'],
+                'selectAttrs' => ['class' => 'Object_distribution_select'],
+                'sgId' => 'ObjectSharingGroup',
+                'showSg' => true,
+            ]) ?>
 
-                    $groupOf = function ($relation) use ($requiredRelations, $oneOfRelations) {
-                        if (in_array($relation, $requiredRelations, true)) {
-                            return 'required';
-                        }
-                        return in_array($relation, $oneOfRelations, true) ? 'oneof' : 'other';
-                    };
-
-                    $upfront = ['required' => [], 'oneof' => [], 'other' => []];
-                    $palette = ['oneof' => [], 'other' => []];
-                    $sources = [];
-                    $lastRow = -1;
-
-                    foreach ($template['ObjectTemplateElement'] as $k => $element) {
-                        $lastRow = $k;
-                        $relation = $element['object_relation'];
-                        $group = $groupOf($relation);
-                        // A value means the row is already part of the object (edit mode,
-                        // or an add the server rejected), so it stays laid out.
-                        $hasValue = isset($element['value']) && $element['value'] !== '';
-
-                        if ($group === 'required' || $hasValue) {
-                            $upfront[$group][$k] = $element;
-                        }
-                        // Every relation gets a clone source, required ones included:
-                        // a repeatable required relation still has to be able to grow,
-                        // which is what splitting a pasted list relies on.
-                        if (!isset($sources[$relation])) {
-                            $sources[$relation] = ['k' => $k, 'element' => $element];
-                        }
-                        // Only the two open groups get a palette button.
-                        if ($group !== 'required' && !isset($palette[$group][$relation])) {
-                            $palette[$group][$relation] = $element;
-                        }
-                    }
-                    ?>
-
+            <div class="row g-3">
+                <div class="col-md-6">
                     <?= $this->element('genericElementsBS5/Forms/section_label', [
                         'accent' => 'object',
-                        'label' => __('Attributes'),
+                        'label' => __('First Seen (UTC)'),
+                        'for' => 'ObjectFirstSeenDisplay',
                     ]) ?>
-
-                    <div id="editTable" class="mb-4">
-
-                        <?php if (!empty($upfront['required'])): ?>
-                            <div class="ov-obj-group-label">
-                                <i class="fas fa-asterisk text-danger me-1"></i>
-                                <?= __('Required by this template') ?>
-                            </div>
-                            <div class="ov-obj-cards" data-group="required">
-                                <?php foreach ($upfront['required'] as $k => $element): ?>
-                                    <?= $this->element('Objects/object_add_attributes', [
-                                        'element' => $element,
-                                        'k' => $k,
-                                        'action' => $action,
-                                        'enabledRows' => $enabledRows,
-                                        'removable' => false,
-                                    ]) ?>
-                                <?php endforeach; ?>
-                            </div>
-                        <?php endif; ?>
-
-                        <?php foreach (['oneof', 'other'] as $group): ?>
-                            <?php if (empty($palette[$group]) && empty($upfront[$group])) { continue; } ?>
-
-                            <?php if (!empty($palette[$group])): ?>
-                                <div class="card ov-obj-palette mb-3" data-palette="<?= h($group) ?>">
-                                    <div class="card-header ov-obj-palette-header">
-                                        <?php if ($group === 'oneof'): ?>
-                                            <i class="fas fa-circle-half-stroke text-warning me-1"></i>
-                                            <?= __('At least one of these is required') ?>
-                                        <?php else: ?>
-                                            <i class="fas fa-plus text-object me-1"></i>
-                                            <?= __('Other attributes') ?>
-                                        <?php endif; ?>
-                                        <span class="text-muted fw-normal ms-1">
-                                            <?= __('— click to add') ?>
-                                        </span>
-                                    </div>
-                                    <div class="card-body d-flex flex-wrap gap-2 py-2">
-                                        <?php foreach ($palette[$group] as $relation => $element): ?>
-                                            <?php
-                                            $multiple = !empty($element['multiple']);
-                                            // A single-occurrence relation already laid out has
-                                            // nothing left to add.
-                                            $used = !$multiple && isset($upfront[$group])
-                                                && !empty(array_filter(
-                                                    $upfront[$group],
-                                                    function ($e) use ($relation) {
-                                                        return $e['object_relation'] === $relation;
-                                                    }
-                                                ));
-                                            ?>
-                                            <button type="button"
-                                                    class="btn btn-sm ov-obj-pick"
-                                                    data-add-relation="<?= h($relation) ?>"
-                                                    data-multiple="<?= $multiple ? '1' : '0' ?>"
-                                                    data-target="<?= h($group) ?>"
-                                                    title="<?= h($element['description'] ?? $relation) ?>"
-                                                    <?= $used ? 'disabled' : '' ?>>
-                                                <i class="fas fa-plus"></i>
-                                                <span><?= h(Inflector::humanize($relation)) ?></span>
-                                                <span class="ov-obj-pick-type"><?= h($element['type']) ?></span>
-                                                <?php if ($multiple): ?>
-                                                    <i class="fas fa-layer-group ov-obj-pick-multi"
-                                                       title="<?= __('Can be added more than once') ?>"></i>
-                                                <?php endif; ?>
-                                            </button>
-                                        <?php endforeach; ?>
-                                    </div>
-                                </div>
-                            <?php endif; ?>
-
-                            <div class="ov-obj-cards" data-group="<?= h($group) ?>">
-                                <?php foreach ($upfront[$group] as $k => $element): ?>
-                                    <?= $this->element('Objects/object_add_attributes', [
-                                        'element' => $element,
-                                        'k' => $k,
-                                        'action' => $action,
-                                        'enabledRows' => $enabledRows,
-                                        'removable' => true,
-                                    ]) ?>
-                                <?php endforeach; ?>
-                            </div>
-                        <?php endforeach; ?>
-
-                        <?php foreach ($sources as $relation => $source): ?>
-                            <template class="ov-obj-row-source" data-relation="<?= h($relation) ?>">
-                                <?= $this->element('Objects/object_add_attributes', [
-                                    'element' => $source['element'],
-                                    'k' => $source['k'],
-                                    'action' => $action,
-                                    'enabledRows' => [],
-                                    'removable' => true,
-                                    'blank' => true,
-                                ]) ?>
-                            </template>
-                        <?php endforeach; ?>
-
-                    </div>
-
-                    <div id="last-row" class="d-none" data-last-row="<?= h($lastRow) ?>"></div>
-
-                    <div class="d-flex justify-content-end gap-2">
-                        <button type="button" class="btn btn-outline-object" id="objRelationshipBtn">
-                            <i class="fas fa-link me-1"></i><?= __('Edit relationships') ?>
-                        </button>
-                        <button type="button" class="btn btn-object ov-obj-review-btn" id="objReviewBtn">
-                            <i class="fas fa-eye me-1"></i><?= __('Review') ?>
-                            <i class="fas fa-chevron-down ms-1"></i>
-                        </button>
-                    </div>
-
-                </div>
-            </div>
-        </div>
-
-        <!-- ===== RELATIONSHIPS (optional) ===== -->
-        <div class="accordion-item border mb-2 rounded shadow-sm">
-            <h2 class="accordion-header" id="objHeadingRel">
-                <button class="accordion-button ov-accordion-static collapsed rounded"
-                        type="button"
-                        aria-expanded="false"
-                        aria-controls="objCollapseRel">
-                    <span class="badge bg-object me-2"><?= $isEdit ? '2' : '3' ?></span>
-                    <?= __('Relationships') ?>
-                    <span class="badge rounded-pill ov-obj-step-badge fw-normal ms-2">
-                        <?= __('optional') ?>
-                    </span>
-                </button>
-            </h2>
-            <div id="objCollapseRel" class="accordion-collapse collapse" aria-labelledby="objHeadingRel">
-                <div class="accordion-body">
-
-                    <?= $this->element('genericElementsBS5/Forms/field_hint', [
-                        'text' => __('A relationship points this object at another object or attribute of the event. They are created once the object itself is saved.'),
-                        'class' => 'mb-3',
+                    <?= $this->element('genericElementsBS5/Forms/date_field', [
+                        'field' => 'first_seen',
+                        'id' => 'ObjectFirstSeen',
+                        'mode' => 'datetime',
+                        'accent' => 'object',
+                        'before' => '#ObjectLastSeen',
+                        'rangeMsg' => __('First seen cannot be later than last seen.'),
                     ]) ?>
-
-                    <div class="row g-3">
-                        <div class="col-md-4">
-                            <?= $this->element('genericElementsBS5/Forms/section_label', [
-                                'accent' => 'object',
-                                'label' => __('Relationship type'),
-                                'for' => 'objRelType',
-                            ]) ?>
-                            <select id="objRelType" class="form-select"></select>
-                            <input type="text" id="objRelTypeCustom"
-                                   class="form-control mt-2 d-none"
-                                   placeholder="<?= __('Custom relationship type') ?>">
-                        </div>
-                        <div class="col-md-5">
-                            <?= $this->element('genericElementsBS5/Forms/section_label', [
-                                'accent' => 'object',
-                                'label' => __('Target'),
-                                'for' => 'objRelTarget',
-                            ]) ?>
-                            <select id="objRelTarget" class="form-select"></select>
-                        </div>
-                        <div class="col-md-3">
-                            <?= $this->element('genericElementsBS5/Forms/section_label', [
-                                'accent' => 'object',
-                                'label' => __('Comment'),
-                                'for' => 'objRelComment',
-                            ]) ?>
-                            <input type="text" id="objRelComment" class="form-control">
-                        </div>
-                    </div>
-
-                    <div class="d-flex justify-content-end mt-3">
-                        <button type="button" class="btn btn-sm btn-object" id="objRelAddBtn" disabled>
-                            <i class="fas fa-plus me-1"></i><?= __('Add this relationship') ?>
-                        </button>
-                    </div>
-
-                    <div id="objRelList" class="mt-3"></div>
-
-                    <div class="d-flex justify-content-end mt-3">
-                        <button type="button" class="btn btn-object ov-obj-review-btn">
-                            <i class="fas fa-eye me-1"></i><?= __('Review') ?>
-                            <i class="fas fa-chevron-down ms-1"></i>
-                        </button>
-                    </div>
+                </div>
+                <div class="col-md-6">
+                    <?= $this->element('genericElementsBS5/Forms/section_label', [
+                        'accent' => 'object',
+                        'label' => __('Last Seen (UTC)'),
+                        'for' => 'ObjectLastSeenDisplay',
+                    ]) ?>
+                    <?= $this->element('genericElementsBS5/Forms/date_field', [
+                        'field' => 'last_seen',
+                        'id' => 'ObjectLastSeen',
+                        'mode' => 'datetime',
+                        'accent' => 'object',
+                        'after' => '#ObjectFirstSeen',
+                        'rangeMsg' => __('Last seen cannot be earlier than first seen.'),
+                    ]) ?>
                 </div>
             </div>
-        </div>
 
-        <!-- ===== REVIEW ===== -->
-        <div class="accordion-item border mb-2 rounded shadow-sm">
-            <h2 class="accordion-header" id="objHeading3">
-                <button class="accordion-button ov-accordion-static collapsed rounded"
-                        type="button"
-                        aria-expanded="false"
-                        aria-controls="objCollapse3">
-                    <span class="badge bg-object me-2"><?= $isEdit ? '3' : '4' ?></span>
-                    <?= __('Review') ?>
-                </button>
-            </h2>
-            <div id="objCollapse3" class="accordion-collapse collapse" aria-labelledby="objHeading3">
-                <div class="accordion-body p-3">
-                    <div id="objSimilarObjects" class="mb-3"></div>
-                    <div id="objReviewBody">
-                        <div class="text-center text-muted py-4 fst-italic">
-                            <i class="fas fa-eye d-block mb-2 opacity-25 fa-2x"></i>
-                            <?= __('Use "Review" above to check the object before submitting.') ?>
-                        </div>
-                    </div>
-                    <?php /* The review's pieces, drawn by the elements the object index uses; __V__ is the value. */ ?>
-                    <template id="objReviewPieces">
-                        <span data-piece="family"><?= $this->element('Objects/meta_category', ['meta' => $template['ObjectTemplate']['meta-category']]) ?></span>
-                        <span data-piece="type"><?= $this->element('genericElementsBS5/Badges/type', ['type' => '__V__']) ?></span>
-                        <span data-piece="category"><?= $this->element('genericElementsBS5/Badges/category', ['category' => '__V__']) ?></span>
-                        <span data-piece="relation"><?= $this->element('genericElementsBS5/Badges/object_relation', ['relation' => '__V__']) ?></span>
-                        <span data-piece="comment"><?= $this->element('genericElementsBS5/Badges/comment', ['comment' => '__V__']) ?></span>
-                        <?php foreach (range(0, 5) as $level): ?>
-                            <span data-piece="dist-<?= $level ?>"><?= $this->element('genericElementsBS5/Badges/distribution', ['distribution' => $level, 'full' => false]) ?></span>
-                        <?php endforeach; ?>
-                    </template>
-                    <div class="d-flex justify-content-start">
-                        <button type="button" class="btn btn-outline-secondary btn-sm" id="objPrevBtn3">
-                            <i class="fas fa-chevron-up me-1"></i><?= __('Back to the object') ?>
-                        </button>
-                    </div>
+            <div>
+                <?= $this->element('genericElementsBS5/Forms/section_label', [
+                    'accent' => 'object',
+                    'label' => __('Comment'),
+                    'for' => 'ObjectComment',
+                ]) ?>
+                <?= $this->Form->textarea('Object.comment', [
+                    'class' => 'form-control',
+                    'rows' => 2,
+                    'required' => false,
+                    'allowEmpty' => true,
+                    'placeholder' => __('Optional comment…'),
+                    'label' => false,
+                    'div' => false,
+                ]) ?>
+            </div>
+        </section>
+
+        <!-- ═══ 2 · ATTRIBUTES ═══ -->
+        <section class="ov-wiz-pane" data-wiz-pane="attributes" hidden>
+            <?php
+            $noTemplate = '<div class="ov-wiz-empty">'
+                . '<i class="fas fa-shapes" aria-hidden="true"></i>'
+                . '<div>' . h(__('Choose a template first: it decides which attributes the object holds.')) . '</div>'
+                . '<button type="button" class="btn btn-sm btn-outline-object" data-wiz-go="template">'
+                . h(__('Choose a template')) . '</button>'
+                . '</div>';
+            ?>
+            <div id="objAttributesPane">
+                <?= $hasTemplate ? $this->element('Objects/add_attributes_step') : $noTemplate ?>
+            </div>
+            <?php /* What the pane goes back to once the template is unpicked. */ ?>
+            <template id="objAttributesNone"><?= $noTemplate ?></template>
+        </section>
+
+        <!-- ═══ 3 · RELATIONSHIPS ═══ -->
+        <section class="ov-wiz-pane" data-wiz-pane="relationships" hidden>
+            <?= $this->element('Objects/relationship_composer', [
+                'idPrefix' => 'objRel',
+                'title' => __('New relationship'),
+                'intro' => __('Point this object at another object or attribute of the event. It is created once the object itself is saved.'),
+                'addButton' => true,
+            ]) ?>
+
+            <div>
+                <div class="d-flex align-items-center gap-2 mb-2">
+                    <?= $this->element('genericElementsBS5/Forms/section_label', [
+                        'accent' => 'object',
+                        'label' => __('Relationships of the object'),
+                        'class' => 'mb-0',
+                    ]) ?>
+                    <span class="ov-rel-count" id="objRelCount" hidden></span>
+                </div>
+                <ul id="objRelList" class="ov-rel-list" hidden></ul>
+                <div id="objRelEmpty" class="ov-wiz-empty ov-rel-empty">
+                    <i class="fas fa-diagram-project" aria-hidden="true"></i>
+                    <div><?= __('None yet: the object will point at nothing. This step can be skipped.') ?></div>
                 </div>
             </div>
-        </div>
+        </section>
 
-    </div><!-- /accordion -->
+        <!-- ═══ 4 · REVIEW ═══ -->
+        <section class="ov-wiz-pane" data-wiz-pane="review" hidden>
+            <h3 class="ov-wiz-subtitle"><?= __('The object as the event will show it once saved.') ?></h3>
+            <div id="objReviewProblem" class="ov-wiz-warning d-none" role="alert">
+                <i class="fas fa-triangle-exclamation" aria-hidden="true"></i>
+                <span class="flex-grow-1" data-problem-text></span>
+                <button type="button" class="btn btn-sm btn-warning" data-wiz-go="attributes"><?= __('Fix it') ?></button>
+            </div>
+            <div id="objSimilarObjects" class="ov-obj-similar-slot"></div>
+            <div id="objReviewBody" class="ov-obj-review" aria-live="polite"></div>
+        </section>
+    </div>
 
-    <div id="objFormError" class="alert alert-danger mt-3 mb-0 d-none" role="alert"></div>
+    <div id="objFormError" class="alert alert-danger mx-4 mt-3 mb-0 d-none" role="alert"></div>
 
-    <?= $this->element('genericElementsBS5/Forms/modal_footer', [
+    <?php
+    $footerMeta = '<span class="ov-wiz-note" id="objStepNote"></span>';
+    echo $this->element('genericElementsBS5/Forms/modal_footer', [
         'accent' => 'object',
         'isEdit' => $isEdit,
-        'metaHtml' => '<span id="objWarningMessage" class="text-danger fw-bold d-none">'
-            . '<i class="fas fa-triangle-exclamation me-1"></i>'
-            . h(__('You are about to share data of a classified nature. Make sure that you are authorised to.'))
-            . '</span>',
+        'bleed' => true,
+        'metaHtml' => $footerMeta,
+        'cancel' => $isModal ? [] : [
+            'label' => __('Discard'),
+            'icon' => 'fas fa-times',
+            'href' => $baseurl . '/events/view/' . $eventId . '#tab-objects',
+            'attrs' => [],
+        ],
+        'secondary' => [
+            [
+                'labelHtml' => '<span data-wiz-label></span>',
+                'icon' => '',
+                'class' => 'btn-outline-object',
+                'id' => 'objPrevBtn',
+            ],
+            [
+                'labelHtml' => '<span data-wiz-label></span>',
+                'icon' => '',
+                'class' => 'btn-object text-white',
+                'id' => 'objNextBtn',
+            ],
+        ],
+        // Short of the last step it leads to the Review, where it saves.
         'submit' => [
-            'label' => $isEdit ? __('Save Changes') : __('Add Object'),
-            'icon' => 'fas fa-check',
+            'labelHtml' => '<i class="fas fa-check me-1 d-none" data-wiz-icon></i>'
+                . '<span data-wiz-label>' . h(__('Review')) . '</span>',
+            'icon' => '',
+            'class' => 'btn-outline-object',
             'id' => 'submitButton',
             'type' => 'submit',
+            'disabled' => !$hasTemplate,
         ],
-    ]) ?>
-
+    ]);
+    ?>
 </div>
 
-<?php $referenceTargets = $referenceTargets ?? []; ?>
+<?php
+$referenceTargets = $referenceTargets ?? [];
+$usageRank = array_flip(array_keys($templateUsage ?? []));
+?>
 <script type="application/json" id="objectFormData"><?= json_encode([
     'eventId' => $eventId,
     'isEdit' => $isEdit,
-    'pickerUrl' => $pickerUrl,
-    'similarUrl' => $baseurl . '/objects/similar_objects/' . $eventId
-        . '/' . $template['ObjectTemplate']['id'],
+    'attributesUrl' => $baseurl . '/objects/add/' . $eventId,
+    'groupIds' => !empty($groupSource) ? array_values($groupSource['ids']) : [],
+    'templates' => array_map(function ($t) use ($usageRank) {
+        $t = $t['ObjectTemplate'];
+        return [
+            'id' => (string)$t['id'],
+            'name' => $t['name'],
+            'meta' => $t['meta-category'],
+            'metaLabel' => $this->ObjectTemplateProfile->metaLabel($t['meta-category']),
+            'icon' => $this->ObjectTemplateProfile->metaIcon($t['meta-category']),
+            'glyph' => $this->Icon->objectGlyph($t['name']),
+            'desc' => (string)$t['description'],
+            'version' => (string)$t['version'],
+            'rank' => $usageRank[$t['uuid']] ?? null,
+        ];
+    }, $isEdit ? [] : array_values($templateList)),
+    'previewUrl' => $baseurl . '/objects/preview/' . $eventId,
+    'objectId' => $isEdit ? (int)$object['Object']['id'] : null,
+    'objectUuid' => $isEdit ? (string)$object['Object']['uuid'] : '',
     'relationshipTargetsUrl' => $baseurl . '/objectReferences/targets/' . $eventId,
     'relationshipAddUrl' => $baseurl . '/objectReferences/add/',
     'relationshipDeleteUrl' => $baseurl . '/objectReferences/delete/',
     'existingRelationships' => array_map(function ($row) use ($referenceTargets) {
         $reference = $row['ObjectReference'];
+        $target = $referenceTargets[$reference['referenced_uuid']] ?? [];
         return [
             'id' => $reference['id'],
             'type' => $reference['relationship_type'],
             'uuid' => $reference['referenced_uuid'],
-            'kind' => (int)$reference['referenced_type'] === 1 ? __('object') : __('attribute'),
-            'label' => $referenceTargets[$reference['referenced_uuid']]['label']
+            'kind' => (int)$reference['referenced_type'] === 1 ? 'object' : 'attribute',
+            'label' => $target['label']
                 ?? substr((string)$reference['referenced_uuid'], 0, 8),
+            'context' => $target['context'] ?? '',
+            'headline' => $target['headline'] ?? null,
             'comment' => $reference['comment'],
         ];
     }, array_values($existingReferences ?? [])),
     'distributionLevels' => (object)$distributionData['levels'],
-    'template' => [
-        'id' => (string)$template['ObjectTemplate']['id'],
-        'name' => Inflector::humanize($template['ObjectTemplate']['name']),
-        'meta' => $template['ObjectTemplate']['meta-category'],
-        'version' => (string)$template['ObjectTemplate']['version'],
-        'required' => array_values($template['ObjectTemplate']['requirements']['required'] ?? []),
-        'requiredOneOf' => array_values($template['ObjectTemplate']['requirements']['requiredOneOf'] ?? []),
+    'texts' => [
+        'steps' => array_values(array_map(function ($step) {
+            return $step[0];
+        }, $steps)),
+        'stepOf' => __('Step %s of 4 · your changes are kept between steps'),
+        'readyToSave' => __('Ready to save'),
+        'metaTitle' => __('Meta-category: %s'),
+        'review' => __('Review'),
+        'save' => $isEdit ? __('Save Changes') : __('Add Object'),
+        'missingRequired' => __('This attribute needs a value.'),
+        'missingOneOf' => __('Add at least one of these attributes and give it a value.'),
+        'missingAny' => __('Add at least one attribute and give it a value.'),
+        'chooseTemplate' => __('Choose a template first.'),
+        'loadingTemplate' => __('Loading the attributes of the template…'),
+        'templateFailed' => __('The attributes of this template could not be loaded.'),
+        'swapLoses' => __('Changing the template drops the %s value(s) entered on the Attributes step.'),
+        'swapKeep' => __('Keep %s'),
+        'swapConfirm' => __('Change the template'),
+        'dropLoses' => __('Removing the template drops the %s value(s) entered on the Attributes step.'),
+        'dropConfirm' => __('Remove the template'),
+        'clear' => __('Clear'),
+        'searchCount' => __('%s template(s) match'),
+        'searchFirst' => __('%s templates match, the first 50 are shown'),
+        'searchNone' => __('No template matches this search.'),
+        'picked' => __('Selected'),
+        'requirementsMissing' => __('Required attributes are missing'),
+        'valuesBad' => __('%s value(s) refused by the server'),
+        'checking' => __('Checking the values…'),
+        'previewLoading' => __('Drawing the object…'),
+        'previewFailed' => __('The preview of the object could not be drawn.'),
+        'attributesSub' => __('%s with a value'),
+        'relationshipsSub' => __('%s to create'),
+        'relationshipsSubRemove' => __('%s to remove'),
+        'noRelationship' => __('Optional'),
+        'relDuplicate' => __('This relationship is already listed.'),
+        'relNew' => __('New'),
+        'relNewTitle' => __('Created once the object is saved'),
+        'relRemove' => __('Remove this relationship'),
+        'relRemoved' => __('Removed'),
+        'relRemovedTitle' => __('Deleted once the object is saved'),
+        'relRestore' => __('Keep this relationship'),
     ],
 ], JSON_UNESCAPED_SLASHES | JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT) ?></script>
 

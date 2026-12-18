@@ -841,7 +841,7 @@ class OnboardingTour
                     . 'dialog.') . '</p>',
             ],
             [
-                'anchor' => '#EventInfo',
+                'anchor' => '.ov-title-field:has(#EventInfo)',
                 'placement' => 'right',
                 'optional' => true,
                 'interactive' => true,
@@ -1394,7 +1394,7 @@ class OnboardingTour
                     . 'Report</strong>.') . '</p>',
             ],
             [
-                'anchor' => '#EventReportName',
+                'anchor' => '.ov-title-field:has(#EventReportName)',
                 'placement' => 'bottom',
                 'optional' => true,
                 'interactive' => 'form',

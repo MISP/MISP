@@ -15,8 +15,7 @@ if ($this->Acl->canAccess('tags', 'add')) {
         'icon' => 'plus'
     ];
 }
-$this->set('headerTitle', $headerTitle);
-$this->set('headerDescription', $headerDescription);
+$this->set('headerTitle', __('Tags'));
 $this->set('headerActions', $headerActions);
 
 // The counts the table and the cards read, as a cluster's or a taxonomy entry's

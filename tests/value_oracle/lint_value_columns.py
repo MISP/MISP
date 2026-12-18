@@ -84,6 +84,8 @@ ALLOW = [Entry(*e) for e in [
      'quoting fixtures; no attribute query'),
     ('app/Test/QueryPlanSummaryTest.php', '*',
      'plan reducer fixtures; no attribute query'),
+    ('app/Test/SqlPortabilityCheckTest.php', '*',
+     'portability check fixtures: statements it inspects; never run'),
     ('app/Controller/Component/RestSearchComponent.php',
      'RestSearchComponent::$paramArray',
      'public filter names, not columns'),

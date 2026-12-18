@@ -56,18 +56,14 @@ echo $this->Form->create('Event', [
         <?php endif; ?>
 
         <div class="w-100 ov-form-group">
-            <?= $this->element('genericElementsBS5/Forms/section_label', [
-                'accent' => 'primary',
-                'label' => __('Event Info'),
-                'required' => true,
-                'for' => 'ValueNewEventInfo',
-            ]) ?>
-            <?= $this->Form->textarea('info', [
-                'class' => 'ov-form-line fs-5',
-                'rows' => 2,
+            <?= $this->element('genericElementsBS5/Forms/title_field', [
+                'field' => 'info',
                 'id' => 'ValueNewEventInfo',
+                'label' => __('Event Info'),
+                'type' => 'textarea',
+                'placeholder' => __('Describe the threat event in precise terms…'),
                 'value' => sprintf(__('%s — enrichment'), $value),
-                'data-vp-ne-field' => 'info',
+                'inputAttrs' => ['data-vp-ne-field' => 'info'],
             ]) ?>
         </div>
 

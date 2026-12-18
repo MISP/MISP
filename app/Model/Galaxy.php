@@ -1675,9 +1675,11 @@ class Galaxy extends AppModel
      */
     public function matrixSkeleton(array $user, array $galaxy)
     {
+        // Quoted by hand: behind COUNT(*), Cake's PostgreSQL driver quotes no field
+        $maxId = 'MAX(' . $this->getDataSource()->name('GalaxyCluster.id') . ') AS m';
         $stamp = $this->GalaxyCluster->find('first', [
             'recursive' => -1,
-            'fields' => ['COUNT(*) AS n', 'MAX(GalaxyCluster.id) AS m'],
+            'fields' => ['COUNT(*) AS n', $maxId],
             'conditions' => ['GalaxyCluster.galaxy_id' => (int)$galaxy['id']],
         ]);
         $key = self::MATRIX_SKELETON_PREFIX . (int)$galaxy['id'] . ':'

@@ -340,6 +340,7 @@ class TrendingWidget
                 'conditions' => array('Value1.id = Attribute.value1_id'),
             )),
             'group' => array('Value1.value'),
+            'order' => false,
         ));
 
         $counts = array();

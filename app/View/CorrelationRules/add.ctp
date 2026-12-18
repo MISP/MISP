@@ -63,22 +63,13 @@ echo $this->Form->create('CorrelationRule', [
 
         <!-- ── NAME ────────────────────────────────────────────── -->
         <div class="w-100 px-2">
-            <div class="d-flex align-items-center gap-2 text-correlation fw-bold
-                        text-uppercase mb-2"
-                 style="font-size:.65rem; letter-spacing:.1em;">
-                <?= __('Rule Name') ?>
-                <span class="badge bg-correlation"
-                      style="font-size:.55rem; opacity:.8; font-weight:700;">
-                    <?= __('REQUIRED') ?>
-                </span>
-            </div>
-            <?= $this->Form->text('name', [
+            <?= $this->element('genericElementsBS5/Forms/title_field', [
+                'field' => 'name',
                 'id' => 'CorrelationRuleName',
-                'class' => 'w-100 border-0 bg-transparent fs-5 py-1',
-                'style' => 'border-bottom:1px solid var(--misp-field-line, #e3dfd8) !important;'
-                    . ' outline:none;',
+                'label' => __('Rule Name'),
+                'accent' => 'correlation',
                 'placeholder' => __('e.g. Skip the daily OSINT ingestion'),
-                'autocomplete' => 'off',
+                'requiredMsg' => __('Please provide a name for the rule.'),
             ]) ?>
         </div>
 
@@ -182,7 +173,6 @@ echo $this->Form->create('CorrelationRule', [
     var TYPE_META = <?= json_encode($typeMeta, JSON_FORCE_OBJECT
         | JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT) ?>;
     var L = {
-        nameRequired: <?= json_encode(__('Please provide a name for the rule.')) ?>,
         empty: <?= json_encode(__('No selector')) ?>,
         invalid: <?= json_encode(__('Invalid JSON')) ?>,
         arrayExpected: <?= json_encode(__('The selectors have to be a JSON array, e.g. [1, 2].')) ?>,
@@ -377,19 +367,7 @@ echo $this->Form->create('CorrelationRule', [
             var noName = nameEl && !nameEl.value.trim();
             var noList = !listEl.value.trim();
             if (noName) {
-                nameEl.style.setProperty('border-bottom-color', 'var(--misp-tone-red-solid, #dc3545)', 'important');
-                if (!el('CorrelationRuleNameError')) {
-                    var msg = document.createElement('div');
-                    msg.id = 'CorrelationRuleNameError';
-                    msg.className = 'text-danger d-flex align-items-center gap-1';
-                    msg.style.fontSize = '.75rem';
-                    msg.style.marginTop = '.35rem';
-                    var icon = document.createElement('i');
-                    icon.className = 'fas fa-circle-exclamation';
-                    msg.appendChild(icon);
-                    msg.appendChild(document.createTextNode(L.nameRequired));
-                    nameEl.parentNode.insertBefore(msg, nameEl.nextSibling);
-                }
+                markFieldInvalid(nameEl);
             }
             if (noList) {
                 setStatus('danger', L.invalid);
@@ -401,15 +379,6 @@ echo $this->Form->create('CorrelationRule', [
                 (noName ? nameEl : listEl).focus();
             }
         });
-
-        if (nameEl) {
-            nameEl.addEventListener('input', function () {
-                if (!nameEl.value.trim()) { return; }
-                nameEl.style.setProperty('border-bottom-color', 'var(--misp-field-line, #d8dde3)', 'important');
-                var msg = el('CorrelationRuleNameError');
-                if (msg) { msg.remove(); }
-            });
-        }
     }
 
     refreshType();

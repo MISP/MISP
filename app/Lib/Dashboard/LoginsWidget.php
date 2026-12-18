@@ -60,7 +60,7 @@ class LoginsWidget
             $begin = date('Y-m-d H:i:s', strtotime('first day of last month 00:00:00', time()));
             $end = date('Y-m-d H:i:s', strtotime('last day of last month 23:59:59', time()));
         } else if (!empty($options['year'])) {
-            $begin = date('Y-m-d', strtotime('first day of this year 00:00:00', time()));
+            $begin = date('Y-m-d', strtotime('first day of january this year 00:00:00', time()));
         } else if (!empty($options['start_date'])) {
             $begin = date($options['start_date']);
             $end = [];

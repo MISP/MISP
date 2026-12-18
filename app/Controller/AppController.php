@@ -47,7 +47,7 @@ class AppController extends Controller
      */
     const PRE_AUTH_FLOOD_WINDOW = 900;
 
-    private $__queryVersion = '284';
+    private $__queryVersion = '287';
     public $pyMispVersion = '3.0.0';
     public $phpmin = '8.3';
     public $phprec = '8.3';
@@ -391,7 +391,7 @@ class AppController extends Controller
             $this->set('mispVersionFull', $this->mispVersion);
             $this->set('me', $user);
             $role = $user['Role'];
-            $this->set('isAdmin', $role['perm_admin']);
+            $this->set('isAdmin', $role['perm_admin'] || $role['perm_site_admin']);
             $this->set('isSiteAdmin', $role['perm_site_admin']);
             $this->set('hostOrgUser', $user['org_id'] == Configure::read('MISP.host_org_id'));
             $this->set('isAclAdd', $role['perm_add']);

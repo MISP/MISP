@@ -270,6 +270,12 @@ $helpTool = sprintf(
         <div class="col-lg-6 d-flex flex-column border-end">
             <div class="ov-md-pane-bar ov-md-source-part">
                 <span><i class="fas fa-pen"></i><?= __('Edit') ?></span>
+                <?php if ($editable): ?>
+                    <?= $this->element('genericElementsBS5/Forms/field_hint', [
+                        'text' => __('Supports Markdown and MISP element references (e.g. @[attribute](uuid)).'),
+                        'class' => 'fw-normal',
+                    ]) ?>
+                <?php endif; ?>
             </div>
             <!-- The colours are a <pre> under a textarea whose own text is
                  transparent; both are filled by MispReportMarkdown. -->

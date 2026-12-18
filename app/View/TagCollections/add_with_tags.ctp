@@ -55,22 +55,12 @@ echo $this->Form->create('TagCollection', [
 
         <!-- ── NAME ────────────────────────────────────────────── -->
         <div class="w-100 px-2">
-            <div class="d-flex align-items-center gap-2 text-accent fw-bold
-                        text-uppercase mb-2"
-                 style="font-size:.65rem; letter-spacing:.1em;">
-                <?= __('Collection Name') ?>
-                <span class="badge bg-primary"
-                      style="font-size:.55rem; opacity:.8; font-weight:700;">
-                    <?= __('REQUIRED') ?>
-                </span>
-            </div>
-            <?= $this->Form->text('name', [
+            <?= $this->element('genericElementsBS5/Forms/title_field', [
+                'field' => 'name',
                 'id' => 'TagCollectionName',
-                'class' => 'w-100 border-0 bg-transparent fs-5 py-1',
-                'style' => 'border-bottom:1px solid var(--misp-field-line, #d8dde3) !important;'
-                    . ' outline:none;',
+                'label' => __('Collection Name'),
                 'placeholder' => __('e.g. Phishing triage set'),
-                'autocomplete' => 'off',
+                'requiredMsg' => __('Please provide a name for the collection.'),
             ]) ?>
         </div>
 
@@ -363,7 +353,6 @@ echo $this->Form->create('TagCollection', [
 })();
 
 (function () {
-    var NAME_REQUIRED =<?= json_encode(__('Please provide a name for the collection.')) ?>;
 
     /* Visibility card follows its checkbox, like the option cards in Tags/add */
     var allOrgsBox = document.getElementById('TagCollectionAllOrgs');
@@ -383,33 +372,12 @@ echo $this->Form->create('TagCollection', [
     var nameEl = document.getElementById('TagCollectionName');
     var form = document.getElementById('tagCollectionForm');
     if (form && nameEl) {
-        var errorId = 'tagCollectionNameError';
-
         form.addEventListener('submit', function (e) {
             if (nameEl.value.trim()) { return; }
             e.preventDefault();
             e.stopPropagation();
-            nameEl.style.setProperty('border-bottom-color', 'var(--misp-tone-red-solid, #dc3545)', 'important');
-            if (!document.getElementById(errorId)) {
-                var msg = document.createElement('div');
-                msg.id = errorId;
-                msg.className = 'text-danger d-flex align-items-center gap-1';
-                msg.style.fontSize = '.75rem';
-                msg.style.marginTop = '.35rem';
-                var icon = document.createElement('i');
-                icon.className = 'fas fa-circle-exclamation';
-                msg.appendChild(icon);
-                msg.appendChild(document.createTextNode(NAME_REQUIRED));
-                nameEl.parentNode.insertBefore(msg, nameEl.nextSibling);
-            }
+            markFieldInvalid(nameEl);
             nameEl.focus();
-        });
-
-        nameEl.addEventListener('input', function () {
-            if (!nameEl.value.trim()) { return; }
-            nameEl.style.setProperty('border-bottom-color', 'var(--misp-field-line, #d8dde3)', 'important');
-            var msg = document.getElementById(errorId);
-            if (msg) { msg.remove(); }
         });
     }
 })();

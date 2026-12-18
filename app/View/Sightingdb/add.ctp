@@ -57,19 +57,13 @@ echo $this->Form->create('Sightingdb', [
 
         <!-- ── NAME ────────────────────────────────────────────── -->
         <div class="w-100 px-2">
-            <?= $this->element('genericElementsBS5/Forms/section_label', [
-                'accent' => 'sighting',
-                'label' => __('Name'),
-                'required' => true,
-                'for' => 'SightingdbName',
-            ]) ?>
-            <?= $this->Form->text('name', [
+            <?= $this->element('genericElementsBS5/Forms/title_field', [
+                'field' => 'name',
                 'id' => 'SightingdbName',
-                'class' => 'ov-form-line fs-5',
+                'label' => __('Name'),
+                'accent' => 'sighting',
                 'placeholder' => __('e.g. Community SightingDB'),
-                'autocomplete' => 'off',
-                'required' => true,
-                'data-required-msg' => __('Please provide a name for the database.'),
+                'requiredMsg' => __('Please provide a name for the database.'),
             ]) ?>
             <?= $serverError('name') ?>
         </div>

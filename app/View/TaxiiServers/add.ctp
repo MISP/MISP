@@ -62,20 +62,12 @@ echo $this->Form->create('TaxiiServer', [
 
         <!-- ── NAME ────────────────────────────────────────────── -->
         <div class="w-100 px-2">
-            <?= $this->element('genericElementsBS5/Forms/section_label', [
-                'accent' => 'primary',
-                'label' => __('Name'),
-                'required' => true,
-                'for' => 'TaxiiServerName',
-            ]) ?>
-            <?= $this->Form->text('name', [
+            <?= $this->element('genericElementsBS5/Forms/title_field', [
+                'field' => 'name',
                 'id' => 'TaxiiServerName',
-                'class' => 'ov-form-line fs-5'
-                    . ($this->Form->isFieldError('name') ? ' is-invalid' : ''),
+                'label' => __('Name'),
                 'placeholder' => __('e.g. Partner TAXII collection'),
-                'autocomplete' => 'off',
-                'required' => true,
-                'data-required-msg' => __('Please provide a name for the server.'),
+                'requiredMsg' => __('Please provide a name for the server.'),
             ]) ?>
             <?= $serverError('name') ?>
         </div>

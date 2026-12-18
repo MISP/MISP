@@ -698,6 +698,7 @@ class ACLComponent extends Component
             'get_row' => array('perm_add'),
             'index' => array('*'),
             'indexCard' => array('*'),
+            'peek' => ['*'],
             'queryDescribe' => array('perm_complex_query'),
             'editField' => array('perm_add'),
             'fetchEditForm' => array('perm_add'),
@@ -707,6 +708,7 @@ class ACLComponent extends Component
             'restSearch' => array('*'),
             'surroundings' => ['*'],
             'proposeObjectsFromAttributes' => array('*'),
+            'preview' => array('perm_add'),
             'similar_objects' => array('perm_add'),
             'view' => array('*'),
             'viewAnalystData' => ['*'],
@@ -796,6 +798,7 @@ class ACLComponent extends Component
         ),
         'servers' => array(
             'add' => array(),
+            'aiConnectorGuide' => array(),
             'aiDryRun' => array(),
             'dbSchemaDiagnostic' => array(),
             'dbConfiguration' => array(),

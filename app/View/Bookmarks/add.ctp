@@ -23,17 +23,11 @@ echo $this->element('genericElementsBS5/Forms/modal_header', [
 
         <!-- ── NAME ────────────────────────────────────────────── -->
         <div class="w-100 px-2">
-            <?= $this->element('genericElementsBS5/Forms/section_label', [
-                'label' => __('Name'),
-                'required' => true,
-            ]) ?>
-            <?= $this->Form->text('name', [
+            <?= $this->element('genericElementsBS5/Forms/title_field', [
+                'field' => 'name',
                 'id' => 'BookmarkName',
-                'class' => 'w-100 border-0 bg-transparent fs-5 py-1',
-                'style' => 'border-bottom:1px solid var(--misp-field-line, #d8dde3) !important; outline:none;',
+                'label' => __('Name'),
                 'placeholder' => __('e.g. My org\'s open events'),
-                'autocomplete' => 'off',
-                'required' => true,
             ]) ?>
             <?= $this->element('genericElementsBS5/Forms/field_hint', [
                 'text' => __('This is the label shown in the Bookmarks panel.'),

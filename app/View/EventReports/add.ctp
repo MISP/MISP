@@ -26,25 +26,14 @@ echo $this->Form->create('EventReport', ['novalidate' => true]);
 
         <!-- ── REPORT NAME ─────────────────────────────────────── -->
         <div class="w-100">
-            <div class="d-flex align-items-center gap-2 text-report fw-bold
-                        text-uppercase mb-2"
-                 style="font-size:.65rem; letter-spacing:.1em;">
-                <?= __('Report Name') ?>
-                <span class="badge bg-report"
-                      style="font-size:.55rem; opacity:.8; font-weight:700;">
-                    <?= __('REQUIRED') ?>
-                </span>
-            </div>
-            <?= $this->Form->text('name', [
-                'id'          => 'EventReportName',
-                'class'       => 'w-100 border-0 bg-transparent fs-5 py-1',
-                'style'       => 'border-bottom:1px solid var(--misp-field-line, #d8dde3) !important;'
-                    . ' outline:none;',
+            <?= $this->element('genericElementsBS5/Forms/title_field', [
+                'field' => 'name',
+                'id' => 'EventReportName',
+                'label' => __('Report Name'),
+                'accent' => 'report',
                 'placeholder' => __('Enter a descriptive name for this report…'),
+                'requiredMsg' => __('A report name is required.'),
             ]) ?>
-            <div class="invalid-feedback">
-                <?= __('A report name is required.') ?>
-            </div>
         </div>
 
         <!-- ── DISTRIBUTION / SHARING GROUP ───────────────────── -->
@@ -75,9 +64,6 @@ echo $this->Form->create('EventReport', ['novalidate' => true]);
                 'rows'        => 10,
                 'placeholder' => __('Write the report content in Markdown…'),
             ]) ?>
-            <?= $this->element('genericElementsBS5/Forms/field_hint', [
-                'text' => __('Supports Markdown and MISP element references (e.g. @[attribute](uuid)).'),
-            ]) ?>
         </div>
 
         <?= $this->Form->hidden('event_id', ['value' => $event_id]) ?>
@@ -88,7 +74,20 @@ echo $this->Form->create('EventReport', ['novalidate' => true]);
         'accent' => 'report',
         'isEdit' => $isEdit,
         'meta' => [['label' => __('Event'), 'id' => $event_id]],
-        'submit' => ['label' => $isEdit ? __('Save Changes') : __('Add Report')],
+        // Add Report comes first so that Enter in the name field picks it.
+        'secondary' => $isEdit ? [] : [[
+            'label' => __('Add Report'),
+            'icon' => 'fas fa-circle-plus',
+            'class' => 'btn-secondary',
+            'type' => 'submit',
+            'attrs' => ['data-tour' => 'modal-submit'],
+        ]],
+        'submit' => $isEdit ? [] : [
+            'id' => 'EventReportSaveAndEdit',
+            'label' => __('Save & Edit'),
+            'icon' => 'fas fa-pen',
+            'attrs' => ['data-tour' => 'modal-submit-edit'],
+        ],
     ]) ?>
 
 </div>
@@ -145,18 +144,6 @@ echo $this->Form->create('EventReport', ['novalidate' => true]);
             }
         }, { once: true });
     }
-    var flag = function (invalid) {
-        name.classList.toggle('is-invalid', invalid);
-        name.style.setProperty('border-bottom-color', invalid
-            ? 'var(--bs-form-invalid-border-color)'
-            : 'var(--misp-field-line, #d8dde3)', 'important');
-    };
-    name.addEventListener('input', function () {
-        if (name.value.trim()) {
-            flag(false);
-        }
-    });
-
     var dist = document.getElementById('EventReportDistribution');
     var sg = document.getElementById('EventReportSharingGroupId');
     var sgFeedback = document.createElement('div');
@@ -192,9 +179,10 @@ echo $this->Form->create('EventReport', ['novalidate' => true]);
     }
 
     name.form.addEventListener('submit', function (e) {
+        var thenEdit = !!e.submitter && e.submitter.id === 'EventReportSaveAndEdit';
         var firstInvalid = null;
         if (!name.value.trim()) {
-            flag(true);
+            markFieldInvalid(name);
             firstInvalid = name;
         }
         if (sgMissing()) {
@@ -224,6 +212,11 @@ echo $this->Form->create('EventReport', ['novalidate' => true]);
 <?php if ($isEdit): ?>
                 window.location.href = baseurl + '/event_reports/view/' + <?= json_encode((string)$id) ?>;
 <?php else: ?>
+                if (thenEdit && data && data.EventReport) {
+                    window.location.href = baseurl + '/event_reports/view/'
+                        + encodeURIComponent(data.EventReport.id) + '#tab-content';
+                    return;
+                }
                 returnToEventView(<?= json_encode((string)$event_id) ?>);
 <?php endif; ?>
             },

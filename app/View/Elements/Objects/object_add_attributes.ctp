@@ -29,28 +29,37 @@ $corrOn   = !$corrOff && !$corrDis;
 $initDist = isset($element['distribution']) && $element['distribution'] !== ''
     ? (int)$element['distribution']
     : (int)$distributionData['initial'];
+$comment = empty($element['comment']) ? '' : (string)$element['comment'];
+$categoryDefinitions = ClassRegistry::init('MispAttribute')->categoryDefinitions;
+$categoryOptions = [];
+foreach ($element['categories'] as $category) {
+    $categoryOptions[] = [
+        'value' => $category,
+        'name' => $category,
+        'title' => $categoryDefinitions[$category]['desc'] ?? '',
+    ];
+}
+$categoryId = 'Attribute' . $k . 'Category';
+$category = in_array($element['default_category'], $element['categories'], true)
+    ? $element['default_category']
+    : (string)reset($element['categories']);
 ?>
 
 <div id="row_<?= h($k) ?>"
-     class="attribute_row ov-obj-row card mb-2 shadow-sm"
+     class="attribute_row ov-obj-row card mb-2"
      data-row-index="<?= h($k) ?>"
      data-object-relation="<?= h($element['object_relation']) ?>"
      data-multiple="<?= empty($element['multiple']) ? '0' : '1' ?>">
 
-    <!-- ── HEADER ──────────────────────────────────────────── -->
-    <div class="card-header ov-obj-row-header d-flex align-items-start gap-2 py-2 px-3">
-
+    <div class="card-header ov-obj-row-header">
         <?= $this->Form->hidden('Attribute.' . $k . '.save', [
             'value' => 1,
             'id' => 'Attribute' . $k . 'Save',
         ]) ?>
-
-        <!-- Hidden fields -->
         <?= $this->Form->input('Attribute.' . $k . '.object_relation', [
             'type' => 'hidden', 'value' => $element['object_relation'],
             'label' => false, 'div' => false,
         ]) ?>
-
         <?php if ($action === 'edit' && empty($blank)): ?>
         <?= $this->Form->input('Attribute.' . $k . '.uuid', [
             'type' => 'hidden',
@@ -63,40 +72,49 @@ $initDist = isset($element['distribution']) && $element['distribution'] !== ''
             'label' => false, 'div' => false,
         ]) ?>
 
-        <!-- Name + type badge + required + description -->
-        <div class="flex-fill min-w-0">
-            <div class="d-flex align-items-center gap-2 flex-wrap">
-                <span class="ov-obj-row-name text-uppercase">
-                    <?= h(Inflector::humanize($element['object_relation'])) ?>
-                </span>
+        <div class="ov-obj-row-title">
+            <?= $this->Form->select(
+                'Attribute.' . $k . '.category',
+                $categoryOptions,
+                [
+                    'default' => $category,
+                    'empty' => false,
+                    'id' => $categoryId,
+                    'class' => 'd-none Attribute_category_select',
+                    'tabindex' => -1,
+                    'aria-hidden' => 'true',
+                ]
+            ) ?>
+            <?= $this->element('genericElementsBS5/Badges/category', [
+                'category' => $category,
+                'select' => $categoryId,
+                'context' => $element['type'],
+            ]) ?>
+            <span class="ov-obj-row-chips">
+                <?= $this->element('genericElementsBS5/Badges/object_relation', [
+                    'relation' => $element['object_relation'],
+                ]) ?>
                 <?php if ($isRequired): ?>
-                    <i class="fas fa-asterisk text-danger ov-obj-required"
+                    <i class="fas fa-asterisk ov-obj-required"
                        title="<?= __('Required') ?>"></i>
                 <?php endif; ?>
-                <span class="badge rounded-pill bg-secondary fw-normal ov-obj-row-type">
-                    <?= h($element['type']) ?>
-                </span>
-            </div>
-            <?php if (!empty($element['description'])): ?>
-            <div class="ov-obj-row-desc text-muted lh-sm mt-1">
-                <?= h($element['description']) ?>
-            </div>
-            <?php endif; ?>
+                <?= $this->element('genericElementsBS5/Badges/type', [
+                    'type' => $element['type'],
+                ]) ?>
+            </span>
         </div>
 
         <?php if ($removable): ?>
             <button type="button"
-                    class="btn btn-sm ov-obj-row-remove flex-shrink-0"
+                    class="btn btn-sm ov-obj-row-remove"
                     aria-label="<?= __('Remove this attribute') ?>"
                     title="<?= __('Remove this attribute') ?>">
                 <i class="fas fa-trash"></i>
             </button>
         <?php endif; ?>
-
     </div>
 
-    <!-- ── BODY: value field ───────────────────────────────── -->
-    <div class="card-body py-2 px-3">
+    <div class="card-body ov-obj-row-body">
         <?= $this->element('Objects/object_value_field', [
             'element' => $element,
             'k'       => $k,
@@ -104,20 +122,7 @@ $initDist = isset($element['distribution']) && $element['distribution'] !== ''
         ]) ?>
     </div>
 
-    <!-- ── FOOTER: controls ────────────────────────────────── -->
-    <div class="card-footer ov-obj-row-footer py-2 px-3 d-flex flex-wrap align-items-center gap-2">
-
-        <!-- Category -->
-        <?= $this->Form->select(
-            'Attribute.' . $k . '.category',
-            array_combine($element['categories'], $element['categories']),
-            [
-                'default' => $element['default_category'],
-                'class'   => 'form-select form-select-sm ov-obj-row-select Attribute_category_select',
-            ]
-        ) ?>
-
-        <!-- IDS toggle -->
+    <div class="card-footer ov-obj-row-footer">
         <label class="ov-obj-toggle ov-obj-toggle-ids<?= $idsOn ? ' is-on' : '' ?>"
                id="card-ids-<?= h($k) ?>"
                title="<?= __('Send to IDS') ?>">
@@ -132,8 +137,7 @@ $initDist = isset($element['distribution']) && $element['distribution'] !== ''
             <span><?= __('IDS') ?></span>
         </label>
 
-        <!-- Correlate toggle. The checkbox is disable_correlation, so the tile is
-             lit when it is *un*checked. -->
+        <!-- The checkbox is disable_correlation: the tile is lit unchecked. -->
         <label class="ov-obj-toggle ov-obj-toggle-corr<?= $corrOn ? ' is-on' : '' ?><?= $corrDis ? ' is-locked' : '' ?>"
                id="card-corr-<?= h($k) ?>"
                title="<?= $corrDis ? __('This type never correlates') : __('Enable correlation') ?>">
@@ -150,24 +154,32 @@ $initDist = isset($element['distribution']) && $element['distribution'] !== ''
             <span><?= __('Correlate') ?></span>
         </label>
 
-        <!-- Distribution + SG (pushed right) -->
-        <div class="ms-auto d-flex align-items-center gap-2 flex-wrap">
-            <span class="text-muted ov-obj-row-label"><?= __('Distrib.') ?></span>
+        <button type="button"
+                class="ov-obj-toggle ov-obj-comment-toggle"
+                aria-controls="Attribute<?= h($k) ?>Comment"
+                aria-expanded="<?= $comment === '' ? 'false' : 'true' ?>"<?= $comment === '' ? '' : ' hidden' ?>>
+            <i class="far fa-comment"></i>
+            <span><?= __('Comment') ?></span>
+        </button>
+
+        <div class="ov-obj-field ov-obj-field-dist">
+            <span class="ov-obj-field-label"><?= __('Distribution') ?></span>
             <?= $this->Form->select(
                 'Attribute.' . $k . '.distribution',
                 $distributionData['levels'],
                 [
-                    'class'   => 'form-select form-select-sm ov-obj-row-select Attribute_distribution_select',
+                    'class'   => 'form-select form-select-sm ov-obj-row-select'
+                        . ' Attribute_distribution_select',
                     'default' => $initDist,
                 ]
             ) ?>
-
             <span class="ov-obj-sg-wrap<?= (int)$initDist === 4 ? '' : ' d-none' ?>">
                 <?= $this->Form->select(
                     'Attribute.' . $k . '.sharing_group_id',
                     $distributionData['sgs'],
                     [
-                        'class'  => 'form-select form-select-sm ov-obj-row-select Attribute_sharing_group_id_select',
+                        'class'  => 'form-select form-select-sm ov-obj-row-select'
+                            . ' Attribute_sharing_group_id_select',
                         'default' => !empty($element['sharing_group_id'])
                             ? $element['sharing_group_id'] : false,
                     ]
@@ -175,20 +187,18 @@ $initDist = isset($element['distribution']) && $element['distribution'] !== ''
             </span>
         </div>
 
-        <!-- Comment (full width) -->
-        <div class="w-100 mt-1">
+        <div class="ov-obj-row-note"<?= $comment === '' ? ' hidden' : '' ?>>
             <?= $this->Form->textarea('Attribute.' . $k . '.comment', [
                 'class'       => 'form-control form-control-sm ov-obj-row-comment',
-                'placeholder' => __('Comment (optional)'),
+                'placeholder' => __('Comment'),
                 'rows'        => 1,
                 'required'    => false,
                 'allowEmpty'  => true,
-                'value'       => empty($element['comment']) ? '' : $element['comment'],
+                'value'       => $comment,
                 'label'       => false,
                 'div'         => false,
             ]) ?>
         </div>
-
     </div>
 
 </div>

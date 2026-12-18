@@ -63,22 +63,13 @@ echo $this->Form->create('Tag', [
 
         <!-- ── NAME ────────────────────────────────────────────── -->
         <div class="w-100 px-2">
-            <div class="d-flex align-items-center gap-2 text-tag fw-bold
-                        text-uppercase mb-2"
-                 style="font-size:.65rem; letter-spacing:.1em;">
-                <?= __('Tag Name') ?>
-                <span class="badge bg-tag"
-                      style="font-size:.55rem; opacity:.8; font-weight:700;">
-                    <?= __('REQUIRED') ?>
-                </span>
-            </div>
-            <?= $this->Form->text('name', [
+            <?= $this->element('genericElementsBS5/Forms/title_field', [
+                'field' => 'name',
                 'id' => 'TagName',
-                'class' => 'w-100 border-0 bg-transparent fs-5 py-1',
-                'style' => 'border-bottom:1px solid var(--misp-field-line, #d8dde3) !important;'
-                    . ' outline:none;',
+                'label' => __('Tag Name'),
+                'accent' => 'tag',
                 'placeholder' => __('e.g. tlp:red or malware:apt'),
-                'autocomplete' => 'off',
+                'requiredMsg' => __('Please provide a name for the tag.'),
             ]) ?>
             <?= $this->element('genericElementsBS5/Forms/field_hint', [
                 'text' => __('Names are unique across the instance.'),
@@ -235,7 +226,6 @@ echo $this->Form->create('Tag', [
 (function () {
     var PALETTE = <?= json_encode($paletteSuggestions,
         JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT) ?>;
-    var NAME_REQUIRED = <?= json_encode(__('Please provide a name for the tag.')) ?>;
     var NAME_EMPTY = <?= json_encode(__('your:tag')) ?>;
     var HEX_RE = /^#[0-9a-f]{6}$/i;
 
@@ -306,38 +296,12 @@ echo $this->Form->create('Tag', [
     });
 
     if (form && nameEl) {
-        var errorId = 'tagNameError';
-
-        var showError = function () {
-            nameEl.style.setProperty('border-bottom-color', 'var(--misp-tone-red-solid, #dc3545)', 'important');
-            if (!document.getElementById(errorId)) {
-                var msg = document.createElement('div');
-                msg.id = errorId;
-                msg.className = 'text-danger d-flex align-items-center gap-1';
-                msg.style.fontSize = '.75rem';
-                msg.style.marginTop = '.35rem';
-                var icon = document.createElement('i');
-                icon.className = 'fas fa-circle-exclamation';
-                msg.appendChild(icon);
-                msg.appendChild(document.createTextNode(NAME_REQUIRED));
-                nameEl.parentNode.insertBefore(msg, nameEl.nextSibling);
-            }
-        };
-
         form.addEventListener('submit', function (e) {
             if (!nameEl.value.trim()) {
                 e.preventDefault();
                 e.stopPropagation();
-                showError();
+                markFieldInvalid(nameEl);
                 nameEl.focus();
-            }
-        });
-
-        nameEl.addEventListener('input', function () {
-            if (nameEl.value.trim()) {
-                nameEl.style.setProperty('border-bottom-color', 'var(--misp-field-line, #d8dde3)', 'important');
-                var msg = document.getElementById(errorId);
-                if (msg) { msg.remove(); }
             }
         });
     }

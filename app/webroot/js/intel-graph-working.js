@@ -310,10 +310,13 @@
     // drawn object node holds
     function answerRecord(content, module) {
         if (!content || !Array.isArray(content.attributes)) return null;
-        return { name: content.name, module: module || null, template_uuid: null, template_version: null, attributes: content.attributes };
+        return { name: content.name, module: module || null, template_uuid: null, template_version: null,
+                 meta_category: content.meta_category || null, comment: content.comment || null, attributes: content.attributes };
     }
     function objectRecord(o) {
         return { name: o.name, module: null, template_uuid: o.template_uuid || null, template_version: o.template_version || null,
+                 id: o.id || null, uuid: o.uuid || null, event_id: o.event_id || null, meta_category: o['meta-category'] || null,
+                 distribution: o.distribution === undefined ? null : o.distribution, timestamp: o.timestamp || null, comment: o.comment || null,
                  attributes: (o.Attribute || []).map(function (a) { return { relation: a.object_relation, type: a.type, value: a.value }; }) };
     }
     function nodeRecord(node, d) {
@@ -1156,26 +1159,76 @@
         el.style.left = Math.max(8, Math.min(x, vw - w - 8)) + 'px';
         el.style.top = Math.max(top, Math.min(y, vh - h - 8)) + 'px';
     }
+    function metaLabel(meta) {
+        var s = String(meta).replace(/[-_]/g, ' ');
+        return s.charAt(0).toUpperCase() + s.slice(1);
+    }
+    function distributionPill(level) {
+        var levels = (window.IntelGraphConfig && window.IntelGraphConfig.distributionLevels) || {};
+        var d = level === null || level === undefined || level === '' ? null : levels[level];
+        if (!d) return '';
+        var tone = function (role, value) { return 'var(--misp-' + d.token + '-' + role + ', ' + value + ')'; };
+        return '<span class="ev-pop-pill is-dist" style="' + esc('--dk-dbg:' + tone('bg', d.bg) + ';--dk-dfg:' + tone('fg', d.color) + ';--dk-dbd:' + tone('border', d.color + '33')) + '"'
+            + ' title="' + esc(t('distributionOf', d.label)) + '"><i class="' + esc(d.icon) + '" aria-hidden="true"></i><span>' + esc(d.label) + '</span></span>';
+    }
+    // An object drawn as its peek (Objects/peek, event-peek.css), from its record
     function objectHtml(v) {
         var rec = v.record;
-        var sub = rec.template_uuid
-            ? t('madeFrom', rec.name) + (rec.template_version ? ' · ' + t('templateVersion', rec.template_version) : '')
-            : t('objectOf', rec.name);
-        var html = '<div class="igw-pop-head"><div class="igw-pop-title"><strong>' + esc(v.value) + '</strong>'
-            + '<span class="igw-pop-sub">' + esc(sub) + '</span></div>'
-            + '<button type="button" class="btn-close igw-pop-x" data-igw-pop-close aria-label="' + esc(t('close')) + '"></button></div>';
-        if (v.origin) {
-            html += '<p class="igw-pop-from"><i class="fas fa-puzzle-piece" aria-hidden="true"></i>' + esc(originText({ from: v.origin })) + '</p>';
+        var draw = text().objectPop || {};
+        var meta = rec.meta_category || '';
+        var family = meta ? (draw.meta || {})[meta] || ['fas fa-cube', metaLabel(meta)] : null;
+        var glyph = (draw.glyphs || {})[lower(rec.name)];
+        var tile = glyph && /^[0-9a-f]+$/.test(glyph)
+            ? '<span class="ov-obj-icon" style="--ov-obj-glyph:&quot;\\' + glyph + '&quot;" aria-hidden="true"></span>'
+            : '<i class="misp-icon misp-icon-object misp-simple" aria-hidden="true"></i>';
+        var name = rec.id
+            ? '<a class="ev-pop-title" href="' + esc(baseurl() + '/objects/view/' + encodeURIComponent(rec.id)) + '">' + esc(rec.name) + '</a>'
+            : '<span class="ev-pop-title">' + esc(rec.name) + '</span>';
+        var line = [];
+        var changed = rec.timestamp ? new Date(rec.timestamp * 1000) : null;
+        if (changed && !isNaN(changed)) {
+            var at = changed.toISOString();
+            line.push('<span title="' + esc(t('lastChange', at.slice(0, 16).replace('T', ' ') + ' UTC')) + '"><i class="fas fa-pen" aria-hidden="true"></i>' + esc(at.slice(0, 10)) + '</span>');
         }
-        html += '<table class="igw-pop-attrs"><tbody>' + (rec.attributes || []).map(function (a) {
-            return '<tr data-igw-attribute><th scope="row">' + esc(a.relation) + '</th><td class="igw-pop-type">' + esc(a.type) + '</td><td>' + esc(a.value) + '</td></tr>';
-        }).join('') + '</tbody></table>';
-        var meta = '';
-        if (v.who || v.when) meta += '<dt>' + esc(t('addedBy')) + '</dt><dd>' + esc([v.who, day(v.when)].filter(Boolean).join(' · ')) + '</dd>';
-        if (v.why) meta += '<dt>' + esc(t('why')) + '</dt><dd>' + esc(v.why) + '</dd>';
-        return meta ? html + '<dl class="igw-pop-meta">' + meta + '</dl>' : html;
+        if (rec.template_version) {
+            line.push('<span class="badge misp-version bg-primary-subtle text-primary-emphasis fw-semibold px-3 py-2" title="' + esc(t('templateVersionTitle')) + '">'
+                + esc(t('templateVersion', rec.template_version)) + '</span>');
+        }
+        if (v.origin) line.push('<span><i class="fas fa-puzzle-piece" aria-hidden="true"></i>' + esc(originText({ from: v.origin })) + '</span>');
+
+        var html = '<div class="ev-pop-head"><span class="ev-pop-ic">' + tile + '</span><div class="ev-pop-heading"><div class="ob-pop-name">'
+            + (family ? '<span class="ob-pop-family" title="' + esc(t('metaCategory', meta)) + '"><i class="' + esc(family[0]) + '" aria-hidden="true"></i>' + esc(family[1]) + '</span>'
+                + '<span class="ob-pop-sep" aria-hidden="true">/</span>' : '')
+            + name + '</div>'
+            + (line.length ? '<div class="ev-pop-meta">' + line.join('') + '</div>' : '')
+            // The markup of Badges/comment
+            + (rec.comment ? '<div class="om-comment" title="' + esc(rec.comment) + '"><i class="fas fa-comment" aria-hidden="true"></i>' + esc(rec.comment) + '</div>' : '')
+            + '</div><div class="ob-pop-aside">' + distributionPill(rec.distribution)
+            + '<button type="button" class="btn-close ob-pop-x" data-igw-pop-close aria-label="' + esc(t('close')) + '"></button></div></div>';
+
+        var ev = v.event || (rec.event_id ? { id: rec.event_id } : null);
+        if (ev && ev.id) {
+            html += '<div class="ev-pop-org"><span class="ev-peek" aria-hidden="true"><i class="misp-icon misp-icon-event misp-simple"></i></span><span class="ev-pop-orgname">'
+                + '<a href="' + esc(baseurl() + '/events/view/' + encodeURIComponent(ev.id)) + '"' + (ev.info ? ' title="' + esc(ev.info) + '"' : '') + '>' + esc(ev.info || t('eventN', ev.id)) + '</a>'
+                + (ev.info ? '<small>' + esc(t('eventN', ev.id)) + '</small>' : '') + '</span></div>';
+        }
+        var attributes = rec.attributes || [];
+        html += '<div class="ob-pop-attrs is-all">' + (attributes.length ? attributes.map(function (a) {
+            return '<div class="ob-pop-attr"><span class="ob-pop-rel" title="' + esc(a.type ? t('relationType', a.relation, a.type) : a.relation) + '">' + esc(a.relation) + '</span>'
+                + '<span class="ob-pop-val">' + esc(a.value) + '</span></div>';
+        }).join('') : '<span class="ev-pop-none">' + esc(t('noAttributes')) + '</span>') + '</div>';
+        var added = '';
+        if (v.who || v.when) added += '<dt>' + esc(t('addedBy')) + '</dt><dd>' + esc([v.who, day(v.when)].filter(Boolean).join(' · ')) + '</dd>';
+        if (v.why) added += '<dt>' + esc(t('why')) + '</dt><dd>' + esc(v.why) + '</dd>';
+        if (added) html += '<dl class="ob-pop-added">' + added + '</dl>';
+        if (rec.uuid) {
+            html += '<div class="ev-pop-uuid"><span class="ev-pop-k">' + esc(t('uuid')) + '</span><code>' + esc(rec.uuid) + '</code>'
+                + '<button type="button" class="ev-pop-copy" data-copy-value="' + esc(rec.uuid) + '" data-copy-msg="' + esc(t('uuidCopied')) + '"'
+                + ' title="' + esc(t('copyUuid')) + '" aria-label="' + esc(t('copyUuid')) + '"><i class="fas fa-copy"></i></button></div>';
+        }
+        return '<div class="ev-pop is-object">' + html + '</div>';
     }
-    // v: { key, value, record, origin, who, when, why }; a second open of the
+    // v: { key, value, record, origin, who, when, why, event }; a second open of the
     // same object closes it
     function showObject(v, anchor, point) {
         var same = pop && pop.key === v.key;
@@ -1221,7 +1274,8 @@
         var r = F.byRid[rid];
         if (!r || !r.so) return;
         var row = F.menuPoint ? null : F.list.querySelector(sel(rid));
-        showObject({ key: r.key || r.rid, value: r.value, record: r.so, origin: r.from, who: r.who, when: r.when, why: r.why },
+        showObject({ key: r.key || r.rid, value: r.value, record: r.so, origin: r.from, who: r.who, when: r.when, why: r.why,
+                     event: r.eventId ? { id: r.eventId, info: r.eventInfo || null } : null },
             row && row.getClientRects().length ? row : null, F.menuPoint || null);
     }
 
