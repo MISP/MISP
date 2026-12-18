@@ -34,8 +34,7 @@ class NidsObjectRuleHeaderTest extends TestCase
         foreach ($values as $relation => $value) {
             $attributes[] = ['object_relation' => $relation, 'type' => 'text', 'value' => $value, 'id' => 1, 'to_ids' => true];
         }
-        // 'value' only silences the Suricata exporter's read of it on objects
-        return ['id' => 3, 'name' => $name, 'timestamp' => 1700000000, 'value' => '', 'Attribute' => $attributes];
+        return ['id' => 3, 'name' => $name, 'timestamp' => 1700000000, 'Attribute' => $attributes];
     }
 
     private function snortAttribute($id)
@@ -88,6 +87,7 @@ class NidsObjectRuleHeaderTest extends TestCase
         ])]);
         $this->assertCount(1, $rules);
         $this->assertStringStartsWith('alert tcp 192.0.2.10 1024 -> 198.51.100.0/24 443 (', $rules[0]);
+        $this->assertStringNotContainsString('misp_ioc', $rules[0]);
     }
 
     /** @dataProvider classes */
