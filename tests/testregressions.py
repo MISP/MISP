@@ -12119,5 +12119,105 @@ class NidsObjectHeaderAndExcludeCrafted(unittest.TestCase):
         self.assertNotIn('t05-crafted', self._export('attributes', 'snort', exclude_crafted=1))
 
 
+class UserSettingDeleteSelectionHidesOthers(unittest.TestCase):
+    """The delete confirmation modal labels a setting the caller may not manage only by its id:
+    no setting name and no owner e-mail, whatever Security.disclose_user_emails says.
+
+    The label was built from the setting name and the owner's e-mail before the access check.
+    """
+    THEMED = False
+    OWN = ('homepage', {'path': '/events/index'})
+    OTHER = ('tag_numerical_value_override', {'t14:regression="x"': 5})
+
+    @classmethod
+    def setUpClass(cls):
+        warnings.simplefilter("ignore", ResourceWarning)
+        cls.admin = CachedPyMISP(url, key)
+        cls.orgs = []
+        cls.user_ids = []
+        cls.setting_ids = []
+        try:
+            use_setting(cls, 'Security.disclose_user_emails', False)
+            role = least_privileged_role(cls.admin, 'perm_add')
+            cls.password = 'Rg%s-%sAa1!' % (random(), random())
+            made = {}
+            for label in ('victim', 'caller'):
+                org = make_org(cls.admin, 't14-%s org' % label)
+                cls.orgs.append(int(org['Organisation']['id']))
+                email = 't14-%s-%s@example.invalid' % (label, random())
+                user = send(cls.admin, 'POST', 'admin/users/add', data={
+                    'email': email, 'org_id': cls.orgs[-1], 'role_id': role,
+                    'password': cls.password, 'confirm_password': cls.password,
+                    'change_pw': 0, 'notify': 0})['User']
+                cls.user_ids.append(int(user['id']))
+                send(cls.admin, 'POST', 'admin/users/edit/%s' % user['id'],
+                     data={'termsaccepted': 1})
+                made[label] = (int(user['id']), email)
+            cls.victim_email = made['victim'][1]
+            cls.caller_email = made['caller'][1]
+            if cls.THEMED:
+                send(cls.admin, 'POST', 'userSettings/setSetting/%s/ui_theme' % made['caller'][0],
+                     data={'value': 'Overmind'})
+            cls.victim_setting = cls._store(made['victim'][0], cls.OTHER)
+            cls.caller_setting = cls._store(made['caller'][0], cls.OWN)
+        except BaseException:
+            cls.tearDownClass()
+            raise
+
+    @classmethod
+    def _store(cls, user_id, setting):
+        stored = send(cls.admin, 'POST', 'userSettings/setSetting/%s/%s' % (user_id, setting[0]),
+                      data={'value': json.dumps(setting[1])})
+        cls.setting_ids.append(int(stored['id']))
+        return int(stored['id'])
+
+    @classmethod
+    def tearDownClass(cls):
+        for user_id in cls.user_ids:
+            try:
+                listed = cls.admin._prepare_request(
+                    'GET', 'userSettings/index/user_id:%s' % user_id).json()
+                cls.setting_ids.extend(int(e['UserSetting']['id']) for e in listed
+                                       if int(e['UserSetting']['user_id']) == user_id)
+            except Exception:
+                pass
+        for setting_id in set(cls.setting_ids):
+            cls.admin._prepare_request('POST', 'userSettings/delete/%s' % setting_id)
+        for user_id in cls.user_ids:
+            cls.admin._prepare_request('POST', 'admin/users/delete/%s' % user_id)
+        for org_id in cls.orgs:
+            cls.admin._prepare_request('POST', 'admin/organisations/delete/%s' % org_id)
+
+    def _modal(self):
+        session = requests.Session()
+        login = session.get(url + '/users/login', allow_redirects=False)
+        form = login.text[login.text.index('id="UserLoginForm"'):]
+        form = form[:form.index('</form>')]
+        fields = {}
+        for tag in re.findall(r'<input[^>]*>', form):
+            name = re.search(r'name="([^"]+)"', tag)
+            value = re.search(r'value="([^"]*)"', tag)
+            if name and value:
+                fields[name.group(1)] = html.unescape(value.group(1))
+        fields['data[User][email]'] = self.caller_email
+        fields['data[User][password]'] = self.password
+        session.post(url + '/users/login', data=fields, allow_redirects=False)
+        ids = quote(json.dumps([self.caller_setting, self.victim_setting]), safe='')
+        response = session.get('%s/user_settings/deleteSelection/%s' % (url, ids),
+                               allow_redirects=False, timeout=120)
+        self.assertEqual(200, response.status_code, response.text[:200])
+        self.assertIn('cannot be deleted with your current permissions', response.text)
+        return response.text
+
+    def test_modal_does_not_name_the_other_users_setting(self):
+        page = self._modal()
+        self.assertNotIn(self.victim_email, page, "another user's e-mail is in the modal")
+        self.assertNotIn(self.OTHER[0], page, "another user's setting name is in the modal")
+        self.assertIn('<strong>#%s</strong>' % self.victim_setting, page)
+
+    def test_modal_still_labels_the_callers_own_setting(self):
+        self.assertIn('<strong>%s (%s)</strong>' % (self.OWN[0], self.caller_email), self._modal())
+
+
 if __name__ == '__main__':
     unittest.main()
