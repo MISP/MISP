@@ -28,12 +28,16 @@ class CryptographicKeysController extends AppController
             throw new MethodNotAllowedException(__('Unsupported parent type.'));
         }
         $existingEvent = $this->CryptographicKey->Event->fetchSimpleEvent($this->Auth->user(), $parent_id);
-        if (empty($existingEvent) || !$this->__canModifyEvent($existingEvent)) {
+        if (empty($existingEvent)) {
+            throw new MethodNotAllowedException(__('Invalid Event.'));
+        }
+        // A sync user's own key on a protected event would let it sign edits.
+        // Ahead of canModifyEvent(), which refuses the same users without saying why.
+        $this->CryptographicKey->Event->assertNotProtectedFromSyncUser($this->Auth->user(), $existingEvent);
+        if (!$this->__canModifyEvent($existingEvent)) {
             throw new MethodNotAllowedException(__('Invalid Event.'));
         }
         $parent_id = (int)$existingEvent['Event']['id'];
-        // A sync user's own key on a protected event would let it sign edits.
-        $this->CryptographicKey->Event->assertNotProtectedFromSyncUser($this->Auth->user(), $existingEvent);
         $params = [
             'beforeSave' => function ($data) use($type, $parent_id) {
                 $data['CryptographicKey']['parent_type'] = $type;
