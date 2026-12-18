@@ -456,6 +456,7 @@ class SharingGroupsController extends AppController
 
             $result[$k]['editable'] = $editable;
             $result[$k]['deletable'] = $deletable;
+            $result[$k] = $this->SharingGroup->addLocalInstanceServer($result[$k]);
         }
         if ($this->_isRest()) {
             return $this->RestResponse->viewData(['response' => $result], $this->response->type()); // 'response' to keep BC
@@ -500,17 +501,7 @@ class SharingGroupsController extends AppController
             'conditions' => Validation::uuid($id) ? ['SharingGroup.uuid' => $id] : ['SharingGroup.id' => $id],
             'contain' => $contain,
         ]);
-        if (isset($sg['SharingGroupServer'])) {
-            foreach ($sg['SharingGroupServer'] as $key => $sgs) {
-                if ($sgs['server_id'] == 0) {
-                    $sg['SharingGroupServer'][$key]['Server'] = array(
-                        'id' => "0",
-                        'name' => 'Local instance',
-                        'url' => empty(Configure::read('MISP.external_baseurl')) ? Configure::read('MISP.baseurl') : Configure::read('MISP.external_baseurl')
-                    );
-                }
-            }
-        }
+        $sg = $this->SharingGroup->addLocalInstanceServer($sg);
         if ($sg['SharingGroup']['sync_user_id']) {
             $this->loadModel('User');
             $syncUser = $this->User->find('first', array(
