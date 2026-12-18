@@ -339,17 +339,30 @@ provisioning on first sight.
 - **Default**: `[]`
 - **Example**: `['10.0.0.7', '192.0.2.0/24']`
 
+### `ldapHeaderAuthProxyAddrVariable`
+- **Description**: The server variable holding the address of the host that connected to the web server, which is what `ldapHeaderAuthTrustedProxies` is checked against. Leave it unset unless the web server rewrites `REMOTE_ADDR`: nginx with `real_ip_header X-Forwarded-For` (in misp-docker, `NGINX_X_FORWARDED_FOR=true`) puts the *client's* address there, so the proxy is no longer recognised and header logins fail. nginx still has the connecting address in `$realip_remote_addr`; pass it on and name it here. Names of variables the client sends itself (any `HTTP_*`, `CONTENT_TYPE`, `CONTENT_LENGTH`) are refused, as is a variable the web server did not set, which makes the header be ignored and logs why.
+- **Type**: `string`
+- **Default**: `'REMOTE_ADDR'`
+- **Example**: `'REALIP_REMOTE_ADDR'`, with this in the nginx `location` that passes requests to php-fpm (misp-docker's nginx image sets it already):
+  ```nginx
+  fastcgi_param REALIP_REMOTE_ADDR $realip_remote_addr;
+  ```
+
 > **NOTE — why the proxy list is mandatory.** A header is just something the
 > client sends. Anyone who can reach MISP directly can set it and name any
 > account, so it is worth nothing unless the request demonstrably came from the
 > proxy you put in front. With no list there is nothing to check against, so
 > the plugin refuses rather than trusting it, and logs why.
 >
-> The check compares against `REMOTE_ADDR`, the peer address, and nothing else.
-> A forwarded-for style header cannot be used for this: it is set by the same
-> client whose claim is in question. Note MISP's own `_remoteIp()` *does*
-> honour `MISP.log_client_ip_header`, which is right for logging and wrong for
-> a trust decision, so it is deliberately not used here.
+> The check compares against the peer address (`REMOTE_ADDR`, or the variable
+> named by `ldapHeaderAuthProxyAddrVariable`) and nothing else. A forwarded-for
+> style header cannot be used for this: it is set by the same client whose
+> claim is in question. That is also why `ldapHeaderAuthProxyAddrVariable`
+> points at `$realip_remote_addr` rather than relying on nginx's rewritten
+> `REMOTE_ADDR`: with real_ip on, `REMOTE_ADDR` is taken from
+> `X-Forwarded-For`. Note MISP's own `_remoteIp()` *does* honour
+> `MISP.log_client_ip_header`, which is right for logging and wrong for a
+> trust decision, so it is deliberately not used here.
 >
 > **Deploy accordingly:** MISP must not be reachable except through the proxy,
 > and the proxy must overwrite the header on every request rather than passing
