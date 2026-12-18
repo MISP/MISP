@@ -26,7 +26,7 @@ UNTRUSTED_RANGE = "203.0.113.0/24"
 ANY_ADDRESS = ["0.0.0.0/0", "::/0"]
 
 
-def _header_login(client, username):
+def _header_login(client, username, extra_headers=None):
     """Authenticate by requesting a UI page with the proxy header set.
 
     The request has to be an HTML one. MISP authenticates `.json` requests by
@@ -35,7 +35,9 @@ def _header_login(client, username):
     for tests that pass without exercising anything at all. A successful header
     login writes the usual session, which is what the assertions then read.
     """
-    client.get("/events/index", headers={HEADER: username})
+    headers = {HEADER: username}
+    headers.update(extra_headers or {})
+    client.get("/events/index", headers=headers)
     if not client.is_authenticated():
         return None
     return client.current_user()
@@ -208,6 +210,98 @@ def test_header_authentication_respects_a_disabled_directory_account(
         ldapHeaderAuthHeader=HEADER,
         ldapHeaderAuthTrustedProxies=ANY_ADDRESS,
         ldapCheckUserAccountControl=True,
+    )
+
+    client = MispClient(misp_config)
+    try:
+        assert _header_login(client, user["mail"]) is None
+    finally:
+        client.session.close()
+
+
+@pytest.mark.parametrize("variable", ["REMOTE_ADDR", ""])
+def test_proxy_addr_variable_defaults_to_remote_addr(misp_config, ldap_settings,
+                                                     ldap_fixtures, variable):
+    """Naming REMOTE_ADDR, or nothing, is exactly the behaviour without it.
+
+    The setting exists for nginx with real_ip; every other deployment must not
+    notice it, including one whose tooling writes it out empty.
+    """
+    from conftest import MispClient
+
+    user = ldap_fixtures.add_user()
+
+    ldap_settings.set(
+        ldapHeaderAuth=True,
+        ldapHeaderAuthHeader=HEADER,
+        ldapHeaderAuthTrustedProxies=ANY_ADDRESS,
+        ldapHeaderAuthProxyAddrVariable=variable,
+    )
+
+    client = MispClient(misp_config)
+    try:
+        account = _header_login(client, user["mail"])
+        assert account is not None, "header authentication did not log the user in"
+        assert account["email"] == user["mail"]
+    finally:
+        client.session.close()
+
+
+@pytest.mark.parametrize("variable,client_header", [
+    ("HTTP_X_PEER", "X-Peer"),
+    ("http_x_peer", "X-Peer"),
+    ("CONTENT_TYPE", "Content-Type"),
+])
+def test_proxy_addr_variable_the_client_controls_is_refused(misp_config,
+                                                            ldap_settings,
+                                                            ldap_fixtures,
+                                                            variable,
+                                                            client_header):
+    """The peer can never be read from something the client sends.
+
+    The trusted list matches every address here, so the only thing standing
+    between the client's own value and a login is the plugin refusing the
+    variable itself: without that check, these would all succeed.
+    """
+    from conftest import MispClient
+
+    user = ldap_fixtures.add_user()
+
+    ldap_settings.set(
+        ldapHeaderAuth=True,
+        ldapHeaderAuthHeader=HEADER,
+        ldapHeaderAuthTrustedProxies=ANY_ADDRESS,
+        ldapHeaderAuthProxyAddrVariable=variable,
+    )
+
+    client = MispClient(misp_config)
+    try:
+        account = _header_login(client, user["mail"],
+                                extra_headers={client_header: "127.0.0.1"})
+        assert account is None, (
+            "header was honoured with the peer read from {}".format(variable)
+        )
+    finally:
+        client.session.close()
+
+
+def test_proxy_addr_variable_the_web_server_did_not_set_is_refused(
+    misp_config, ldap_settings, ldap_fixtures
+):
+    """A missing variable is a misconfiguration, not an empty address to match.
+
+    Typically the setting points at REALIP_REMOTE_ADDR on a web server that
+    was never told to pass it.
+    """
+    from conftest import MispClient
+
+    user = ldap_fixtures.add_user()
+
+    ldap_settings.set(
+        ldapHeaderAuth=True,
+        ldapHeaderAuthHeader=HEADER,
+        ldapHeaderAuthTrustedProxies=ANY_ADDRESS,
+        ldapHeaderAuthProxyAddrVariable="NO_SUCH_SERVER_VARIABLE",
     )
 
     client = MispClient(misp_config)
