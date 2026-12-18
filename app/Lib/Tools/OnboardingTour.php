@@ -62,8 +62,8 @@
  */
 class OnboardingTour
 {
-    /** Path fragment of any single event view, whichever route was used. */
-    const EVENT_VIEW_MATCH = '^/events/(view2|view)/[0-9]+';
+    /** Path fragment of an event page. */
+    const EVENT_VIEW_MATCH = '^/events/view/[0-9]+';
 
     const VALUE_VIEW_MATCH = '^/values/view/[^/]+';
 

@@ -68,7 +68,7 @@
     // The sidebar orders tags and clusters by the viewer's analyst profile,
     // as the event page does, and names a pin the node lacks only when the
     // instance has that taxonomy or galaxy enabled.
-    // view2 does not run __eventViewCommon, which sets it for the other views.
+    // The event page does not run __eventViewCommon, which sets it for the tabs' fragments.
     $pivotLabels = ClassRegistry::init('AnalystProfile')->pivotLabels($me, $labelPlan ?? null);
     $labelPlan = $pivotLabels['plan'];
     $permitted = $pivotLabels['permitted'];

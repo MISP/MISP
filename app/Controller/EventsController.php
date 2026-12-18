@@ -1840,8 +1840,8 @@ class EventsController extends AppController
     }
 
     /**
-     * Routes an event view to the API payload (view1) or the event page
-     * (view2), keeping this URL.
+     * The event page, or the event as API clients get it (view1), or, for a
+     * HEAD request, whether the event exists.
      *
      * @param int|string $id Event ID or UUID
      * @param bool $continue legacy pivot thread: continue it
@@ -1850,35 +1850,34 @@ class EventsController extends AppController
     public function view($id = null, $continue = false, $fromEvent = null)
     {
         $target = $this->__viewTarget();
-        if ($target === 'view') {
+        if ($target === 'head') {
             $exists = $this->Event->fetchSimpleEvent(
                 $this->Auth->user(), $id, ['fields' => ['id']]
             );
             return new CakeResponse(['status' => $exists ? 200 : 404]);
         }
-        $this->view = $target;
-        if ($target === 'view2') {
-            // The view2 chrome (breadcrumb, `here`, BS5) keys off the action
-            $this->request->params['action'] = $target;
+        if ($target === 'view1') {
+            $this->view = 'view1';
+            return $this->view1($id);
         }
-        return $this->{$target}($id);
+        return $this->__viewEvent($id, false);
     }
 
     /**
-     * The action view() dispatches the current request to, or 'view' itself
-     * for a HEAD existence check.
+     * What an event view request asks for: 'head' (does it exist), 'view1'
+     * (the API payload) or 'page'.
      *
      * @return string
      */
     private function __viewTarget()
     {
         if ($this->request->is('head')) {
-            return 'view';
+            return 'head';
         }
         if ($this->_isRest()) {
             return 'view1';
         }
-        return 'view2';
+        return 'page';
     }
 
     /**
@@ -2092,20 +2091,42 @@ class EventsController extends AppController
     }
 
     /**
-     * Lightweight event view endpoint that only loads the
-     * event shell (metadata, org, tags, galaxies). Attributes
-     * and objects are NOT loaded — they are fetched via
-     * dedicated paginated endpoints. API clients get that shell as JSON.
+     * The event page's former address. API clients get the event shell
+     * (metadata, org, tags, galaxies; no attributes or objects) as JSON;
+     * a browser is sent on to /events/view with its options.
      *
      * @param int|string $id Event ID or UUID
      */
     public function view2($id = null)
     {
         $target = $this->__viewTarget();
-        if ($target !== 'view2' && $target !== 'view1') {
+        if ($target === 'view1') {
+            return $this->__viewEvent($id, true);
+        }
+        if ($target === 'head') {
             return $this->view($id);
         }
-        $isRest = $target === 'view1';
+        $url = array_merge(
+            ['controller' => 'events', 'action' => 'view'],
+            $this->request->params['pass'],
+            $this->request->params['named']
+        );
+        if (!empty($this->request->query)) {
+            $url['?'] = $this->request->query;
+        }
+        return $this->redirect($url);
+    }
+
+    /**
+     * The event page: the event shell (metadata, org, tags, galaxies), its
+     * attributes and objects being fetched by each tab. With $isRest, that
+     * shell as JSON.
+     *
+     * @param int|string $id Event ID or UUID
+     * @param bool $isRest
+     */
+    private function __viewEvent($id, $isRest)
+    {
         $user = $this->__viewAsUser(!$isRest);
 
         // Fetch event metadata only — no attributes, no objects

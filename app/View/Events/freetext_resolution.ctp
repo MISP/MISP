@@ -7,7 +7,7 @@
  *
  * Vanilla JS builds the same JsonObject payload as the legacy
  * freetextSerializeAttributes() and AJAX-POSTs the tokened form to
- * /events/saveFreeText/{id}; on success we reload the event (view2).
+ * /events/saveFreeText/{id}; on success we reload the event page.
  *
  * Vars: $event, $resultArray, $typeDefinitions, $typeCategoryMapping,
  *       $distributions, $sgs, $defaultAttributeDistribution, $importComment,
