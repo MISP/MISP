@@ -33,7 +33,9 @@ class NidsSuricataExport extends NidsExport
             $ruleFormatMsg = 'msg: "MISP e' . $item['Event']['id'] . ' %s"';
             $ruleMeta = $this->convertTagsToMeta($tagsArray);
             $ruleMeta[] = 'misp_event_uuid ' . $item['Event']['uuid'];
-            $ruleMeta[] = 'misp_ioc ' . $this->metaToken($item['Attribute']['value']);
+            if (isset($item['Attribute']['value'])) { // an object's rule has no single value
+                $ruleMeta[] = 'misp_ioc ' . $this->metaToken($item['Attribute']['value']);
+            }
             // A pulled attribute's own creation is its arrival, after the origin's timestamp.
             $created = (int)($item['Attribute']['created'] ?? 0);
             $timestamp = (int)$item['Attribute']['timestamp'];
