@@ -101,7 +101,7 @@
 <?php
     echo $this->element('genericElements/assetLoader', array(
         'css' => array('treemap', 'decayingTool'),
-        'js' => array('d3', 'decayingModelSimulation')
+        'js' => array('d3', 'decayingModelSimulation', 'jquery-ui.min')
     ));
 ?>
 
