@@ -6637,6 +6637,8 @@ class CustomAuthBrowserSessionOtp(unittest.TestCase):
             cls._add_user(role, cls.key_b)
             use_setting(cls, cls.HEADER_SETTING, 'X_MISP_REGRESSION_EXT')
             use_setting(cls, 'Plugin.CustomAuth_enable', True)
+            use_setting(cls, 'Security.otp_disabled', False)
+            use_setting(cls, 'MISP.terms_file', '')
         except BaseException:
             cls.tearDownClass()
             raise
@@ -6704,6 +6706,25 @@ class CustomAuthBrowserSessionOtp(unittest.TestCase):
         after = self._get(session, 'events/index')
         self.assertEqual(302, after.status_code, 'session still logged in without the header')
         self.assertFalse(after.headers.get('Location', '').endswith('events/index'))
+
+
+    def _api_shaped_login(self):
+        session = requests.Session()
+        response = self._get(session, 'users/view/me.json', self.key_a, self.API)
+        self.assertEqual(200, response.status_code, response.text[:200])
+        return session
+
+    def test_api_shaped_login_does_not_open_a_browser_session(self):
+        session = self._api_shaped_login()
+        response = self._get(session, 'events/index', self.key_a)
+        self.assertTrue(self._held(response), 'browser served after an API-shaped login: %s %s' % (
+            response.status_code, response.headers.get('Location')))
+
+    def test_api_shaped_login_cookie_refused_without_header(self):
+        session = self._api_shaped_login()
+        response = self._get(session, 'events/index')
+        self.assertNotEqual(200, response.status_code, 'cookie from an API-shaped login opened a browser session')
+        self.assertFalse(response.headers.get('Location', '').endswith('events/index'))
 
 
 class FeedHeadersRedacted(unittest.TestCase):
@@ -11562,6 +11583,1039 @@ class OtpAttemptsPerAccount(unittest.TestCase):
         response = self._submit(session, self._totp(secret), {header_name: '198.51.100.77'})
         self.assertEqual(403, response.status_code, 'a sixth submission from a new address got %s'
                          % response.status_code)
+
+
+class SameOrgEventModifyRights(unittest.TestCase):
+    """Changing an event follows canModifyEvent(): a role without perm_modify_org changes
+    only the events it created itself, not a co-worker's event in the same organisation.
+
+    upload_analysis_file (mactime objects), cryptographic_keys add/delete and the global-tag
+    attach/remove only compared the organisation with the event's creator organisation.
+    Control rows (modifier, own event) must pass before and after the fix."""
+
+    ACTIONS = ('mactime', 'key_add', 'key_delete', 'tag_attach', 'tag_remove')
+
+    @classmethod
+    def setUpClass(cls):
+        warnings.simplefilter("ignore", ResourceWarning)
+        cls.admin = PyMISP(url, key)
+        cls.admin.global_pythonify = True
+        cls.created_orgs = []
+        cls.created_users = []
+        cls.event_ids = []
+        cls.role_ids = []
+        cls.tag_ids = []
+        cls.key_ids = []
+        cls.gnupg_homes = []
+        try:
+            stock = None
+            for entry in send(cls.admin, 'GET', 'roles'):
+                role = entry['Role'] if 'Role' in entry else entry
+                if role['name'] == 'User':
+                    stock = role
+            if stock is None or not int(stock.get('perm_modify_org', 0) or 0):
+                raise unittest.SkipTest('no stock User role with perm_modify_org')
+            wanted = ('perm_add', 'perm_modify', 'perm_tagger', 'perm_auth')
+            body = {'name': 'regression same-org %s' % random(), 'permission': 1}
+            body.update({perm: 1 for perm in wanted})
+            made = cls.admin._prepare_request('POST', 'admin/roles/add', data={'Role': body})
+            created = made.json() if made.status_code == 200 else {}
+            created = created.get('Role', created)
+            if not created.get('id'):
+                raise unittest.SkipTest('could not create the custom role')
+            cls.role_ids.append(int(created['id']))
+            for perm in ('perm_modify_org', 'perm_site_admin', 'perm_admin', 'perm_sync',
+                         'perm_publish'):
+                if int(created.get(perm, 0) or 0):
+                    raise unittest.SkipTest('the custom role holds %s' % perm)
+            cls.org = make_org(cls.admin, 'regression same-org org')
+            cls.created_orgs = [cls.org]
+            cls.creator = make_user(cls.admin, cls.org.id, int(stock['id']))
+            cls.modifier = make_user(cls.admin, cls.org.id, int(stock['id']))
+            cls.restricted = make_user(cls.admin, cls.org.id, cls.role_ids[0])
+            cls.created_users = [cls.creator, cls.modifier, cls.restricted]
+            cls.creator_api = PyMISP(url, cls.creator.authkey)
+            cls.modifier_api = PyMISP(url, cls.modifier.authkey)
+            cls.restricted_api = PyMISP(url, cls.restricted.authkey)
+            for api in (cls.creator_api, cls.modifier_api, cls.restricted_api):
+                api.global_pythonify = True
+            cls.pgp = [cls._make_pgp_key() for _ in range(2)]
+            if not all(cls.pgp):
+                raise unittest.SkipTest('could not generate a PGP key')
+            cls.tag_add = cls._make_tag('add')
+            cls.tag_keep = cls._make_tag('keep')
+        except BaseException:
+            cls.tearDownClass()
+            raise
+
+    @classmethod
+    def _make_tag(cls, label):
+        made = send(cls.admin, 'POST', 'tags/add',
+                    data={'name': 'regression-same-org-%s-%s' % (label, random())})
+        tag_id = int(made['Tag']['id'] if 'Tag' in made else made['id'])
+        cls.tag_ids.append(tag_id)
+        return tag_id
+
+    @classmethod
+    def _make_pgp_key(cls):
+        base = os.environ.get('REGRESSION_TMP') or tempfile.gettempdir()
+        home = tempfile.mkdtemp(prefix='regression-gnupg-', dir=base)
+        cls.gnupg_homes.append(home)
+        os.chmod(home, 0o700)
+        env = dict(os.environ, GNUPGHOME=home)
+        try:
+            subprocess.run(['gpg', '--batch', '--passphrase', '', '--quick-generate-key',
+                            'regression-%s@test.local' % random(), 'ed25519', 'sign', '10d'],
+                           env=env, check=True, capture_output=True, timeout=120)
+            return subprocess.run(['gpg', '--batch', '--armor', '--export'], env=env,
+                                  check=True, capture_output=True, timeout=30).stdout.decode()
+        except Exception:
+            return None
+
+    @classmethod
+    def tearDownClass(cls):
+        for key_id in getattr(cls, 'key_ids', []):
+            cls.admin._prepare_request('POST', 'cryptographic_keys/delete/%s' % key_id)
+        for event_id in getattr(cls, 'event_ids', []):
+            cls.admin._prepare_request('POST', 'events/delete/%s' % event_id, data={'hard': 1})
+        drop_fixtures(cls.admin, getattr(cls, 'created_orgs', []),
+                      getattr(cls, 'created_users', []))
+        for tag_id in getattr(cls, 'tag_ids', []):
+            cls.admin._prepare_request('POST', 'tags/delete/%s' % tag_id)
+        for role_id in getattr(cls, 'role_ids', []):
+            cls.admin._prepare_request('POST', 'admin/roles/delete/%d' % role_id)
+        for home in getattr(cls, 'gnupg_homes', []):
+            shutil.rmtree(home, ignore_errors=True)
+
+    def _stored(self, event_id):
+        view = self.admin._prepare_request('GET', 'events/view/%s' % event_id).json()
+        return view['Event']
+
+    def _key_rows(self, event_id):
+        return [k for k in self._stored(event_id).get('CryptographicKey', [])]
+
+    def _event(self, owner_api):
+        """An event of the owner with a global tag (keep) and one signing key attached."""
+        event = make_event(owner_api, 'regression same-org event')
+        type(self).event_ids.append(int(event.id))
+        send(owner_api, 'POST', 'tags/attachTagToObject',
+             data={'uuid': event.uuid, 'tag': self.tag_keep, 'local': 0})
+        made = send(owner_api, 'POST', 'cryptographic_keys/add/Event/%s' % event.id,
+                    data={'CryptographicKey': {'type': 'pgp', 'key_data': self.pgp[0]}})
+        stored = self._stored(event.id)
+        keys = stored.get('CryptographicKey', [])
+        self.assertEqual(1, len(keys), 'the fixture key was not stored: %s' % str(made)[:200])
+        type(self).key_ids.append(int(keys[0]['id']))
+        self.assertIn(self.tag_keep, [int(t['id']) for t in stored.get('Tag', [])
+                                      if not int(t.get('local', 0) or 0)])
+        return event, int(keys[0]['id'])
+
+    def _global_tags(self, event_id):
+        return [int(t['id']) for t in self._stored(event_id).get('Tag', [])
+                if not int(t.get('local', 0) or 0)]
+
+    def _do(self, action, api, event, key_id):
+        """Run one action as api; returns (the change took effect, the status code)."""
+        if action == 'mactime':
+            data = json.dumps([{'filepath': '/tmp/regression', 'time_accessed': '2020-01-01 00:00:00',
+                                'file_size': '1', 'activity_type': 'm', 'permissions': 'rw'}])
+            response = api._prepare_request('POST', 'events/upload_analysis_file/%s' % event.id,
+                data={'SelectedData': {'mactime_data': data, 'mactime_file_name': 'regression.txt',
+                                       'mactime_file_content': 'regression'}})
+            names = [o['name'] for o in self._stored(event.id).get('Object', [])]
+            return 'mactime-timeline-analysis' in names, response.status_code
+        if action == 'key_add':
+            response = api._prepare_request('POST', 'cryptographic_keys/add/Event/%s' % event.id,
+                data={'CryptographicKey': {'type': 'pgp', 'key_data': self.pgp[1]}})
+            rows = self._key_rows(event.id)
+            for row in rows:
+                if int(row['id']) not in type(self).key_ids:
+                    type(self).key_ids.append(int(row['id']))
+            return len(rows) > 1, response.status_code
+        if action == 'key_delete':
+            response = api._prepare_request('POST', 'cryptographic_keys/delete/%d' % key_id)
+            return key_id not in [int(k['id']) for k in self._key_rows(event.id)], \
+                response.status_code
+        if action == 'tag_attach':
+            response = api._prepare_request('POST', 'tags/attachTagToObject',
+                data={'uuid': event.uuid, 'tag': self.tag_add, 'local': 0})
+            return self.tag_add in self._global_tags(event.id), response.status_code
+        response = api._prepare_request('POST', 'tags/removeTagFromObject',
+            data={'uuid': event.uuid, 'tag': self.tag_keep})
+        return self.tag_keep not in self._global_tags(event.id), response.status_code
+
+    def _run(self, action, actor_api, owner_api, allowed):
+        event, key_id = self._event(owner_api)
+        changed, status = self._do(action, actor_api, event, key_id)
+        if allowed:
+            self.assertTrue(changed, '%s was refused (status %s)' % (action, status))
+            self.assertEqual(200, status)
+        else:
+            self.assertFalse(changed, '%s went through (status %s)' % (action, status))
+            self.assertIn(status, (403, 404, 405), 'status %s' % status)
+
+    def test_restricted_role_on_coworker_event_mactime(self):
+        self._run('mactime', self.restricted_api, self.creator_api, False)
+
+    def test_restricted_role_on_coworker_event_key_add(self):
+        self._run('key_add', self.restricted_api, self.creator_api, False)
+
+    def test_restricted_role_on_coworker_event_key_delete(self):
+        self._run('key_delete', self.restricted_api, self.creator_api, False)
+
+    def test_restricted_role_on_coworker_event_tag_attach(self):
+        self._run('tag_attach', self.restricted_api, self.creator_api, False)
+
+    def test_restricted_role_on_coworker_event_tag_remove(self):
+        self._run('tag_remove', self.restricted_api, self.creator_api, False)
+
+    def test_org_wide_modifier_on_coworker_event_mactime(self):
+        self._run('mactime', self.modifier_api, self.creator_api, True)
+
+    def test_org_wide_modifier_on_coworker_event_key_add(self):
+        self._run('key_add', self.modifier_api, self.creator_api, True)
+
+    def test_org_wide_modifier_on_coworker_event_key_delete(self):
+        self._run('key_delete', self.modifier_api, self.creator_api, True)
+
+    def test_org_wide_modifier_on_coworker_event_tag_attach(self):
+        self._run('tag_attach', self.modifier_api, self.creator_api, True)
+
+    def test_org_wide_modifier_on_coworker_event_tag_remove(self):
+        self._run('tag_remove', self.modifier_api, self.creator_api, True)
+
+    def test_restricted_role_on_own_event_mactime(self):
+        self._run('mactime', self.restricted_api, self.restricted_api, True)
+
+    def test_restricted_role_on_own_event_key_add(self):
+        self._run('key_add', self.restricted_api, self.restricted_api, True)
+
+    def test_restricted_role_on_own_event_key_delete(self):
+        self._run('key_delete', self.restricted_api, self.restricted_api, True)
+
+    def test_restricted_role_on_own_event_tag_attach(self):
+        self._run('tag_attach', self.restricted_api, self.restricted_api, True)
+
+    def test_restricted_role_on_own_event_tag_remove(self):
+        self._run('tag_remove', self.restricted_api, self.restricted_api, True)
+
+
+class ImportPathsMixin:
+    """Shared request builders and readers for the tag-on-import classes: the four paths
+    that attach whatever tags the payload carries. Holds no tests itself."""
+
+    API = None
+
+    @classmethod
+    def _setup_common(cls, *, custom_role):
+        warnings.simplefilter("ignore", ResourceWarning)
+        cls.admin = cls.API(url, key)
+        cls.admin.global_pythonify = True
+        cls.created_orgs, cls.created_users = [], []
+        cls.event_ids, cls.role_ids, cls.tag_ids = [], [], []
+        stock = None
+        for entry in send(cls.admin, 'GET', 'roles'):
+            role = entry['Role'] if 'Role' in entry else entry
+            if role['name'] == 'User':
+                stock = role
+        if stock is None or not int(stock.get('perm_tagger', 0) or 0) \
+                or not int(stock.get('perm_add', 0) or 0):
+            raise unittest.SkipTest('no stock User role with perm_tagger and perm_add')
+        cls.stock_role = int(stock['id'])
+        cls.org = make_org(cls.admin, 'regression import-tags org')
+        cls.created_orgs = [cls.org]
+        cls.tagger = make_user(cls.admin, cls.org.id, cls.stock_role)
+        cls.created_users = [cls.tagger]
+        cls.tagger_api = cls.API(url, cls.tagger.authkey)
+        cls.tagger_api.global_pythonify = True
+        if custom_role:
+            body = {'name': 'regression import-tags %s' % random(), 'permission': 1}
+            body.update({perm: 1 for perm in ('perm_add', 'perm_modify', 'perm_modify_org',
+                                              'perm_auth')})
+            made = cls.admin._prepare_request('POST', 'admin/roles/add', data={'Role': body})
+            created = made.json() if made.status_code == 200 else {}
+            created = created.get('Role', created)
+            if not created.get('id'):
+                raise unittest.SkipTest('could not create the custom role')
+            cls.role_ids.append(int(created['id']))
+            for perm in ('perm_tagger', 'perm_tag_editor', 'perm_sync', 'perm_site_admin',
+                         'perm_admin'):
+                if int(created.get(perm, 0) or 0):
+                    raise unittest.SkipTest('the custom role holds %s' % perm)
+            cls.plain = make_user(cls.admin, cls.org.id, cls.role_ids[0])
+            cls.created_users.append(cls.plain)
+            cls.plain_api = cls.API(url, cls.plain.authkey)
+            cls.plain_api.global_pythonify = True
+
+    @classmethod
+    def _make_tag(cls, label, local_only=False):
+        made = send(cls.admin, 'POST', 'tags/add', data={
+            'name': 'regression-import-%s-%s' % (label, random()),
+            'local_only': 1 if local_only else 0})
+        tag_id = int(made['Tag']['id'] if 'Tag' in made else made['id'])
+        cls.tag_ids.append(tag_id)
+        return tag_id, (made['Tag'] if 'Tag' in made else made)['name']
+
+    @classmethod
+    def _teardown_common(cls):
+        for event_id in getattr(cls, 'event_ids', []):
+            cls.admin._prepare_request('POST', 'events/delete/%s' % event_id, data={'hard': 1})
+        drop_fixtures(cls.admin, getattr(cls, 'created_orgs', []),
+                      getattr(cls, 'created_users', []))
+        for tag_id in getattr(cls, 'tag_ids', []):
+            cls.admin._prepare_request('POST', 'tags/delete/%s' % tag_id)
+        for role_id in getattr(cls, 'role_ids', []):
+            cls.admin._prepare_request('POST', 'admin/roles/delete/%d' % role_id)
+
+    @staticmethod
+    def _link(item):
+        return item if isinstance(item, dict) else {'tag_id': item}
+
+    def _own_event(self, api):
+        event = make_event(api, 'regression import-tags event')
+        type(self).event_ids.append(int(event.id))
+        return int(event.id)
+
+    def _links(self, event_id):
+        """(scope, tag id, local) for every tag link of the event, its attributes and its
+        object attributes, as the admin sees them."""
+        view = self.admin._prepare_request('GET', 'events/view/%s' % event_id).json()['Event']
+        out = [('event', int(row['id']), bool(int(row.get('local', 0) or 0)))
+               for row in view.get('Tag', [])]
+        attributes = list(view.get('Attribute', []))
+        for obj in view.get('Object', []):
+            attributes.extend(obj.get('Attribute', []))
+        for attribute in attributes:
+            out.extend(('attribute', int(row['id']), bool(int(row.get('local', 0) or 0)))
+                       for row in attribute.get('Tag', []))
+        return out
+
+    def _post_event_add(self, api, event_tags, attribute_tags, event_tag_names=(),
+                        attribute_tag_names=()):
+        body = {'info': 'regression import-tags add %s' % random(), 'distribution': 0,
+                'Tag': event_tags, 'EventTag': [{'Tag': {'name': n}} for n in event_tag_names],
+                'Attribute': [{'type': 'domain', 'category': 'Network activity',
+                               'value': 'add-%s.example.com' % random(), 'distribution': 0,
+                               'Tag': attribute_tags,
+                               'AttributeTag': [{'Tag': {'name': n}}
+                                                for n in attribute_tag_names]}]}
+        response = api._prepare_request('POST', 'events/add', data={'Event': body})
+        sent = response.json() if response.status_code == 200 else {}
+        event_id = int(sent.get('Event', {}).get('id', 0) or 0)
+        if event_id:
+            type(self).event_ids.append(event_id)
+        return event_id, response.status_code
+
+    def _post_attribute_add(self, api, event_id, tags, tag_ids=()):
+        body = {'type': 'domain', 'category': 'Network activity', 'distribution': 0,
+                'value': 'attr-%s.example.com' % random(), 'Tag': tags,
+                'AttributeTag': [self._link(i) for i in tag_ids]}
+        return api._prepare_request('POST', 'attributes/add/%s' % event_id, data=body).status_code
+
+    def _post_freetext(self, api, event_id, tag_names):
+        row = {'type': 'domain', 'category': 'Network activity', 'to_ids': False,
+               'value': 'free-%s.example.com' % random(), 'tags': ','.join(tag_names)}
+        response = requests.post(
+            '%s/events/saveFreeText/%d' % (url, event_id),
+            data=json.dumps({'Attribute': {'JsonObject': json.dumps([row]),
+                                           'default_comment': ''}}),
+            headers={'Authorization': api.key, 'Accept': 'application/json',
+                     'Content-Type': 'application/json'}, allow_redirects=False)
+        return response.status_code
+
+    def _post_module_results(self, api, event_id, event_tags, attribute_tags, object_tags):
+        template = self.template()
+        resolved = {
+            'Tag': event_tags,
+            'Attribute': [{'type': 'domain', 'category': 'Network activity', 'distribution': 0,
+                           'value': 'mod-%s.example.com' % random(), 'Tag': attribute_tags}],
+            'Object': [{'name': template['name'], 'meta-category': template['meta-category'],
+                        'template_uuid': template['uuid'],
+                        'template_version': template['version'], 'distribution': 0,
+                        'Attribute': [{'type': 'domain', 'object_relation': 'domain',
+                                       'category': 'Network activity', 'distribution': 0,
+                                       'value': 'modobj-%s.example.com' % random(),
+                                       'Tag': object_tags}]}]}
+        response = api._prepare_request(
+            'POST', 'events/handleModuleResults/%d' % event_id,
+            data={'Event': {'JsonObject': json.dumps(resolved), 'data': '{}',
+                            'default_comment': ''}})
+        if self.admin_setting('MISP.background_jobs'):
+            for _ in range(30):
+                time.sleep(1)
+                view = self.admin._prepare_request(
+                    'GET', 'events/view/%s' % event_id).json()['Event']
+                if view.get('Attribute') and view.get('Object'):
+                    time.sleep(2)
+                    break
+            else:
+                self.skipTest('the module results were queued and no worker processed them')
+        return response.status_code
+
+    @classmethod
+    def admin_setting(cls, name):
+        return send(cls.admin, 'GET', 'servers/getSetting/%s' % name).get('value')
+
+    @classmethod
+    def template(cls):
+        if not hasattr(cls, '_template'):
+            found = [t['ObjectTemplate'] for t in send(cls.admin, 'GET', 'objectTemplates/index')
+                     if t['ObjectTemplate']['name'] == 'domain-ip']
+            if not found:
+                raise unittest.SkipTest('no domain-ip object template on this instance')
+            cls._template = found[0]
+        return cls._template
+
+
+class ImportTagsNeedTagger(ImportPathsMixin, unittest.TestCase):
+    """Bulk and import paths attach the tags a payload carries, so a role without perm_tagger
+    could tag through events/add, attributes/add, the freetext import and module results.
+
+    The non-tagger's data is saved without the tags; the tagger (stock User) keeps them."""
+
+    API = PyMISP
+
+    @classmethod
+    def setUpClass(cls):
+        try:
+            cls._setup_common(custom_role=True)
+            cls.ev, cls.ev_name = cls._make_tag('ev')
+            cls.evt, cls.evt_name = cls._make_tag('evt')
+            cls.at, cls.at_name = cls._make_tag('at')
+            cls.att, cls.att_name = cls._make_tag('att')
+            cls.ob, cls.ob_name = cls._make_tag('ob')
+        except BaseException:
+            cls.tearDownClass()
+            raise
+
+    @classmethod
+    def tearDownClass(cls):
+        cls._teardown_common()
+
+    def _tag_ids_in(self, event_id):
+        return {tag_id for _, tag_id, _ in self._links(event_id)}
+
+    def _check_add(self, api, expect):
+        event_id, status = self._post_event_add(
+            api, [{'name': self.ev_name}], [{'name': self.at_name}],
+            event_tag_names=[self.evt_name], attribute_tag_names=[self.att_name])
+        self.assertTrue(event_id, 'the event was not created (status %s)' % status)
+        found = self._tag_ids_in(event_id) & {self.ev, self.evt, self.at, self.att}
+        self.assertEqual({self.ev, self.evt, self.at, self.att} if expect else set(), found)
+        self.assertEqual(200, status)
+
+    def test_events_add_without_tagger(self):
+        self._check_add(self.plain_api, False)
+
+    def test_events_add_with_tagger(self):
+        self._check_add(self.tagger_api, True)
+
+    def _check_attribute_add(self, api, expect):
+        event_id = self._own_event(api)
+        status = self._post_attribute_add(api, event_id, [{'name': self.at_name}],
+                                          tag_ids=[self.att])
+        found = self._tag_ids_in(event_id) & {self.at, self.att}
+        self.assertEqual({self.at, self.att} if expect else set(), found)
+        self.assertEqual(200, status)
+
+    def test_attributes_add_without_tagger(self):
+        self._check_attribute_add(self.plain_api, False)
+
+    def test_attributes_add_with_tagger(self):
+        self._check_attribute_add(self.tagger_api, True)
+
+    def _check_freetext(self, api, expect):
+        event_id = self._own_event(api)
+        status = self._post_freetext(api, event_id, [self.at_name])
+        self.assertEqual({self.at} if expect else set(), self._tag_ids_in(event_id) & {self.at})
+        self.assertLess(status, 500)
+
+    def test_freetext_without_tagger(self):
+        self._check_freetext(self.plain_api, False)
+
+    def test_freetext_with_tagger(self):
+        self._check_freetext(self.tagger_api, True)
+
+    def _check_module_results(self, api, expect):
+        event_id = self._own_event(api)
+        status = self._post_module_results(api, event_id, [{'name': self.ev_name}],
+                                           [{'name': self.at_name}], [{'name': self.ob_name}])
+        expected = {self.ev, self.at, self.ob}
+        self.assertEqual(expected if expect else set(), self._tag_ids_in(event_id) & expected)
+        self.assertLess(status, 500)
+
+    def test_module_results_without_tagger(self):
+        self._check_module_results(self.plain_api, False)
+
+    def test_module_results_with_tagger(self):
+        self._check_module_results(self.tagger_api, True)
+
+
+class LocalOnlyTagStaysLocal(ImportPathsMixin, unittest.TestCase):
+    """A tag with local_only may only be attached as a local tag; the import paths stored
+    whatever local the payload asked for. The link is stored local on every path, and an
+    ordinary tag sent with local 0 stays global."""
+
+    API = PyMISP
+
+    @classmethod
+    def setUpClass(cls):
+        try:
+            cls._setup_common(custom_role=False)
+            cls.lo, cls.lo_name = cls._make_tag('localonly', local_only=True)
+            cls.ord, cls.ord_name = cls._make_tag('ordinary')
+        except BaseException:
+            cls.tearDownClass()
+            raise
+
+    @classmethod
+    def tearDownClass(cls):
+        cls._teardown_common()
+
+    def _assert_locality(self, event_id, expect_scopes):
+        links = self._links(event_id)
+        for scope in expect_scopes:
+            self.assertIn((scope, self.lo, True), links, 'local_only tag not local at %s: %s'
+                          % (scope, links))
+            self.assertNotIn((scope, self.lo, False), links)
+            self.assertIn((scope, self.ord, False), links,
+                          'ordinary tag not global at %s: %s' % (scope, links))
+
+    def test_events_add(self):
+        event_id, status = self._post_event_add(
+            self.tagger_api,
+            [{'name': self.lo_name, 'local': 0}, {'name': self.ord_name, 'local': 0}],
+            [{'name': self.lo_name, 'local': 0}, {'name': self.ord_name, 'local': 0}])
+        self.assertTrue(event_id, 'the event was not created (status %s)' % status)
+        self._assert_locality(event_id, ['event', 'attribute'])
+        self.assertEqual(200, status)
+
+    def test_events_add_local_absent(self):
+        event_id, status = self._post_event_add(
+            self.tagger_api, [{'name': self.lo_name}, {'name': self.ord_name}],
+            [{'name': self.lo_name}, {'name': self.ord_name}])
+        self.assertTrue(event_id, 'the event was not created (status %s)' % status)
+        self._assert_locality(event_id, ['event', 'attribute'])
+        self.assertEqual(200, status)
+
+    def test_attributes_add(self):
+        event_id = self._own_event(self.tagger_api)
+        status = self._post_attribute_add(
+            self.tagger_api, event_id,
+            [{'name': self.lo_name, 'local': 0}, {'name': self.ord_name, 'local': 0}])
+        self._assert_locality(event_id, ['attribute'])
+        self.assertEqual(200, status)
+
+    def test_attributes_add_by_tag_id(self):
+        event_id = self._own_event(self.tagger_api)
+        status = self._post_attribute_add(
+            self.tagger_api, event_id, [],
+            tag_ids=[{'tag_id': self.lo, 'local': 0}, {'tag_id': self.ord, 'local': 0}])
+        self._assert_locality(event_id, ['attribute'])
+        self.assertEqual(200, status)
+
+    def test_freetext(self):
+        event_id = self._own_event(self.tagger_api)
+        status = self._post_freetext(self.tagger_api, event_id,
+                                     [self.lo_name, self.ord_name])
+        self._assert_locality(event_id, ['attribute'])
+        self.assertLess(status, 500)
+
+    def test_module_results(self):
+        event_id = self._own_event(self.tagger_api)
+        both = [{'name': self.lo_name, 'local': 0}, {'name': self.ord_name, 'local': 0}]
+        status = self._post_module_results(self.tagger_api, event_id, both, both, both)
+        self._assert_locality(event_id, ['event', 'attribute'])
+        self.assertLess(status, 500)
+
+
+class AuthKeyCreatedIsServerSet(unittest.TestCase):
+    """A new auth key's created time is set by the server, so the validity cap cannot be moved."""
+
+    @classmethod
+    def setUpClass(cls):
+        warnings.simplefilter("ignore", ResourceWarning)
+        cls.admin = PyMISP(url, key)
+        cls.admin.global_pythonify = False
+        cls.created_keys = []
+        use_setting(cls, 'Security.advanced_authkeys_validity', 30)
+
+    @classmethod
+    def tearDownClass(cls):
+        for key_id in cls.created_keys:
+            cls.admin._prepare_request('POST', 'authKeys/delete/%s' % key_id)
+
+    def _add(self, auth_key):
+        response = self.admin._prepare_request('POST', 'authKeys/add/me', data={'AuthKey': auth_key})
+        if response.status_code < 300:
+            key = response.json()['AuthKey']
+            type(self).created_keys.append(int(key['id']))
+            return key
+        return None
+
+    def _stored(self, key_id):
+        return send(self.admin, 'GET', 'authKeys/view/%s' % key_id)['AuthKey']
+
+    def test_future_created_cannot_lift_the_cap(self):
+        now = int(time.time())
+        fake = now + 10 * 365 * 86400
+        self._add({'created': fake, 'expiration': fake + 86400})
+        keys = send(self.admin, 'GET', 'authKeys/index')
+        self.assertFalse([k for k in keys if int(k['AuthKey']['expiration']) == fake + 86400],
+                         'a key expiring beyond the validity cap was stored')
+
+    def test_future_created_is_replaced_by_the_server_time(self):
+        now = int(time.time())
+        key = self._add({'created': now + 10 * 365 * 86400})
+        self.assertIsNotNone(key, 'the key was refused')
+        stored = self._stored(key['id'])
+        self.assertAlmostEqual(int(stored['created']), now, delta=300, msg='created was taken from the request')
+        self.assertAlmostEqual(int(stored['expiration']), now + 30 * 86400, delta=300,
+                               msg='expiration is not created + the cap')
+
+    def test_plain_add_stores_the_server_time(self):
+        now = int(time.time())
+        key = self._add({'expiration': now + 10 * 86400})
+        self.assertIsNotNone(key, 'the key was refused')
+        stored = self._stored(key['id'])
+        self.assertAlmostEqual(int(stored['created']), now, delta=300, msg='created is not the server time')
+
+
+class RateLimitIgnoresCaseAndRequestType(unittest.TestCase):
+    """A role barred from searches (rate limit enforced, count 0) is refused whatever the case of
+    the controller or action in the URL, and whether the request is an API one or a browser one.
+
+    The limit table was looked up case-sensitively and the check only ran for REST requests.
+    """
+    REFUSAL = 'API searches are not allowed'
+    SEARCH = {'value': 'zz-no-such-value', 'limit': 1}
+    HAS_VALUES_SEARCH = False
+
+    @classmethod
+    def setUpClass(cls):
+        warnings.simplefilter("ignore", ResourceWarning)
+        cls.admin = PyMISP(url, key)
+        cls.role_id = None
+        cls.user_id = None
+        cls.password = 'Regr-%s-%s!x9' % (random(), random())
+        try:
+            body = {'name': 'regression ratelimit %s' % random(), 'permission': 3, 'perm_add': 1,
+                    'perm_modify': 1, 'perm_modify_org': 1, 'perm_auth': 1,
+                    'perm_tagger': 1, 'perm_publish': 1,
+                    'enforce_rate_limit': 1, 'rate_limit_count': 0}
+            response = cls.admin._prepare_request('POST', 'admin/roles/add', data={'Role': body})
+            created = response.json() if response.status_code == 200 else {}
+            created = created.get('Role', created)
+            if not created.get('id'):
+                raise unittest.SkipTest('could not create the role: %s' % response.text[:200])
+            cls.role_id = int(created['id'])
+            if not (int(created.get('enforce_rate_limit', 0)) and int(created.get('rate_limit_count', 1)) == 0):
+                raise unittest.SkipTest('the role did not keep enforce_rate_limit=1, rate_limit_count=0')
+            cls.email = 'regression-%s@test.local' % random()
+            made = send(cls.admin, 'POST', 'admin/users/add', data={
+                'email': cls.email, 'org_id': int(cls.admin.get_user()['User']['org_id']),
+                'role_id': cls.role_id, 'password': cls.password, 'confirm_password': cls.password,
+                'change_pw': 0})
+            cls.user_id = int(made['User']['id'])
+            auth = send(cls.admin, 'POST', 'authKeys/add/%s' % cls.user_id, data={'AuthKey': {}})
+            cls.user_key = auth['AuthKey']['authkey_raw']
+            use_setting(cls, 'MISP.terms_file', '')
+        except BaseException:
+            cls.tearDownClass()
+            raise
+
+    @classmethod
+    def tearDownClass(cls):
+        if cls.user_id is not None:
+            cls.admin._prepare_request('POST', 'admin/users/delete/%s' % cls.user_id)
+        if cls.role_id is not None:
+            cls.admin._prepare_request('POST', 'admin/roles/delete/%s' % cls.role_id)
+
+    def _api(self, path, accept='application/json'):
+        return requests.post('%s/%s' % (url, path), json=self.SEARCH, allow_redirects=False, timeout=120,
+                             headers={'Authorization': self.user_key, 'Accept': accept,
+                                      'Content-Type': 'application/json'})
+
+    def _refused(self, response):
+        self.assertEqual(405, response.status_code,
+                         'search was served: %s %s' % (response.status_code, response.text[:150]))
+        self.assertIn(self.REFUSAL, response.text)
+
+    def test_attributes_rest_search_is_refused(self):
+        self._refused(self._api('attributes/restSearch'))
+
+    def test_lowercase_action_is_refused(self):
+        self._refused(self._api('attributes/restsearch'))
+
+    def test_capitalised_controller_is_refused(self):
+        self._refused(self._api('Events/restSearch'))
+
+    def test_objects_rest_search_is_refused(self):
+        self._refused(self._api('objects/restSearch'))
+
+    def test_values_search_outside_the_api_is_refused(self):
+        if not self.HAS_VALUES_SEARCH:
+            self.skipTest('no values/search on this line')
+        response = self._api('values/search', accept='text/html')
+        if response.status_code == 302:
+            session = requests.Session()
+            login = session.get(url + '/users/login', allow_redirects=False)
+            form = login.text[login.text.index('id="UserLoginForm"'):]
+            form = form[:form.index('</form>')]
+            fields = {}
+            for tag in re.findall(r'<input[^>]*>', form):
+                name = re.search(r'name="([^"]+)"', tag)
+                value = re.search(r'value="([^"]*)"', tag)
+                if name and value:
+                    fields[name.group(1)] = html.unescape(value.group(1))
+            fields['data[User][email]'] = self.email
+            fields['data[User][password]'] = self.password
+            session.post(url + '/users/login', data=fields, allow_redirects=False)
+            response = session.get(url + '/values/search', params=self.SEARCH, allow_redirects=False,
+                                   headers={'Accept': 'text/html'})
+        self._refused(response)
+
+
+class RowActionsRemoteIdEscaping(unittest.TestCase):
+    """A remote feed's manifest key reaches the row-action handlers of the feed preview: the
+    handler must carry it as a JSON string literal, so a quote in it cannot leave the string.
+
+    The handlers were single-quoted JS strings escaped for HTML only; the browser decodes the
+    attribute before compiling it, so a quote in the key ended the string.
+    """
+    CRAFTED = "x');window.__t01=1;('"
+    HANDLER = re.compile(r'^event\.preventDefault\(\);\s*(\w[\w.]*)\((.*)\);?\s*$', re.S)
+
+    @classmethod
+    def setUpClass(cls):
+        warnings.simplefilter("ignore", ResourceWarning)
+        cls.admin = PyMISP(url, key)
+        cls.user_id = None
+        cls.feed_id = None
+        cls.directory = None
+        try:
+            use_setting(cls, 'Security.disable_local_feed_access', False)
+            role = None
+            for entry in send(cls.admin, 'GET', 'roles'):
+                entry = entry['Role'] if 'Role' in entry else entry
+                if int(entry['perm_site_admin']):
+                    role = int(entry['id'])
+                    break
+            if role is None:
+                raise unittest.SkipTest('no site admin role')
+            host_org = int(send(cls.admin, 'GET', 'users/view/me')['User']['org_id'])
+            cls.password = 'Rg%s-%sAa1!' % (random(), random())
+            cls.email = 'regression-%s@test.local' % random()
+            made = send(cls.admin, 'POST', 'admin/users/add', data={
+                'email': cls.email, 'org_id': host_org, 'role_id': role,
+                'password': cls.password, 'confirm_password': cls.password, 'change_pw': 0})
+            cls.user_id = int(made['User']['id'])
+            check_response(cls.admin.update_user({'termsaccepted': 1}, cls.user_id))
+            send(cls.admin, 'POST', 'userSettings/setSetting/%s/ui_theme' % cls.user_id,
+                 data={'value': 'Overmind'})
+            tmp = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'app', 'tmp')
+            cls.directory = tempfile.mkdtemp(prefix='regression-feed-', dir=tmp)
+            os.chmod(cls.directory, 0o755)
+            manifest = os.path.join(cls.directory, 'manifest.json')
+            with open(manifest, 'w') as handle:
+                json.dump({cls.CRAFTED: {
+                    'Orgc': {'name': 'regression org', 'uuid': str(uuidlib.uuid4())},
+                    'Tag': [], 'info': 'regression feed event', 'date': '2020-01-01',
+                    'analysis': '0', 'threat_level_id': '1', 'timestamp': '1577836800'}}, handle)
+            os.chmod(manifest, 0o644)
+            added = send(cls.admin, 'POST', 'feeds/add', data={'Feed': {
+                'name': 'regression feed %s' % random(), 'provider': 'regression',
+                'url': cls.directory, 'source_format': 'misp', 'input_source': 'local',
+                'enabled': 1, 'distribution': 0}})
+            cls.feed_id = int(added['Feed']['id'])
+        except BaseException:
+            cls.tearDownClass()
+            raise
+
+    @classmethod
+    def tearDownClass(cls):
+        if cls.feed_id is not None:
+            cls.admin._prepare_request('POST', 'feeds/delete/%s' % cls.feed_id)
+        if cls.directory is not None:
+            shutil.rmtree(cls.directory, ignore_errors=True)
+        if cls.user_id is not None:
+            cls.admin._prepare_request('POST', 'admin/users/delete/%s' % cls.user_id)
+
+    def _preview(self):
+        session = requests.Session()
+        login = session.get(url + '/users/login', allow_redirects=False)
+        form = login.text[login.text.index('id="UserLoginForm"'):]
+        form = form[:form.index('</form>')]
+        fields = {}
+        for tag in re.findall(r'<input[^>]*>', form):
+            name = re.search(r'name="([^"]+)"', tag)
+            value = re.search(r'value="([^"]*)"', tag)
+            if name and value:
+                fields[name.group(1)] = html.unescape(value.group(1))
+        fields['data[User][email]'] = self.email
+        fields['data[User][password]'] = self.password
+        session.post(url + '/users/login', data=fields, allow_redirects=False)
+        response = session.get('%s/feeds/previewIndex/%s' % (url, self.feed_id), allow_redirects=False,
+                               timeout=120)
+        self.assertEqual(200, response.status_code, response.text[:200])
+        return response.text
+
+    def test_modal_action_carries_the_manifest_key_as_a_string_literal(self):
+        page = self._preview()
+        self.assertIn('checkbox-actions-wrapper', page, 'the page is not the BS5 row-actions table')
+        handlers = [html.unescape(h) for h in re.findall(r'\sonclick="([^"]*)"', page)]
+        handlers = [h for h in handlers if 'openModal' in h and 'window.__t01' in h]
+        self.assertTrue(handlers, 'no modal action carries the manifest key')
+        for handler in handlers:
+            parsed = self.HANDLER.match(handler)
+            self.assertIsNotNone(parsed, 'unexpected handler shape: %s' % handler)
+            try:
+                args = json.loads('[' + parsed.group(2) + ']')
+            except ValueError:
+                self.fail('the arguments are not JSON literals: %s' % handler)
+            self.assertTrue(args[0].endswith(self.CRAFTED), handler)
+
+class NidsObjectHeaderAndExcludeCrafted(unittest.TestCase):
+    """The NIDS export writes object values into the rule header only after validating them,
+    and exclude_crafted leaves the hand-written snort attributes out."""
+
+    INJECTED = ('tcp any any -> any any (sid:1; rev:1;)\n'
+                'pass ip any any -> any any (msg:"t05-injected"; sid:7000002; rev:1;)\n#')
+    CRAFTED = 'alert tcp any any -> any any (msg:"t05-crafted"; content:"t05"; sid:7000003; rev:1;)'
+
+    @classmethod
+    def setUpClass(cls):
+        warnings.simplefilter("ignore", ResourceWarning)
+        cls.session = requests.Session()
+        cls.session.headers.update({'Authorization': key, 'Accept': 'application/json',
+                                    'Content-Type': 'application/json'})
+        cls.event_id = None
+
+        def obj(proto, extra):
+            attributes = [{'object_relation': 'layer4-protocol', 'type': 'text', 'value': proto,
+                           'to_ids': True}]
+            for relation, type_, value in extra:
+                attributes.append({'object_relation': relation, 'type': type_, 'value': value,
+                                   'to_ids': True})
+            return {'name': 'network-connection', 'meta-category': 'network',
+                    'template_uuid': 'af16764b-f8e5-4603-9de1-de34d272f80b',
+                    'template_version': '1', 'Attribute': attributes}
+
+        event = {'Event': {
+            'info': 'regression nids object header %s' % random(), 'distribution': 0,
+            'threat_level_id': 2, 'analysis': 0,
+            'Attribute': [{'type': 'snort', 'category': 'Network activity', 'value': cls.CRAFTED,
+                           'to_ids': True}],
+            'Object': [
+                obj(cls.INJECTED, [('ip-src', 'ip-src', '192.0.2.77')]),
+                obj('tcp', [('ip-src', 'ip-src', '192.0.2.10'), ('ip-dst', 'ip-dst', '198.51.100.20'),
+                            ('dst-port', 'port', '443')]),
+            ]}}
+        try:
+            response = cls.session.post(url + '/events/add', json=event, verify=False)
+            created = check_response(response.json())
+            cls.event_id = int(created['Event']['id'])
+        except BaseException:
+            cls.tearDownClass()
+            raise
+
+    @classmethod
+    def tearDownClass(cls):
+        if cls.event_id is not None:
+            cls.session.post(url + '/events/delete/%s' % cls.event_id, verify=False)
+
+    def _export(self, endpoint, fmt, **extra):
+        body = {'returnFormat': fmt, 'eventid': self.event_id, 'published': [0, 1]}
+        body.update(extra)
+        response = self.session.post('%s/%s/restSearch' % (url, endpoint), json=body, verify=False)
+        self.assertEqual(200, response.status_code, response.text[:200])
+        return response.text
+
+    def test_injected_protocol_writes_no_extra_rule(self):
+        for fmt in ('snort', 'suricata'):
+            lines = self._export('events', fmt).splitlines()
+            self.assertEqual([], [l for l in lines if 't05-injected' in l], fmt)
+            self.assertEqual([], [l for l in lines if l.startswith('pass ')], fmt)
+
+    def test_valid_object_still_yields_its_rule(self):
+        for fmt in ('snort', 'suricata'):
+            lines = self._export('events', fmt).splitlines()
+            self.assertTrue([l for l in lines if l.startswith('alert tcp 192.0.2.10 any -> 198.51.100.20 443 ')],
+                            fmt)
+
+    def test_exclude_crafted_on_events(self):
+        for fmt in ('snort', 'suricata'):
+            self.assertIn('t05-crafted', self._export('events', fmt), fmt)
+            self.assertNotIn('t05-crafted', self._export('events', fmt, exclude_crafted=1), fmt)
+
+    def test_exclude_crafted_on_attributes(self):
+        self.assertIn('t05-crafted', self._export('attributes', 'snort'))
+        self.assertNotIn('t05-crafted', self._export('attributes', 'snort', exclude_crafted=1))
+
+
+class UserSettingDeleteSelectionHidesOthers(unittest.TestCase):
+    """The delete confirmation modal labels a setting the caller may not manage only by its id:
+    no setting name and no owner e-mail, whatever Security.disclose_user_emails says.
+
+    The label was built from the setting name and the owner's e-mail before the access check.
+    """
+    THEMED = True
+    OWN = ('homepage', {'path': '/events/index'})
+    OTHER = ('tag_numerical_value_override', {'t14:regression="x"': 5})
+
+    @classmethod
+    def setUpClass(cls):
+        warnings.simplefilter("ignore", ResourceWarning)
+        cls.admin = PyMISP(url, key)
+        cls.orgs = []
+        cls.user_ids = []
+        cls.setting_ids = []
+        try:
+            use_setting(cls, 'Security.disclose_user_emails', False)
+            role = least_privileged_role(cls.admin, 'perm_add')
+            cls.password = 'Rg%s-%sAa1!' % (random(), random())
+            made = {}
+            for label in ('victim', 'caller'):
+                org = make_org(cls.admin, 't14-%s org' % label)
+                cls.orgs.append(int(org['Organisation']['id']))
+                email = 't14-%s-%s@example.invalid' % (label, random())
+                user = send(cls.admin, 'POST', 'admin/users/add', data={
+                    'email': email, 'org_id': cls.orgs[-1], 'role_id': role,
+                    'password': cls.password, 'confirm_password': cls.password,
+                    'change_pw': 0, 'notify': 0})['User']
+                cls.user_ids.append(int(user['id']))
+                send(cls.admin, 'POST', 'admin/users/edit/%s' % user['id'],
+                     data={'termsaccepted': 1})
+                made[label] = (int(user['id']), email)
+            cls.victim_email = made['victim'][1]
+            cls.caller_email = made['caller'][1]
+            if cls.THEMED:
+                send(cls.admin, 'POST', 'userSettings/setSetting/%s/ui_theme' % made['caller'][0],
+                     data={'value': 'Overmind'})
+            cls.victim_setting = cls._store(made['victim'][0], cls.OTHER)
+            cls.caller_setting = cls._store(made['caller'][0], cls.OWN)
+        except BaseException:
+            cls.tearDownClass()
+            raise
+
+    @classmethod
+    def _store(cls, user_id, setting):
+        stored = send(cls.admin, 'POST', 'userSettings/setSetting/%s/%s' % (user_id, setting[0]),
+                      data={'value': json.dumps(setting[1])})
+        cls.setting_ids.append(int(stored['id']))
+        return int(stored['id'])
+
+    @classmethod
+    def tearDownClass(cls):
+        for user_id in cls.user_ids:
+            try:
+                listed = cls.admin._prepare_request(
+                    'GET', 'userSettings/index/user_id:%s' % user_id).json()
+                cls.setting_ids.extend(int(e['UserSetting']['id']) for e in listed
+                                       if int(e['UserSetting']['user_id']) == user_id)
+            except Exception:
+                pass
+        for setting_id in set(cls.setting_ids):
+            cls.admin._prepare_request('POST', 'userSettings/delete/%s' % setting_id)
+        for user_id in cls.user_ids:
+            cls.admin._prepare_request('POST', 'admin/users/delete/%s' % user_id)
+        for org_id in cls.orgs:
+            cls.admin._prepare_request('POST', 'admin/organisations/delete/%s' % org_id)
+
+    def _modal(self):
+        session = requests.Session()
+        login = session.get(url + '/users/login', allow_redirects=False)
+        form = login.text[login.text.index('id="UserLoginForm"'):]
+        form = form[:form.index('</form>')]
+        fields = {}
+        for tag in re.findall(r'<input[^>]*>', form):
+            name = re.search(r'name="([^"]+)"', tag)
+            value = re.search(r'value="([^"]*)"', tag)
+            if name and value:
+                fields[name.group(1)] = html.unescape(value.group(1))
+        fields['data[User][email]'] = self.caller_email
+        fields['data[User][password]'] = self.password
+        session.post(url + '/users/login', data=fields, allow_redirects=False)
+        ids = quote(json.dumps([self.caller_setting, self.victim_setting]), safe='')
+        response = session.get('%s/user_settings/deleteSelection/%s' % (url, ids),
+                               allow_redirects=False, timeout=120)
+        self.assertEqual(200, response.status_code, response.text[:200])
+        self.assertIn('cannot be deleted with your current permissions', response.text)
+        return response.text
+
+    def test_modal_does_not_name_the_other_users_setting(self):
+        page = self._modal()
+        self.assertNotIn(self.victim_email, page, "another user's e-mail is in the modal")
+        self.assertNotIn(self.OTHER[0], page, "another user's setting name is in the modal")
+        self.assertIn('<strong>#%s</strong>' % self.victim_setting, page)
+
+    def test_modal_still_labels_the_callers_own_setting(self):
+        self.assertIn('<strong>%s (%s)</strong>' % (self.OWN[0], self.caller_email), self._modal())
+
+
+class KafkaPushNeedsVisibleEvent(unittest.TestCase):
+    """POST /events/pushEventToKafka/<id> answers 404 for an event the caller cannot see.
+
+    The event was loaded without an access check, so any caller holding the Kafka
+    publish permission could trigger a republish of an event of another organisation.
+    Kafka stays disabled: a visible event gets the plain "not enabled" answer.
+    """
+
+    @classmethod
+    def setUpClass(cls):
+        warnings.simplefilter("ignore", ResourceWarning)
+        cls.admin = PyMISP(url, key)
+        cls.event_ids = []
+        cls.user_id = cls.role_id = cls.org_id = None
+        try:
+            org = make_org(cls.admin, 'kafka push org')
+            cls.org_id = int(org['Organisation']['id'])
+            role = send(cls.admin, 'POST', 'admin/roles/add', data={
+                'name': 'kafka push role %s' % random(), 'perm_auth': 1,
+                'perm_publish_kafka': 1})
+            cls.role_id = int(role['Role']['id'])
+            user = send(cls.admin, 'POST', 'admin/users/add', data={
+                'email': 'kafka-push-%s@example.invalid' % random(),
+                'org_id': cls.org_id, 'role_id': cls.role_id, 'notify': 0,
+                'termsaccepted': 1, 'change_pw': 0})['User']
+            cls.user_id = int(user['id'])
+            cls.user_key = send(cls.admin, 'POST', 'auth_keys/add/%s' % cls.user_id,
+                                data={'comment': 'kafka push'})['AuthKey']['authkey_raw']
+            for distribution in (0, 3):
+                event = MISPEvent()
+                event.info = 'kafka push %s' % random()
+                event.distribution = distribution
+                created = check_response(cls.admin.add_event(event))
+                cls.event_ids.append(int(created['Event']['id']))
+            cls.hidden, cls.visible = cls.event_ids
+        except BaseException:
+            cls.tearDownClass()
+            raise
+
+    @classmethod
+    def tearDownClass(cls):
+        for event_id in cls.event_ids:
+            cls.admin._prepare_request('POST', 'events/delete/%s' % event_id)
+        if cls.user_id:
+            cls.admin._prepare_request('POST', 'admin/users/delete/%s' % cls.user_id)
+        if cls.role_id:
+            cls.admin._prepare_request('POST', 'admin/roles/delete/%s' % cls.role_id)
+        if cls.org_id:
+            cls.admin._prepare_request('POST', 'admin/organisations/delete/%s' % cls.org_id)
+
+    def _push(self, event_id):
+        return requests.post(
+            '%s/events/pushEventToKafka/%s' % (url, event_id), data='{}',
+            headers={'Authorization': self.user_key, 'Accept': 'application/json',
+                     'Content-Type': 'application/json'}, verify=False)
+
+    def test_invisible_event_is_not_found(self):
+        response = self._push(self.hidden)
+        self.assertEqual(response.status_code, 404, response.text[:200])
+
+    def test_visible_event_reaches_the_kafka_check(self):
+        response = self._push(self.visible)
+        self.assertEqual(response.status_code, 200, response.text[:200])
 
 
 if __name__ == '__main__':

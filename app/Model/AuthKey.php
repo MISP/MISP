@@ -42,6 +42,8 @@ class AuthKey extends AppModel
     public function beforeValidate($options = array())
     {
         if (empty($this->data['AuthKey']['id'])) {
+            // The validity cap counts from here, never from a client-supplied value
+            $this->data['AuthKey']['created'] = time();
             if (empty($this->data['AuthKey']['uuid'])) {
                 $this->data['AuthKey']['uuid'] = CakeText::uuid();
             }
@@ -97,7 +99,10 @@ class AuthKey extends AppModel
             if ($expiration === false) {
                 $this->invalidate('expiration', __('Expiration must be in YYYY-MM-DD format.'));
             }
-            if ($validity && $expiration > strtotime("+$validity days", $creationTime)) {
+            // Expiring a key now or earlier is a revocation, which the cap must not block
+            if ($validity && $expiration > time() &&
+                $expiration > strtotime("+$validity days", $creationTime)
+            ) {
                 $this->invalidate('expiration', __('Maximal key validity is %s days.', $validity));
             }
             $this->data['AuthKey']['expiration'] = $expiration;

@@ -386,6 +386,24 @@
 
                 <div class="accordion-item">
                     <h2 class="accordion-header">
+                        <button class="accordion-button collapsed" data-bs-toggle="collapse" data-bs-target="#nids">
+                            Snort and Suricata specific parameters for the restSearch APIs
+                        </button>
+                    </h2>
+                    <div id="nids" class="accordion-collapse collapse">
+                        <div class="accordion-body">
+                            <ul class="list-group list-group-flush">
+                                <li class="list-group-item">
+                                    <span class="fw-bold text-primary">exclude_crafted</span>:
+                                    <?php echo __('Snort and Suricata only, leave out the rules contributors wrote themselves (snort attributes) and keep only the rules MISP generates from indicators.'); ?>
+                                </li>
+                            </ul>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="accordion-item">
+                    <h2 class="accordion-header">
                         <button class="accordion-button collapsed" data-bs-toggle="collapse" data-bs-target="#rpz">
                             RPZ specific parameters for the restSearch APIs
                         </button>

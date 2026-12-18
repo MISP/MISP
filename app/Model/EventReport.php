@@ -1,5 +1,6 @@
 <?php
 App::uses('AppModel', 'Model');
+App::uses('Tag', 'Model');
 App::uses('SyncTool', 'Tools');
 App::uses('MISPElementHTMLFormatterTool', 'Tools');
 App::uses('Folder', 'Utility');
@@ -1848,6 +1849,9 @@ class EventReport extends AppModel
 
     public function attachTagsAfterReplacements($user, $replacedContext, $eventId)
     {
+        if (!Tag::userCanAttachTags($user)) {
+            return;
+        }
         $this->EventTag = ClassRegistry::init('EventTag');
         foreach ($replacedContext as $rawText => $tagNames) {
             // Replace with first one until a better strategy is found

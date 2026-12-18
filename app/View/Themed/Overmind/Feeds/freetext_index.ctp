@@ -123,7 +123,7 @@ $fields = [
                 'type' => 'js',
                 'label' => __('Fetch this value'),
                 'icon' => 'circle-arrow-down',
-                'onclick' => "freetextFetchRow('%id%');",
+                'onclick' => 'freetextFetchRow(%id%);',
             ],
         ],
     ],

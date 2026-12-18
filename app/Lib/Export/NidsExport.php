@@ -18,12 +18,19 @@ abstract class NidsExport
 
     public function handler($data, $options = array())
     {
+        $excludeCrafted = !empty($options['filters']['exclude_crafted']);
         if ($options['scope'] === 'Attribute') {
+            if ($excludeCrafted && $data['Attribute']['type'] === 'snort') {
+                return '';
+            }
             $this->export(
                 array($data),
                 $options['user']['nids_sid']
             );
         } else if ($options['scope'] === 'Event') {
+            if ($excludeCrafted) {
+                $data = self::withoutCraftedRules($data);
+            }
             if (!empty($data['EventTag'])) {
                 $data['Event']['EventTag'] = $data['EventTag'];
             }
@@ -35,6 +42,25 @@ abstract class NidsExport
             }
         }
         return '';
+    }
+
+    // exclude_crafted: only the rules MISP generates, none a contributor wrote (snort attributes)
+    private static function withoutCraftedRules(array $event)
+    {
+        $generated = function (array $attributes) {
+            return array_values(array_filter($attributes, function ($attribute) {
+                return $attribute['type'] !== 'snort';
+            }));
+        };
+        if (!empty($event['Attribute'])) {
+            $event['Attribute'] = $generated($event['Attribute']);
+        }
+        foreach ($event['Object'] ?? [] as $k => $object) {
+            if (!empty($object['Attribute'])) {
+                $event['Object'][$k]['Attribute'] = $generated($object['Attribute']);
+            }
+        }
+        return $event;
     }
 
     private function convertFromEventFormat($attributes, $event, $options = array())
@@ -230,34 +256,21 @@ abstract class NidsExport
 
     protected function networkConnectionRule($ruleFormat, $object, &$sid)
     {
-        $attributes = NidsExport::getObjectAttributes($object);
-        
-        if (!array_key_exists('layer4-protocol', $attributes)) {
-            $attributes['layer4-protocol'] = 'ip';  // If layer-4 protocol is unknown, we roll-back to layer-3 ('ip')
+        $header = self::objectRuleHeader(NidsExport::getObjectAttributes($object), 'layer4-protocol');
+        if ($header === null) {
+            return;
         }
-        if (!array_key_exists('ip-src', $attributes)) {
-            $attributes['ip-src'] = '$HOME_NET';    // If ip-src is unknown, we roll-back to $HOME_NET
-        }
-        if (!array_key_exists('ip-dst', $attributes)) {
-            $attributes['ip-dst'] = '$HOME_NET';    // If ip-dst is unknown, we roll-back to $HOME_NET
-        }
-        if (!array_key_exists('src-port', $attributes)) {
-            $attributes['src-port'] = 'any';    // If src-port is unknown, we roll-back to 'any'
-        }
-        if (!array_key_exists('dst-port', $attributes)) {
-            $attributes['dst-port'] = 'any';    // If dst-port is unknown, we roll-back to 'any'
-        }
-
+        list($protocol, $srcIp, $srcPort, $dstIp, $dstPort) = $header;
         $this->rules[] = sprintf(
             $ruleFormat,
             false,
-            $attributes['layer4-protocol'],                     // proto
-            $attributes['ip-src'],                              // src_ip
-            $attributes['src-port'],                            // src_port
+            $protocol,                                          // proto
+            $srcIp,                                             // src_ip
+            $srcPort,                                           // src_port
             '->',                                               // direction
-            $attributes['ip-dst'],                              // dst_ip
-            $attributes['dst-port'],                            // dst_port
-            'Network connection between ' . self::escapeMsgArg($attributes['ip-src']) . ' and ' . self::escapeMsgArg($attributes['ip-dst']),        // msg
+            $dstIp,                                             // dst_ip
+            $dstPort,                                           // dst_port
+            'Network connection between ' . self::escapeMsgArg($srcIp) . ' and ' . self::escapeMsgArg($dstIp), // msg
             '',                                                 // rule_content
             '',                                                 // tag
             $sid,                                               // sid
@@ -267,39 +280,71 @@ abstract class NidsExport
 
     protected function ddosRule($ruleFormat, $object, &$sid)
     {
-        $attributes = NidsExport::getObjectAttributes($object);
-        
-        if(!array_key_exists('protocol', $attributes)){
-            $attributes['protocol'] = 'ip'; // If protocol is unknown, we roll-back to 'ip'
+        $header = self::objectRuleHeader(NidsExport::getObjectAttributes($object), 'protocol');
+        if ($header === null) {
+            return;
         }
-        if(!array_key_exists('ip-src', $attributes)){
-            $attributes['ip-src'] = '$HOME_NET';    // If ip-src is unknown, we roll-back to $HOME_NET
-        }
-        if(!array_key_exists('ip-dst', $attributes)){
-            $attributes['ip-dst'] = '$HOME_NET';    // If ip-dst is unknown, we roll-back to $HOME_NET
-        }
-        if(!array_key_exists('src-port', $attributes)){
-            $attributes['src-port'] = 'any';    // If src-port is unknown, we roll-back to 'any'
-        }
-        if(!array_key_exists('dst-port', $attributes)){
-            $attributes['dst-port'] = 'any';    // If dst-port is unknown, we roll-back to 'any'
-        }
-
+        list($protocol, $srcIp, $srcPort, $dstIp, $dstPort) = $header;
         $this->rules[] = sprintf(
             $ruleFormat,
             false,
-            $attributes['protocol'],                            // proto
-            $attributes['ip-src'],                              // src_ip
-            $attributes['src-port'],                            // src_port
+            $protocol,                                          // proto
+            $srcIp,                                             // src_ip
+            $srcPort,                                           // src_port
             '->',                                               // direction
-            $attributes['ip-dst'],                              // dst_ip
-            $attributes['dst-port'],                            // dst_port
-            'DDOS attack detected between ' . self::escapeMsgArg($attributes['ip-src']) . ' and ' . self::escapeMsgArg($attributes['ip-dst']),      // msg
+            $dstIp,                                             // dst_ip
+            $dstPort,                                           // dst_port
+            'DDOS attack detected between ' . self::escapeMsgArg($srcIp) . ' and ' . self::escapeMsgArg($dstIp), // msg
             '',                                                 // rule_content
             '',                                                 // tag
             $sid,                                               // sid
             1                                                   // rev
             );
+    }
+
+    /**
+     * Protocol, source ip and port, destination ip and port of an object's rule; null when
+     * a value fails its check, as a raw value could end the header and add rules of its own.
+     */
+    protected static function objectRuleHeader(array $attributes, $protocolRelation)
+    {
+        $protocol = strtolower((string)($attributes[$protocolRelation] ?? 'ip'));
+        if (!in_array($protocol, ['ip', 'tcp', 'udp', 'icmp'], true)) {
+            return null;
+        }
+        $header = [$protocol];
+        $defaults = ['ip-src' => '$HOME_NET', 'src-port' => 'any', 'ip-dst' => '$HOME_NET', 'dst-port' => 'any'];
+        foreach ($defaults as $relation => $default) {
+            if (!array_key_exists($relation, $attributes)) {
+                $header[] = $default;
+                continue;
+            }
+            $value = (string)$attributes[$relation];
+            $valid = substr($relation, -4) === 'port' ? self::isPort($value) : self::isIpOrCidr($value);
+            if (!$valid) {
+                return null;
+            }
+            $header[] = $value;
+        }
+        return $header;
+    }
+
+    protected static function isPort($value)
+    {
+        return ctype_digit($value) && strlen($value) <= 5 && (int)$value <= 65535;
+    }
+
+    protected static function isIpOrCidr($value)
+    {
+        $parts = explode('/', $value, 2);
+        if (filter_var($parts[0], FILTER_VALIDATE_IP) === false) {
+            return false;
+        }
+        if (!isset($parts[1])) {
+            return true;
+        }
+        $bits = strpos($parts[0], ':') === false ? 32 : 128;
+        return ctype_digit($parts[1]) && strlen($parts[1]) <= 3 && (int)$parts[1] <= $bits;
     }
 
     protected static function getObjectAttributes($object)
