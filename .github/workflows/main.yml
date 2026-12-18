@@ -675,6 +675,14 @@ jobs:
           popd
           python tools/misp-feed/validate.py
 
+      # GET-only walk of the UI as a plain user, then a site admin; logs in by form
+      - name: "Run tests: UI crawl"
+        timeout-minutes: 10
+        run: |
+          echo "$(date +%s) UI crawl" >> /tmp/ci-suite-marks
+          . ./venv/bin/activate
+          MISP_URL=http://$HOST MISP_KEY=$AUTH python tests/crawl_ui.py --depth 1
+
       # Deliberately after the other suites: this switches the instance to
       # LDAP authentication, which changes how every subsequent form login
       # behaves. Nothing after this point logs in through the web form.
