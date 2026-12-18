@@ -658,6 +658,33 @@ class UsersController extends AppController
             $users = $this->paginate();
         }
         $this->set('users', $users);
+        $this->set('userKeyCounts', $this->__liveKeyCountsByUser(Hash::extract($users, '{n}.User.id')));
+    }
+
+    /**
+     * @param array $userIds
+     * @return array user id => auth keys that have not expired
+     */
+    private function __liveKeyCountsByUser(array $userIds)
+    {
+        if (empty($userIds)) {
+            return [];
+        }
+        $this->loadModel('AuthKey');
+        $counts = array_fill_keys(array_map('intval', $userIds), 0);
+        $rows = $this->AuthKey->find('all', [
+            'recursive' => -1,
+            'fields' => ['AuthKey.user_id', 'COUNT(AuthKey.id) AS key_count'],
+            'conditions' => [
+                'AuthKey.user_id' => $userIds,
+                'OR' => ['AuthKey.expiration' => 0, 'AuthKey.expiration >' => time()],
+            ],
+            'group' => ['AuthKey.user_id'],
+        ]);
+        foreach ($rows as $row) {
+            $counts[(int)$row['AuthKey']['user_id']] = (int)$row[0]['key_count'];
+        }
+        return $counts;
     }
 
     public function admin_filterUserIndex()
@@ -2311,6 +2338,12 @@ class UsersController extends AppController
         $user_id = $user['id'];
 
         if ($this->request->is('post') && isset($this->request->data['User']['otp'])) {
+            // Per account as in otp(): many source addresses must not share out guesses at one code
+            if (!$this->Bruteforce->claimOtpAttempt($user_id)) {
+                $redis->del('misp:otp:' . $user_id);
+                $expire = Configure::check('SecureAuth.expire') ? Configure::read('SecureAuth.expire') : 300;
+                throw new ForbiddenException('You have reached the maximum number of login attempts. Please wait ' . $expire . ' seconds and try again.');
+            }
             $submitted_otp = $this->request->data['User']['otp'];
             $stored_otp = $redis->get('misp:otp:' . $user_id);
             if (
@@ -2318,6 +2351,7 @@ class UsersController extends AppController
                 // only the request whose delete removed the code may use it
                 $redis->del('misp:otp:' . $user_id) === 1
             ) {
+                $this->Bruteforce->clearOtpAttempts($user_id);
                 $this->Session->delete('email_otp_user');
                 // We login the user with CakePHP
                 $this->Auth->login($user);
@@ -2477,7 +2511,8 @@ class UsersController extends AppController
             $month = 12 + $month;
         }
         // Some additional statistics
-        $this_month = strtotime('first day of this month');
+        $this_month = strtotime('first day of this month 00:00:00');
+        $this_month_date = date('Y-m-d H:i:s', $this_month);
         $stats['event_count'] = $this->User->Event->find('count', array('recursive' => -1));
         $stats['event_count_month'] = $this->User->Event->find('count', array('conditions' => array('Event.timestamp >' => $this_month), 'recursive' => -1));
 
@@ -2495,9 +2530,9 @@ class UsersController extends AppController
         $stats['analyst_data_count'] = $this->Note->find('count', array('recursive' => -1)) +
             $this->Opinion->find('count', array('recursive' => -1)) +
             $this->Relationship->find('count', array('recursive' => -1));
-        $stats['analyst_data_count_month'] = $this->Note->find('count', array('conditions' => array('Note.modified >' => $this_month), 'recursive' => -1)) +
-            $this->Opinion->find('count', array('conditions' => array('Opinion.modified >' => $this_month), 'recursive' => -1)) +
-            $this->Relationship->find('count', array('conditions' => array('Relationship.modified >' => $this_month), 'recursive' => -1));
+        $stats['analyst_data_count_month'] = $this->Note->find('count', array('conditions' => array('Note.modified >' => $this_month_date), 'recursive' => -1)) +
+            $this->Opinion->find('count', array('conditions' => array('Opinion.modified >' => $this_month_date), 'recursive' => -1)) +
+            $this->Relationship->find('count', array('conditions' => array('Relationship.modified >' => $this_month_date), 'recursive' => -1));
 
         $stats['eventreport_count'] = $this->User->Event->EventReport->find('count', array('conditions' => array('EventReport.deleted' => 0), 'recursive' => -1));
         $stats['eventreport_count_month'] = $this->User->Event->EventReport->find('count', array('conditions' => array('EventReport.timestamp >' => $this_month, 'EventReport.deleted' => 0), 'recursive' => -1));
@@ -2611,21 +2646,25 @@ class UsersController extends AppController
             'group' => 'User.org_id',
             'conditions' => array('User.org_id' => array_keys($orgs)),
             'recursive' => -1,
-            'fields' => array('org_id', 'count(*)')
+            'fields' => array('org_id', 'COUNT(*) AS user_count')
         ));
         foreach ($users as $user) {
-            $orgs[$user['User']['org_id']]['userCount'] = $user[0]['count(*)'];
+            $orgs[$user['User']['org_id']]['userCount'] = $user[0]['user_count'];
         }
         unset($users);
         $events = $this->User->Event->find('all', array(
             'group' => 'Event.orgc_id',
             'conditions' => array('Event.orgc_id' => array_keys($orgs)),
             'recursive' => -1,
-            'fields' => array('Event.orgc_id', 'count(*)', 'sum(Event.attribute_count) as attributeCount')
+            'fields' => array(
+                'Event.orgc_id',
+                'COUNT(*) AS event_count',
+                'SUM(Event.attribute_count) AS attribute_count',
+            ),
         ));
         foreach ($events as $event) {
-            $orgs[$event['Event']['orgc_id']]['eventCount'] = $event[0]['count(*)'];
-            $orgs[$event['Event']['orgc_id']]['attributeCount'] = $event[0]['attributeCount'];
+            $orgs[$event['Event']['orgc_id']]['eventCount'] = $event[0]['event_count'];
+            $orgs[$event['Event']['orgc_id']]['attributeCount'] = $event[0]['attribute_count'];
             $orgs[$event['Event']['orgc_id']]['orgActivity'] = $this->User->getOrgActivity($event['Event']['orgc_id'], array('event_timestamp' => '365d'));
         }
         unset($events);
@@ -3985,16 +4024,21 @@ class UsersController extends AppController
 
     public function admin_destroy($id = null)
     {
-        $conditionFields = ['id', 'email'];
         $params = $this->IndexFilter->harvestParameters(['id', 'email']);
         if (!empty($id)) {
             $params['id'] = $id;
         }
         $conditions = [];
-        foreach ($conditionFields as $conditionField) {
-            if (!empty($params[$conditionField])) {
-                $conditions[$conditionField . ' LIKE'] = $params[$conditionField];
+        if (!empty($params['id'])) {
+            foreach ((array)$params['id'] as $userId) {
+                if (!ctype_digit((string)$userId)) {
+                    throw new NotFoundException(__('Invalid user.'));
+                }
             }
+            $conditions['User.id'] = $params['id'];
+        }
+        if (!empty($params['email'])) {
+            $conditions['User.email LIKE'] = $params['email'];
         }
         if (!empty($conditions)) {
             $userIds = $this->User->find('list', [

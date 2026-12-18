@@ -34,6 +34,11 @@ class CryptoFlowRenderer extends ValueRendererBase
         'cryptocurrency-transaction',
     );
 
+    public $modules = array(
+        'blockchair', 'btc_steroids', 'etherscan', 'ransomlook_wallet',
+        'sochain',
+    );
+
     public $compact = 'Values/Renderers/crypto_flow_compact';
 
     public $full = 'Values/Renderers/crypto_flow_full';

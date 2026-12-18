@@ -1,8 +1,8 @@
 /* Analyst data indexes (Overmind), card view (Elements/AnalystData/index_card):
-   the events index's card (events-index-cards.css) and grid, as tall as what
+   the events index's card (index-cards.css) and grid, as tall as what
    the record says. --adk-c is the kind's colour. */
 
-/* events-index-cards.css may load again further down the page (a target's
+/* index-cards.css may load again further down the page (a target's
    event peek), hence the doubled class. */
 .dk-card.adk-card {
     height: 100%;

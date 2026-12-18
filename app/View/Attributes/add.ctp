@@ -345,6 +345,12 @@ window.notice_list_triggers  = <?= $notice_list_triggers ?>;
 window.category_type_mapping = <?= json_encode(array_map(function (array $v) {
     return $v['types'];
 }, $categoryDefinitions)) ?>;
+window.category_descriptions = <?= json_encode(array_map(function (array $v) {
+    return $v['desc'] ?? '';
+}, $categoryDefinitions), JSON_HEX_TAG | JSON_HEX_AMP) ?>;
+window.type_descriptions = <?= json_encode(array_map(function (array $v) {
+    return $v['desc'] ?? '';
+}, $typeDefinitions), JSON_HEX_TAG | JSON_HEX_AMP) ?>;
 
 var _dist   = <?= (int)$currentDist ?>;
 var _isEdit = <?= $isEdit ? 'true' : 'false' ?>;

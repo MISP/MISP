@@ -76,8 +76,8 @@ $clamp = $primer['clamp'];
                 . ' organisations: those that flag the value for detection'
                 . ' against those that call it a false positive. Raising a'
                 . ' weight here does not outvote them.')) ?></p>
-            <p><?= h(__('The four rows marked')) ?>
-                <span class="pill t-missing"><?= h(__('reads the value'))
+            <p><?= h(__('The rows marked')) ?>
+                <span class="pill t-missing"><?= h(__('argues harmful or harmless'))
                 ?></span>
                 <?= h(__('are about that question rather than about the'
                     . ' record, so their points are kept out of the signal'

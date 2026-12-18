@@ -174,9 +174,10 @@ class CRUDComponent extends Component
         $this->Controller->set('entity', $data);
     }
 
-    public function edit(int $id, array $params = [])
+    public function edit($id, array $params = [])
     {
         $modelName = $this->Controller->modelClass;
+        $id = $this->__id($id);
         if (empty($id)) {
             throw new NotFoundException(__('Invalid %s.', $modelName));
         }
@@ -266,9 +267,10 @@ class CRUDComponent extends Component
         $this->Controller->set('entity', $data);
     }
 
-    public function view(int $id, array $params = [])
+    public function view($id, array $params = [])
     {
         $modelName = $this->Controller->modelClass;
+        $id = $this->__id($id);
         if (empty($id)) {
             throw new NotFoundException(__('Invalid %s.', $modelName));
         }
@@ -296,10 +298,11 @@ class CRUDComponent extends Component
         }
     }
 
-    public function delete(int $id, array $params = [])
+    public function delete($id, array $params = [])
     {
         $this->prepareResponse();
         $modelName = $this->Controller->modelClass;
+        $id = $this->__id($id);
         if (empty($id)) {
             throw new NotFoundException(__('Invalid %s.', $modelName));
         }
@@ -394,6 +397,21 @@ class CRUDComponent extends Component
      * @param string $field
      * @return string
      */
+    /**
+     * An id straight from the URL: anything but an integer is a missing record, not a TypeError.
+     *
+     * @param mixed $id
+     * @return int
+     * @throws NotFoundException
+     */
+    private function __id($id)
+    {
+        if (is_int($id) || (is_string($id) && preg_match('/^-?\d+$/', $id))) {
+            return (int)$id;
+        }
+        throw new NotFoundException(__('Invalid %s.', $this->Controller->modelClass));
+    }
+
     private function __qualifyField($field)
     {
         if (strpos($field, '.') !== false) {
@@ -529,6 +547,9 @@ class CRUDComponent extends Component
                 }
                 if ($Model->delete($itemId)) {
                     $successes[] = $cid;
+                    if (isset($options['afterDelete']) && is_callable($options['afterDelete'])) {
+                        call_user_func($options['afterDelete'], $item);
+                    }
                 } else {
                     $fails[] = $cid;
                 }

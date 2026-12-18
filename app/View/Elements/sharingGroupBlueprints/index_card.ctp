@@ -2,7 +2,7 @@
 /*
  * One blueprint in the card view of the sharing group blueprints index, wired
  * in through `card_element` (see genericElementsBS5/IndexTable/index_card).
- * Built on the events index's card (events-index-cards.css); its rules, the
+ * Built on the events index's card (index-cards.css); its rules, the
  * organisations they select, the group it keeps and the next run use the
  * table's own elements. $blueprintFacts comes from
  * SharingGroupBlueprintsController::index().

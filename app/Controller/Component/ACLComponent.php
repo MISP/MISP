@@ -214,6 +214,8 @@ class ACLComponent extends Component
         ],
         'correlations' => [
             'eventCorrelations' => ['*'],
+            'excludeOverCorrelations' => [],
+            'excludeTopCorrelations' => [],
             'generateOccurrences' => [],
             'generateTopCorrelations' => [],
             'overCorrelations' => [],
@@ -619,6 +621,7 @@ class ACLComponent extends Component
         'galaxyClusterRelations' => array(
             'add' => array('perm_galaxy_editor'),
             'delete' => array('perm_galaxy_editor'),
+            'deleteSelection' => array('perm_galaxy_editor'),
             'edit' => array('perm_galaxy_editor'),
             'index' => array('*'),
             'view' => array('*'),
@@ -684,6 +687,7 @@ class ACLComponent extends Component
             'toggleEnable' => array(),
             'update' => array(),
             'view' => array('*'),
+            'notices' => array('*'),
             'preview_entries' => array('*')
         ),
         'objects' => array(
@@ -694,6 +698,7 @@ class ACLComponent extends Component
             'get_row' => array('perm_add'),
             'index' => array('*'),
             'indexCard' => array('*'),
+            'peek' => ['*'],
             'queryDescribe' => array('perm_complex_query'),
             'editField' => array('perm_add'),
             'fetchEditForm' => array('perm_add'),
@@ -703,6 +708,7 @@ class ACLComponent extends Component
             'restSearch' => array('*'),
             'surroundings' => ['*'],
             'proposeObjectsFromAttributes' => array('*'),
+            'preview' => array('perm_add'),
             'similar_objects' => array('perm_add'),
             'view' => array('*'),
             'viewAnalystData' => ['*'],
@@ -792,6 +798,7 @@ class ACLComponent extends Component
         ),
         'servers' => array(
             'add' => array(),
+            'aiConnectorGuide' => array(),
             'aiDryRun' => array(),
             'dbSchemaDiagnostic' => array(),
             'dbConfiguration' => array(),
@@ -1129,6 +1136,7 @@ class ACLComponent extends Component
             'viewExternal' => array('*'),
             'viewVerdict' => array('*'),
             'viewVerdictAside' => array('*'),
+            'viewEnrichmentBreakdown' => array('*'),
             // The five content tabs. Listed here rather than per tab phase
             // so a tab lands as one controller-plus-element change: an
             // action missing from this list is a 403 behind a spinner that

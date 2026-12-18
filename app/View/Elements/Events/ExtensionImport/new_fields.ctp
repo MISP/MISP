@@ -58,18 +58,14 @@ $sharingGroupId = $new['sharing_group_id'] ?? (empty($sgs) ? null : array_key_fi
 <template data-extension-import-fields>
     <div class="eei-nf">
         <div class="eei-nf-info ov-form-group" data-nf="info">
-            <?= $this->element('genericElementsBS5/Forms/section_label', [
-                'accent' => 'primary',
-                'label' => __('Event Info'),
-                'required' => true,
-                'for' => 'eeiNfInfo',
-            ]) ?>
-            <?= $this->Form->textarea('ExtensionImport.info', [
-                'class' => 'ov-form-line',
-                'rows' => 1,
+            <?= $this->element('genericElementsBS5/Forms/title_field', [
+                'field' => 'ExtensionImport.info',
                 'id' => 'eeiNfInfo',
+                'label' => __('Event Info'),
+                'type' => 'textarea',
+                'placeholder' => __('Describe the threat event in precise terms…'),
                 'value' => $new['info'],
-                'data-f' => 'info',
+                'inputAttrs' => ['data-f' => 'info'],
             ]) ?>
         </div>
 

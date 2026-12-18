@@ -1,4 +1,5 @@
 <?php
+App::uses('EventCardTool', 'Tools/EventOverview');
 
 $this->set('headerTitle', __('User settings'));
 $this->set('headerDescription', __('Manage the individual user settings.'));
@@ -20,6 +21,10 @@ $settingIsManageable = function (array $row) {
     return !empty($row['UserSetting']['_canDelete']);
 };
 
+// The admin view of a user is the one an org admin may open for its org's users
+$userUrl = $baseurl . (!empty($isSiteAdmin) || !empty($me['Role']['perm_admin']) ? '/admin/users/view/%id%' : '/users/view/%id%');
+$sp = $this->UserSettingProfile;
+
 $fields = [
     [
         'element' => 'checkbox',
@@ -32,61 +37,47 @@ $fields = [
         'data_path' => 'UserSetting.id',
         'element' => 'id',
         'url' => '#',
-        'card_section' => 'top',
-        'display_in' => ['table', 'card'],
+        'display_in' => ['table'],
+    ],
+    [
+        'name' => __('Setting'),
+        'sort' => 'UserSetting.setting',
+        'element' => 'custom',
+        'function' => function (array $row) use ($sp, $settingDescriptions) {
+            $setting = $row['UserSetting'];
+            $name = (string)($setting['setting'] ?? '');
+            $label = $sp->label($name);
+            $description = $settingDescriptions[$name] ?? '';
+            $states = $sp->states($setting);
+            return sprintf(
+                '<div class="ust-set-cell%s"><span class="ust-set-line"><code class="ust-key" title="%s">%s</code>%s</span>%s</div>',
+                empty($setting['_internal']) ? '' : ' is-internal',
+                h($label),
+                h($name),
+                $states === '' ? '' : '<span class="ust-flags">' . $states . '</span>',
+                $description === '' ? '' : '<span class="ust-desc" title="' . h($description) . '">' . h($description) . '</span>'
+            );
+        },
+        'display_in' => ['table'],
     ],
     [
         'name' => __('User'),
         'sort' => 'User.email',
-        'element' => 'custom',
-        'function' => function (array $row) {
-            $email = $row['User']['email'] ?? '';
-            if ($email === '') {
-                return '<span class="text-muted">&mdash;</span>';
-            }
-            $roleBadge = $this->element('genericElementsBS5/IndexTable/Fields/role', [
-                'row' => $row,
-                'field' => ['data_path' => 'User.Role', 'icon_only' => true],
-            ]);
-            return '<span class="d-inline-flex align-items-center gap-2">'
-                . $roleBadge
-                . '<span class="fw-semibold">' . h($email) . '</span>'
-                . '</span>';
-        },
+        'data_path' => 'User',
+        'element' => 'user_identity',
+        'url' => $userUrl,
+        'states' => false,
         'requirement' => empty($scopedUserId),
-        'card_section' => 'attribute',
-        'display_in' => ['table', 'card'],
+        'display_in' => ['table'],
     ],
     [
         'name' => __('Organisation'),
         'sort' => 'User.org_id',
         'data_path' => 'User.Organisation',
         'element' => 'organisation',
+        'org_title' => '%s',
         'requirement' => empty($scopedUserId),
-        'card_section' => 'meta',
-        'display_in' => ['table', 'card'],
-    ],
-    [
-        'name' => __('Setting'),
-        'sort' => 'UserSetting.setting',
-        'element' => 'custom',
-        'function' => function (array $row) use ($settingDescriptions) {
-            $setting = $row['UserSetting']['setting'] ?? '';
-            $description = $settingDescriptions[$setting] ?? '';
-            $nameClass = 'font-monospace small text-accent text-nowrap';
-            if ($description === '') {
-                return '<span class="' . $nameClass . '">' . h($setting) . '</span>';
-            }
-            return '<span class="d-inline-flex align-items-center gap-2 rounded-1 focus-ring ' . $nameClass . '"'
-                . ' tabindex="0" data-bs-toggle="tooltip" data-bs-placement="top"'
-                . ' title="' . h($description) . '">'
-                . '<span class="text-decoration-none link-underline-primary'
-                . ' link-underline-opacity-50 link-offset-1">' . h($setting) . '</span>'
-                . '<i class="fas fa-circle-info text-body-secondary" aria-hidden="true"></i>'
-                . '</span>';
-        },
-        'card_section' => 'title',
-        'display_in' => ['table', 'card'],
+        'display_in' => ['table'],
     ],
     [
         'name' => __('Value'),
@@ -96,20 +87,30 @@ $fields = [
                 'value' => $row['UserSetting']['value'] ?? null,
             ]);
         },
-        'card_section' => 'links',
-        'display_in' => ['table', 'card'],
+        'display_in' => ['table'],
     ],
     [
-        'name' => __('Restricted to'),
-        'data_path' => 'UserSetting.restricted',
-        'element' => 'restricted_to',
-        'card_section' => 'meta',
-        'display_in' => ['table', 'card'],
+        'name' => __('Modified'),
+        'sort' => 'UserSetting.timestamp',
+        'element' => 'custom',
+        'function' => function (array $row) {
+            $modified = (int)($row['UserSetting']['timestamp'] ?? 0);
+            if ($modified === 0) {
+                return '<span class="dk-none">&mdash;</span>';
+            }
+            return sprintf(
+                '<span class="ust-when" title="%s">%s</span>',
+                h(__('Last modified on %s', date('Y-m-d H:i', $modified))),
+                h(EventCardTool::ago($modified, time()))
+            );
+        },
+        'display_in' => ['table'],
     ],
     [
         'name' => __('Actions'),
         'element' => 'row_actions',
         'data_path' => 'UserSetting.id',
+        'card_section' => 'extra',
         'actions' => [
             [
                 'type' => 'modal',
@@ -172,11 +173,22 @@ if (empty($scopedUserId)) {
     ];
 }
 
+echo $this->element('genericElements/assetLoader', [
+    'css' => ['index-cards', 'user-identity', 'user-settings-index'],
+    'js' => ['events-index-cards'],
+]);
+// The events index's cards and grid (index-cards.css) hang off .dk-index
+echo '<div class="dk-index ust-index">';
 echo $this->element('genericElementsBS5/IndexTable/scaffold', [
     'scaffold_data' => [
         'data' => [
             'data' => $data,
-            'cards_per_row' => ['' => 1, 'lg' => 2, 'xxxxl' => 3],
+            'card_element' => 'UserSettings/index_card',
+            'card_params' => [
+                'showUser' => empty($scopedUserId),
+                'userUrl' => $userUrl,
+                'descriptions' => $settingDescriptions,
+            ],
             'paginatorOptions' => ['url' => $paginatorUrl],
             'filter_bar' => [
                 'pull' => 'right',
@@ -189,3 +201,4 @@ echo $this->element('genericElementsBS5/IndexTable/scaffold', [
     ],
     'item_url' => '/user_settings',
 ]);
+echo '</div>';

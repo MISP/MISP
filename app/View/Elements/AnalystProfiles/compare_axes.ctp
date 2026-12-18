@@ -9,10 +9,13 @@
  * @var array $detail The diff, ValueVerdictDiffTool
  * @var array|null $dates The value's dates, for the relevance clock
  * @var int|null $lastSighting
+ * @var array|null $sides What to call the two columns, `was` and `now`
  */
 App::uses('ValueRelevanceTool', 'Tools/ValueIntelligence');
 
 $axes = $detail['axes'];
+$sides = isset($sides) ? $sides
+    : array('was' => __('in force'), 'now' => __('candidate'));
 $runway = $axes['relevance']['runway'] ?? null;
 $or = function ($value, $fallback) {
     return $value === null ? $fallback : $value;
@@ -53,8 +56,8 @@ $rule = $axes['rule']['after'];
         <i class="fas fa-<?= $changes === 0 ? 'equals' : 'arrow-right-arrow-left' ?>" aria-hidden="true"></i>
         <span class="ap-cmp-card-t">
             <?php if ($changes === 0): ?>
-                <b><?= h(__('Same verdict.')) ?></b> <?= h(__('The candidate reads this'
-                    . ' value the way the profile in force does.')) ?>
+                <b><?= h(__('Same verdict.')) ?></b> <?= h(__('Both read this value'
+                    . ' the same way.')) ?>
             <?php else: ?>
                 <b><?= h(sprintf(__n('%s reading of 3 changes.',
                     '%s readings of 3 change.', $changes), $changes)) ?></b>
@@ -71,7 +74,7 @@ $rule = $axes['rule']['after'];
                         <span class="ap-cmp-flag"><?= h($tile['changed']
                             ? __('changes') : __('same')) ?></span>
                     </div>
-                    <?php foreach (array('was' => __('in force'), 'now' => __('candidate')) as $side => $who): ?>
+                    <?php foreach ($sides as $side => $who): ?>
                         <div class="ap-cmp-line is-<?= $side ?>">
                             <span class="ap-key-dot" aria-hidden="true"></span>
                             <span class="who"><?= h($who) ?></span>

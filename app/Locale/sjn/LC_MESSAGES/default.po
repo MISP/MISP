@@ -3921,8 +3921,8 @@ msgid "Invalid event template id."
 msgstr "ID ledhrim cened ú-vaen."
 
 #: Controller/EventTemplatesController.php:1484
-msgid "Event templating is unavailable on this instance because the following PHP package(s) are not installed: %s. Ask your MISP administrator to run `cd app && composer install` on the MISP host."
-msgstr "Ledhrim cened law pelir ne i bar sin, an i parf PHP nuin law ne: %s. Tir ia i ardhon MISP nor `cd app && composer install` ne i tîr-ethir MISP."
+msgid "Event templating is unavailable on this instance because the following PHP package(s) are not installed: %s. Ask your MISP administrator to run `cd app && composer update --no-dev` on the MISP host."
+msgstr "Ledhrim cened law pelir ne i bar sin, an i parf PHP nuin law ne: %s. Tir ia i ardhon MISP nor `cd app && composer update --no-dev` ne i tîr-ethir MISP."
 
 #: Controller/EventTemplatesController.php:1501
 msgid "Event templating unavailable"

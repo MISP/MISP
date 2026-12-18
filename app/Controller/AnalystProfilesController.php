@@ -3,10 +3,12 @@ App::uses('AppController', 'Controller');
 App::uses('ValueUrlTool', 'Tools/ValueIntelligence');
 App::uses('AnalystProfileFormTool', 'Tools/AnalystProfile');
 App::uses('ModuleCredentials', 'Tools/AnalystProfile');
+App::uses('ModuleTopics', 'Tools');
 App::uses('OrgGradeTool', 'Tools/AnalystProfile');
 App::uses('ValueSignalLoader', 'Tools/ValueIntelligence');
 App::uses('ValueVerdictTool', 'Tools/ValueIntelligence');
 App::uses('ValueVerdictDiffTool', 'Tools/ValueIntelligence');
+App::uses('ValueRendererTool', 'Tools/ValueIntelligence');
 App::uses('ValueExclusionTool', 'Tools/ValueIntelligence');
 App::uses('ValueEnrichmentTool', 'Tools/ValueIntelligence');
 App::uses('IndexCardsTool', 'Tools/AnalystProfile');
@@ -1614,8 +1616,8 @@ class AnalystProfilesController extends AppController
     }
 
     /**
-     * What a candidate profile would do to a value, beside what the
-     * profile in force does to it.
+     * What a candidate profile would do to a value, beside what another
+     * profile does to it.
      *
      * **It computes and it does not save.** The candidate arrives as
      * `parameters_json` or as a section form merged over the stored
@@ -1623,6 +1625,12 @@ class AnalystProfilesController extends AppController
      * why the simulator works on a profile the analyst cannot edit,
      * including the instance default. That is how somebody decides
      * whether they need a fork at all.
+     *
+     * `?against=` names the other side: `saved` for this profile as
+     * stored, or any profile the reader can read (`__against()`).
+     * `?preview=1` answers the profile page's live preview of an open
+     * edit: the value tried and nothing pinned, drawn as the page draws
+     * it (`preview.ctp`).
      *
      * @param int|string|null $id The candidate's base profile
      * @return CakeResponse
@@ -1664,8 +1672,14 @@ class AnalystProfilesController extends AppController
             ), array('redirect' => array('action' => 'edit', $id)));
         }
 
+        $ajax = !$this->_isRest() && $this->request->is('ajax');
+        $preview = $ajax && !empty($this->request->query['preview']);
+        $edited = $this->__canonical($candidateParameters)
+            !== $this->__canonical($stored);
+        $against = $this->__against($user, $row, $edited);
         $checked = $form->validate($candidateParameters);
-        $simulation = $this->__simulation($user, $row, $candidateParameters);
+        $simulation = $this->__simulation($user, $row, $candidateParameters,
+            $against, $preview);
         /*
          * The editor's bench is this computation, so the editor asks
          * for it again whenever a field changes — as the fragment
@@ -1678,8 +1692,26 @@ class AnalystProfilesController extends AppController
             'errors' => $checked['errors'],
             'warnings' => $checked['warnings'],
             'bands' => $form->bandStrip($candidateParameters),
+            'edited' => $edited,
         );
-        if (!$this->_isRest() && $this->request->is('ajax')) {
+        if ($preview) {
+            $this->set($full);
+            $this->set('curve', $this->__curveFor($user,
+                $candidateParameters, $simulation['detail'] === null
+                    ? null
+                    : ($simulation['verdict']['relevance'] ?? null)));
+            $this->set('savedCurve', $this->__curveFor($user, $stored,
+                $simulation['detail'] === null
+                    ? null
+                    : ($simulation['baseline_verdict']['relevance'] ?? null)));
+            $this->layout = false;
+            return $this->render('/Elements/AnalystProfiles/preview');
+        }
+        if (!$this->_isRest()) {
+            $this->set('against_options', $this->__againstOptions($user,
+                $row, $edited || $against['kind'] === 'saved'));
+        }
+        if ($ajax) {
             // `full`: the whole comparison, for #mainModal.
             if (!empty($this->request->query['full'])) {
                 $this->set($full);
@@ -1698,8 +1730,16 @@ class AnalystProfilesController extends AppController
              * document like everything else in this response, so a
              * decay speed typed and not saved draws the line it makes.
              */
-            $this->set($this->__curveFor($user, $candidateParameters,
-                $simulation));
+            $curve = $this->__curveFor($user, $candidateParameters,
+                $simulation['detail'] === null
+                    ? null
+                    : ($simulation['detail']['axes']['relevance']['runway']
+                        ?? null));
+            $this->set(empty($curve) ? array() : array(
+                'curveBlock' => $curve['block'],
+                'curveSection' => $curve['section'],
+                'curveRunway' => $curve['runway'],
+            ));
             $this->layout = false;
             return $this->render('/Elements/AnalystProfiles/bench');
         }
@@ -1707,8 +1747,136 @@ class AnalystProfilesController extends AppController
     }
 
     /**
-     * One candidate document, scored against the profile in force over
-     * every value on the bench.
+     * The profile a simulation is read against, and what it is to the
+     * reader.
+     *
+     * `?against=saved` is this profile as stored; any other value names
+     * a profile the reader can read. Without one the API keeps the
+     * profile in force. The page starts on the saved profile when an
+     * edit is posted, and otherwise on the profile in force — unless
+     * that is this profile, which would compare it with itself, so the
+     * instance default stands in.
+     *
+     * @param array $user
+     * @param array $row The candidate's base profile, unwrapped
+     * @param bool $edited Whether the request carries a change
+     * @return array `profile` (unwrapped row, or null for none),
+     *               `kind` (`saved`, `in_force` or `other`)
+     */
+    private function __against(array $user, array $row, $edited)
+    {
+        $asked = isset($this->request->query['against'])
+            ? trim((string)$this->request->query['against'])
+            : '';
+        $inForce = $this->AnalystProfile->resolveFor($user);
+        $kindOf = function (array $profile) use ($row, $inForce) {
+            if ((int)$profile['id'] === (int)$row['id']) {
+                return 'saved';
+            }
+            return $inForce !== null
+                && (int)$inForce['id'] === (int)$profile['id']
+                    ? 'in_force'
+                    : 'other';
+        };
+        if ($asked === 'saved') {
+            return array('profile' => $row, 'kind' => 'saved');
+        }
+        if ($asked !== '') {
+            $other = $this->AnalystProfile->fetchProfile($user, $asked);
+            if (empty($other)) {
+                throw new NotFoundException(__('Invalid analyst profile.'));
+            }
+            return array(
+                'profile' => $other['AnalystProfile'],
+                'kind' => $kindOf($other['AnalystProfile']),
+            );
+        }
+        if (!$this->_isRest()) {
+            if ($edited) {
+                return array('profile' => $row, 'kind' => 'saved');
+            }
+            if ($inForce !== null && (int)$inForce['id'] === (int)$row['id']) {
+                $selections = $this->AnalystProfile->selectionsFor($user);
+                $instance = empty($selections['instance'])
+                    ? null
+                    : $this->AnalystProfile->fetchProfile($user,
+                        $selections['instance']);
+                $instanceId = empty($instance)
+                    ? null
+                    : (int)$instance['AnalystProfile']['id'];
+                if ($instanceId !== null && $instanceId !== (int)$row['id']) {
+                    return array(
+                        'profile' => $instance['AnalystProfile'],
+                        'kind' => 'other',
+                    );
+                }
+            }
+        }
+        $self = $inForce !== null && (int)$inForce['id'] === (int)$row['id'];
+        return array(
+            'profile' => $inForce,
+            'kind' => $self ? 'saved' : 'in_force',
+        );
+    }
+
+    /**
+     * What the comparison's picker offers: every profile the reader can
+     * read but this one, grouped by owner, and this profile as saved
+     * when an edit is being compared.
+     *
+     * @param array $user
+     * @param array $row
+     * @param bool $saved Whether to offer this profile as saved
+     * @return array list of `label` and `options` (`value`, `label`,
+     *               `in_force`)
+     */
+    private function __againstOptions(array $user, array $row, $saved)
+    {
+        $groups = array_fill_keys(
+            array('saved', 'mine', 'org', 'misp', 'shared', 'other'),
+            array()
+        );
+        if ($saved) {
+            $groups['saved'][] = array(
+                'value' => 'saved',
+                'label' => __('This profile, as saved'),
+                'in_force' => false,
+            );
+        }
+        $board = $this->AnalystProfile->indexFor($user);
+        foreach ($board['profiles'] as $profile) {
+            if ((int)$profile['id'] === (int)$row['id']) {
+                continue;
+            }
+            $groups[self::__ownerKind($profile)][] = array(
+                'value' => (string)$profile['id'],
+                'label' => $profile['name'],
+                'in_force' => !empty($profile['in_force']),
+            );
+        }
+        $labels = array(
+            'saved' => __('This profile'),
+            'mine' => __('Yours'),
+            'org' => __('Your organisation\'s'),
+            'misp' => __('Instance'),
+            'shared' => __('Shared with you'),
+            'other' => __('Other users\''),
+        );
+        $out = array();
+        foreach ($groups as $kind => $options) {
+            if (!empty($options)) {
+                $out[] = array(
+                    'label' => $labels[$kind],
+                    'options' => $options,
+                );
+            }
+        }
+        return $out;
+    }
+
+    /**
+     * One candidate document, scored against another profile over every
+     * value on the bench.
      *
      * **Shared with the editor**, which is not an optimisation but the
      * design: §2 exists because MISP already shipped a simulator that
@@ -1719,12 +1887,15 @@ class AnalystProfilesController extends AppController
      * @param array $user
      * @param array $row The base profile, unwrapped
      * @param array $candidateParameters The document to score
+     * @param array $against From `__against()`
+     * @param bool $focusOnly The value tried alone, none of the pinned
      * @return array
      */
     private function __simulation(array $user, array $row,
-        array $candidateParameters
+        array $candidateParameters, array $against, $focusOnly = false
     ) {
         $inForce = $this->AnalystProfile->resolveFor($user);
+        $baseline = $against['profile'];
         $candidate = $row;
         $candidate['parameters'] = $candidateParameters;
 
@@ -1735,7 +1906,8 @@ class AnalystProfilesController extends AppController
                 array_merge(array($focus), $values)
             ));
         }
-        $values = array_slice($values, 0, self::COMPARISON_LIMIT + 1);
+        $values = array_slice($values, 0,
+            $focusOnly ? 1 : self::COMPARISON_LIMIT + 1);
 
         $this->loadModel('ValueIntelligence');
         $engine = new ValueVerdictTool($this->ValueIntelligence);
@@ -1743,8 +1915,9 @@ class AnalystProfilesController extends AppController
         $rows = array();
         $detail = null;
         $verdict = null;
+        $baselineVerdict = null;
         foreach ($values as $index => $value) {
-            $scored = $this->__scorePair($engine, $user, $value, $inForce,
+            $scored = $this->__scorePair($engine, $user, $value, $baseline,
                 $candidate, $builds);
             $rows[] = ValueVerdictDiffTool::headline(
                 $value,
@@ -1758,6 +1931,7 @@ class AnalystProfilesController extends AppController
                 );
                 // The value's own reading under this profile, drawn as the value page draws it.
                 $verdict = $scored['after'];
+                $baselineVerdict = $scored['before'];
             }
         }
         return array(
@@ -1765,6 +1939,10 @@ class AnalystProfilesController extends AppController
             'in_force' => $inForce === null
                 ? null
                 : $this->AnalystProfile->summarise($inForce),
+            'against' => $baseline === null
+                ? null
+                : $this->AnalystProfile->summarise($baseline),
+            'against_kind' => $against['kind'],
             /*
              * A simulation against nothing is not a simulation. When the
              * reader has pinned no values and arrived with none, the
@@ -1774,6 +1952,7 @@ class AnalystProfilesController extends AppController
             'focus' => $focus,
             'detail' => $detail,
             'verdict' => $verdict,
+            'baseline_verdict' => $baselineVerdict,
             /*
              * The dates the benched value's axis is built on, for the
              * same table the value page's Lifetime card draws. Only for
@@ -1781,7 +1960,7 @@ class AnalystProfilesController extends AppController
              * rows of the comparison are headlines rather than
              * explanations.
              */
-            'dates' => empty($values)
+            'dates' => empty($values) || $focusOnly
                 ? null
                 : ClassRegistry::init('Value')->timelineFactsFor(
                     $user,
@@ -1990,7 +2169,13 @@ class AnalystProfilesController extends AppController
             $inForce);
         $builds++;
         $before = $engine->assess($context, $inForce);
-        if ($shared) {
+        // The saved profile against itself: the page's own reading.
+        if ($inForce !== null && (int)$inForce['id'] === (int)$candidate['id']
+            && $this->__canonical($inForce['parameters'])
+                === $this->__canonical($candidate['parameters'])
+        ) {
+            $after = $before;
+        } elseif ($shared) {
             $after = $engine->assess($context, $candidate);
         } else {
             $candidateContext = $this->ValueIntelligence->verdictContextFor(
@@ -2126,6 +2311,44 @@ class AnalystProfilesController extends AppController
     }
 
     /**
+     * What `ttl_curve` draws, from one document.
+     *
+     * The section builder is the one place that knows how a bucket
+     * block is shaped, so the curve is fed from its output rather than
+     * from the raw parameters — the same reading the open editor drew
+     * with, which is what makes the redrawn figure comparable to the
+     * one it replaces. The relevance section reads no source list, so
+     * none is fetched.
+     *
+     * @param array $user
+     * @param array $parameters The document
+     * @param array|null $runway The value's relevance under it
+     * @return array `block`, `section` and `runway`; empty when the
+     *               relevance section has no curve
+     */
+    private function __curveFor(array $user, array $parameters, $runway)
+    {
+        $form = new AnalystProfileFormTool();
+        foreach ($form->sections($parameters) as $section) {
+            if ($section['id'] !== 'relevance') {
+                continue;
+            }
+            foreach ($section['blocks'] as $block) {
+                if ($block['kind'] === 'map'
+                    && $block['id'] === 'ttl_buckets'
+                ) {
+                    return array(
+                        'block' => $block,
+                        'section' => $section,
+                        'runway' => $runway,
+                    );
+                }
+            }
+        }
+        return array();
+    }
+
+    /**
      * Everything `view` and `edit` describe about one profile.
      *
      * @param array $user
@@ -2133,50 +2356,6 @@ class AnalystProfilesController extends AppController
      * @param bool $editable
      * @return array
      */
-    /**
-     * The three variables `ttl_curve` needs, from a candidate document.
-     *
-     * The section builder is the one place that knows how a bucket
-     * block is shaped, so the curve is fed from its output rather than
-     * from the raw parameters — the same reading the open editor drew
-     * with, which is what makes the redrawn figure comparable to the
-     * one it replaces.
-     *
-     * @param array $user
-     * @param array $parameters The candidate document
-     * @param array $simulation What `__simulation` answered for it
-     * @return array Empty when the relevance section has no curve
-     */
-    private function __curveFor(array $user, array $parameters,
-        array $simulation
-    ) {
-        $form = new AnalystProfileFormTool();
-        $sections = $form->sections($parameters,
-            $this->__sources($user, $parameters));
-        foreach ($sections as $section) {
-            if ($section['id'] !== 'relevance') {
-                continue;
-            }
-            foreach ($section['blocks'] as $block) {
-                if ($block['kind'] !== 'map'
-                    || $block['id'] !== 'ttl_buckets'
-                ) {
-                    continue;
-                }
-                $detail = $simulation['detail'];
-                return array(
-                    'curveBlock' => $block,
-                    'curveSection' => $section,
-                    'curveRunway' => $detail !== null
-                        && isset($detail['axes']['relevance']['runway'])
-                            ? $detail['axes']['relevance']['runway']
-                            : null,
-                );
-            }
-        }
-        return array();
-    }
-
     private function __board(array $user, array $profile, $editable)
     {
         $row = $profile['AnalystProfile'];
@@ -2230,17 +2409,12 @@ class AnalystProfilesController extends AppController
             'comparison_limit' => self::COMPARISON_LIMIT,
             'comparison_set' => $this->__comparisonSet($user),
             /*
-             * The right-hand pane, and it is the simulator rather than
-             * a reading of the stored document: the whole bet of this
-             * design is that the consequence of an edit is unavoidable
-             * rather than merely available, which it is not if the
-             * pane shows what the profile already does.
-             *
-             * It costs nothing when there is nothing to score — no
-             * pinned values and no value arrived with means no
-             * context is built at all.
+             * The value tried, read by the saved profile. An open edit
+             * is previewed against this same baseline (`simulate`
+             * with `preview`); the pinned set is the comparison's.
              */
-            'bench' => $this->__simulation($user, $row, $parameters),
+            'bench' => $this->__simulation($user, $row, $parameters,
+                array('profile' => $row, 'kind' => 'saved'), true),
         );
     }
 
@@ -2579,6 +2753,8 @@ class AnalystProfilesController extends AppController
                 'unset_required' => $enabled
                     ? ModuleCredentials::unsetFor($name, $declared)
                     : array(),
+                'declares' => ValueRendererTool::declares($module),
+                'topics' => ModuleTopics::of($module),
             );
         }
         ksort($catalogue);

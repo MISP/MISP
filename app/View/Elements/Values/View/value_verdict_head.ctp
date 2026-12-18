@@ -112,6 +112,14 @@ if ($state !== null) {
             'verdict' => $verdict,
             'metaRule' => $verdict['rule']['text'] ?? null,
         )) ?>
+        <?php if (isset($valueIntelligence['value'])): ?>
+            <div class="vp-vh-ebd">
+                <?= $this->element('Values/View/value_enrichment_breakdown_button', array(
+                    'value' => $valueIntelligence['value'],
+                    'counted' => $verdict['enrichment_counted'] ?? 0,
+                )) ?>
+            </div>
+        <?php endif; ?>
     </div>
     <div class="vp-vh-tiles">
         <div class="vp-vh-tile">

@@ -179,6 +179,24 @@ abstract class ValueRendererBase
      */
     public $templates = array();
 
+    /** Who answers in this shape, by the names a reader knows them by. */
+    public $vendors = array();
+
+    /**
+     * The enrichment modules known to answer with these templates, from
+     * the `objects` misp-modules declares. A signal grades through it
+     * (`ValueSignalBase::$graded_shapes`). An empty Overview slot reads
+     * the service's own declarations first and this list for a module
+     * that declares none.
+     */
+    public $modules = array();
+
+    /**
+     * Grade only the modules in `$modules`, whatever others declare:
+     * for a shape whose score reads one field of its template.
+     */
+    public $gradesListedModulesOnly = false;
+
     /**
      * Element paths for the two renderings, relative to the theme's
      * `Elements/` directory. A renderer may leave `full` null, in
@@ -193,11 +211,10 @@ abstract class ValueRendererBase
      * missing. One of the `PRODUCER_*` words.
      *
      * This is a fact about the modules ecosystem rather than about
-     * this instance, and it is deliberately not a list of module
-     * names — that would be the roster this design refuses. What it is
-     * for is the editor: a profile ranking a shape nothing can emit
-     * gets an empty slot, and the reader is owed the reason at
-     * declaration time rather than a blank widget at read time.
+     * this instance. What it is for is the editor: a profile ranking a
+     * shape nothing can emit gets an empty slot, and the reader is owed
+     * the reason at declaration time rather than a blank widget at read
+     * time.
      */
     public $producer = self::PRODUCER_TODAY;
 

@@ -24,25 +24,15 @@ $fields = [
         'data_path' => 'id',
         'element' => 'id',
         'url' => $baseurl . '/communities/view/%id%',
-        'card_section' => 'top',
-        'display_in' => ['table', 'card']
-    ],
-    [
-        'name' => __('UUID'),
-        'sort' => 'uuid',
-        'data_path' => 'uuid',
-        'element' => 'uuid',
-        'url' => $baseurl . '/communities/view/%id%',
-        'card_section' => 'top',
-        'display_in' => ['card']
+        'display_in' => ['table']
     ],
     [
         'name' => __('Name'),
         'sort' => 'name',
         'data_path' => 'name, description',
         'element' => 'name_description',
-        'card_section' => 'title',
-        'display_in' => ['table', 'card']
+        'link_to_view' => true,
+        'display_in' => ['table']
     ],
     [
 
@@ -50,24 +40,21 @@ $fields = [
         'sort' => 'url',
         'data_path' => 'url',
         'element' => 'links',
-        'card_section' => 'links',
-        'display_in' => ['table', 'card']
+        'display_in' => ['table']
     ],
     [
         'name' => __('Host org'),
         'sort' => 'org_name',
         'data_path' => 'Org',
         'element' => 'organisation',
-        'card_section' => 'meta',
-        'display_in' => ['table', 'card']
+        'display_in' => ['table']
     ],
     [
         'name' => __('Vetted'),
         'sort' => 'misp_project_vetted',
         'data_path' => 'misp_project_vetted',
         'element' => 'vetted',
-        'card_section' => 'top',
-        'display_in' => ['table', 'card']
+        'display_in' => ['table']
     ],
     [
         'name' => __('Self-reg'),
@@ -75,8 +62,7 @@ $fields = [
         'element' => 'self_registration',
         'title' => __('This community allows for self-registration'),
         'data_path_requirement' => 'self_registration',
-        'card_section' => 'top',
-        'display_in' => ['table', 'card']
+        'display_in' => ['table']
     ],
     [
         'name' => __('Actions'),
@@ -109,11 +95,20 @@ $fields = [
 /**
  * Scaffold
  */
+echo $this->element('genericElements/assetLoader', [
+    'css' => ['index-cards', 'communities-index'],
+]);
+echo '<div class="dk-index cyk-index">';
 echo $this->element('genericElementsBS5/IndexTable/scaffold', [
     'scaffold_data' => [
         'data' => [
             'data' => $community_list,
-            'cards_per_row' => ['' => 1, 'lg' => 2, 'xxxxl' => 3],
+            'card_element' => 'Communities/index_card',
+            'card_params' => [
+                'communityHosts' => $communityHosts ?? [],
+                'communityCountries' => $communityCountries ?? [],
+            ],
+            'cards_per_row' => 3,
             'filter_bar' => [
                 'pull' => 'right',
                 'children' => [
@@ -133,3 +128,4 @@ echo $this->element('genericElementsBS5/IndexTable/scaffold', [
     ],
     'item_url' => '/communities'
 ]);
+echo '</div>';

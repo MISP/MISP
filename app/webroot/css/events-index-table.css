@@ -1,7 +1,7 @@
 /* Overmind events index — table view (the event_* field elements), on top of
    the shared ix-table look in index-table.css. Shared pieces (state, markings,
    org tile, chips, distribution, popover) are the card's dk- classes in
-   events-index-cards.css. */
+   index-cards.css. */
 
 .te-index { --te-top: 0px; }
 
@@ -85,9 +85,12 @@
 }
 .te-index .te-table tr:hover td.te-c-id :is(a, .idx-id) { color: var(--bs-body-color) !important; }
 .te-titlewrap { display: flex; align-items: center; gap: 5px; min-width: 0; }
-.te-title { min-width: 0; overflow: hidden; text-overflow: ellipsis; color: var(--bs-body-color); font-weight: 600; text-decoration: none; }
-.te-title:hover, tr:hover .te-title { color: color-mix(in srgb, var(--dk-accent) 72%, var(--bs-body-color)); }
+.te-title { min-width: 0; overflow: hidden; text-overflow: ellipsis; color: var(--bs-link-color); font-weight: 600; text-decoration: none; }
+.te-title:hover { color: var(--bs-link-hover-color); text-decoration: underline; }
 .te-title:focus-visible { outline: 2px solid var(--dk-accent); outline-offset: 1px; border-radius: 2px; }
+/* The title is the row's link: the orgs beside it read as plain text until hovered. */
+.te-index .te-table a.org-id-name { color: var(--bs-body-color); font-weight: 400; }
+.te-index .te-table a.org-id-name:hover { color: var(--bs-link-hover-color); }
 .te-extmark { flex: none; font-size: .7rem; color: var(--bs-tertiary-color); cursor: default; }
 
 /* proposals (the proposal index): count, then the proposing orgs' tiles */

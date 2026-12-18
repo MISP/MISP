@@ -4,6 +4,8 @@ $canModify = !empty($canCreateAuthkey);
 
 // Show the User cloumn only if we are not viewing the main index
 $showUserColumn = empty($user_id) && (!empty($me['Role']['perm_admin']) || !empty($me['Role']['perm_site_admin']));
+// The admin view of a user is the one an org admin may open for its org's users
+$userUrl = $baseurl . (!empty($me['Role']['perm_admin']) || !empty($me['Role']['perm_site_admin']) ? '/admin/users/view/%id%' : '/users/view/%id%');
 
 $fields = [
     [
@@ -17,50 +19,50 @@ $fields = [
         'data_path' => 'AuthKey.id',
         'element' => 'id',
         'url' => $baseurl . '/auth_keys/view/%id%',
-        'card_section' => 'top',
-        'display_in' => ['table', 'card'],
-    ],
-    [
-        'name' => __('User'),
-        'sort' => 'User.email',
-        'data_path' => 'User.email',
-        'id_path' => 'User.id',
-        'element' => 'user_link',
-        'requirement' => $showUserColumn,
-        'card_section' => 'attribute',
-        'display_in' => ['table', 'card'],
+        'display_in' => ['table'],
     ],
     [
         'name' => __('Auth Key'),
         'data_path' => 'AuthKey',
         'element' => 'authkey',
-        'card_section' => 'title',
-        'display_in' => ['table', 'card'],
+        'link_to_view' => true,
+        'display_in' => ['table'],
+    ],
+    [
+        'name' => __('User'),
+        'sort' => 'User.email',
+        'data_path' => 'User',
+        'element' => 'user_identity',
+        'url' => $userUrl,
+        'states' => ['status' => true],
+        'requirement' => $showUserColumn,
+        'display_in' => ['table'],
     ],
     [
         'name' => __('Expiration'),
         'sort' => 'AuthKey.expiration',
-        'data_path' => 'AuthKey.expiration',
+        'data_path' => 'AuthKey',
         'element' => 'expiration',
-        'card_section' => 'top',
-        'display_in' => ['table', 'card'],
+        'display_in' => ['table'],
     ],
     [
         'name' => __('Last used'),
-        'data_path' => 'AuthKey.last_used',
-        'element' => 'datetime',
-        'empty' => __('Never'),
+        'element' => 'custom',
+        'function' => function (array $row) {
+            return $this->AuthKeyProfile->lastUsed($row['AuthKey']['last_used'] ?? null, false);
+        },
         'requirement' => !empty($keyUsageEnabled),
-        'card_section' => 'meta',
-        'display_in' => ['table', 'card'],
+        'display_in' => ['table'],
     ],
     [
         'name' => __('Allowed IPs'),
         'data_path' => 'AuthKey.allowed_ips',
         'element' => 'ip_list',
-        'empty' => __('Any'),
-        'card_section' => 'meta',
-        'display_in' => ['table', 'card'],
+        'chip_class' => 'is-allowed',
+        'limit' => 2,
+        'empty' => __('Any address'),
+        'empty_icon' => 'fas fa-globe',
+        'display_in' => ['table'],
     ],
 ];
 
@@ -69,8 +71,10 @@ if ($seenIpsEnabled) {
         'name' => __('Seen IPs'),
         'data_path' => 'AuthKey.unique_ips',
         'element' => 'ip_list',
-        'card_section' => 'tag',
-        'display_in' => ['table', 'card'],
+        'chip_class' => 'is-seen',
+        'limit' => 3,
+        'empty' => __('None yet'),
+        'display_in' => ['table'],
     ];
 }
 
@@ -123,7 +127,6 @@ $fields[] = [
     'element' => 'row_actions',
     'data_path' => 'AuthKey.id',
     'card_section' => 'extra',
-    'display_in' => ['table', 'card'],
     'actions' => $rowActions,
 ];
 
@@ -138,11 +141,23 @@ $filterChildren[] = [
 ?>
 
 <?php
+echo $this->element('genericElements/assetLoader', [
+    'css' => ['index-cards', 'user-identity', 'authkeys-index'],
+    'js' => ['events-index-cards'],
+]);
+// The events index's cards and grid (index-cards.css) hang off .dk-index
+echo '<div class="dk-index akk-index">';
 echo $this->element('genericElementsBS5/IndexTable/scaffold', [
     'scaffold_data' => [
         'data' => [
             'data' => $data,
-            'cards_per_row' => 3,
+            'card_element' => 'AuthKeys/index_card',
+            'card_params' => [
+                'showUser' => $showUserColumn,
+                'userUrl' => $userUrl,
+                'showSeen' => $seenIpsEnabled,
+                'usageEnabled' => !empty($keyUsageEnabled),
+            ],
             'primary_id_path' => 'AuthKey.id',
             'row_dblclick_url' => $baseurl . '/auth_keys/view/%id%',
             'filter_bar' => [
@@ -154,4 +169,5 @@ echo $this->element('genericElementsBS5/IndexTable/scaffold', [
     ],
     'item_url' => '/auth_keys',
 ]);
+echo '</div>';
 ?>

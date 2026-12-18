@@ -23,6 +23,15 @@ class NetworkOwnershipRenderer extends ValueRendererBase
 
     public $templates = array('asn');
 
+    public $modules = array(
+        'bgpranking', 'censys_enrich', 'dshield', 'geoip_asn',
+        'google_threat_intelligence', 'internetdata', 'ipapi_is', 'ipasn',
+        'ipgeolocation', 'ipinfo', 'lamis_network', 'mmdb_lookup', 'modat',
+        'peeringdb', 'qintel_qsentry', 'ripestat', 'robtex', 'url_dns',
+        'urlscan', 'virustotal', 'virustotal_public', 'vpndetection', 'whisper',
+        'whoisfreaks',
+    );
+
     public $compact = 'Values/Renderers/network_ownership_compact';
 
     public $full = 'Values/Renderers/network_ownership_full';

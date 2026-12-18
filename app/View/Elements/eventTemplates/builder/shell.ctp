@@ -244,18 +244,13 @@
         <!-- ═══ 1 · IDENTITY ═══ -->
         <section class="etb-pane etb-sheet" x-show="step === 'identity'">
             <div class="ov-form-group">
-                <?= $this->element('genericElementsBS5/Forms/section_label', [
-                    'accent' => 'event',
-                    'label' => __('Template name'),
-                    'required' => true,
-                    'for' => 'etb-name',
-                ]) ?>
-                <?= $this->Form->text('Etb.name', [
+                <?= $this->element('genericElementsBS5/Forms/title_field', [
+                    'field' => 'Etb.name',
                     'id' => 'etb-name',
-                    'class' => 'ov-form-line fs-5',
+                    'label' => __('Template name'),
+                    'accent' => 'event',
                     'placeholder' => __('e.g. Spearphishing email triage'),
-                    'autocomplete' => 'off',
-                    'x-model' => 'envelope.name',
+                    'inputAttrs' => ['x-model' => 'envelope.name'],
                 ]) ?>
             </div>
             <div class="ov-form-group">

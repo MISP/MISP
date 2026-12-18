@@ -3,6 +3,8 @@ $objectTemplate = $data['ObjectTemplate'] ?? [];
 $organisation = $data['Organisation'] ?? [];
 $creator = $data['User'] ?? [];
 $requirements = is_array($objectTemplate['requirements'] ?? null) ? $objectTemplate['requirements'] : [];
+$requiredBy = $requiredBy ?? [];
+$installedVersion = (int)($objectTemplate['version'] ?? 0);
 
 $labelClass = 'text-body-secondary text-uppercase fw-bold';
 $labelStyle = 'font-size:.7rem;';
@@ -40,7 +42,7 @@ $flags = [
                 'icon' => 'misp-icon misp-icon-object misp-simple',
                 'iconStyle' => 'color:rgb(var(--bs-object-rgb));',
                 'tint' => 'rgb(var(--bs-object-rgb))',
-                'end' => '<span class="badge rounded-pill bg-primary-subtle text-primary-emphasis border border-primary-subtle">v' . h((int)($objectTemplate['version'] ?? 0)) . '</span>',
+                'end' => $this->element('genericElementsBS5/Badges/version', ['version' => (int)($objectTemplate['version'] ?? 0)]),
             ]) ?>
         </div>
 
@@ -64,6 +66,39 @@ $flags = [
                             </div>
                         </div>
                     <?php endforeach; ?>
+                </div>
+            </div>
+        <?php endif; ?>
+
+        <?php if (empty($requiredBy)): ?>
+            <div>
+                <div class="<?= $labelClass ?> mb-1" style="<?= $labelStyle ?>"><?= __('Required by') ?></div>
+                <div class="small text-body-tertiary fst-italic">
+                    <i class="fas fa-layer-group opacity-50 me-1"></i><?= __('No event template depends on it.') ?>
+                </div>
+            </div>
+        <?php else: ?>
+            <div>
+                <div class="<?= $labelClass ?> mb-1" style="<?= $labelStyle ?>"><?= __('Required by') ?></div>
+                <div class="d-flex flex-column flex-md-row gap-1 gap-md-3">
+                    <div class="flex-shrink-0" style="width:9rem;">
+                        <div class="small fw-semibold text-body-emphasis"><?= h(__n('%s event template', '%s event templates', count($requiredBy), count($requiredBy))) ?></div>
+                        <div class="text-body-secondary" style="font-size:.75rem;"><?= __('Their forms add this object') ?></div>
+                    </div>
+                    <div class="d-flex flex-wrap align-items-center gap-1 min-w-0">
+                        <?php foreach ($requiredBy as $dependent): ?>
+                            <?php $tooOld = $dependent['minimum_version'] > $installedVersion; ?>
+                            <a class="badge rounded-pill fw-normal text-decoration-none border <?= $tooOld
+                                ? 'bg-warning-subtle text-warning-emphasis border-warning-subtle'
+                                : 'bg-body-tertiary text-body-emphasis' ?>"
+                               href="<?= h($baseurl . '/event_templates/view/' . $dependent['id']) ?>"
+                               title="<?= h($tooOld
+                                   ? __('Needs version %s or later; version %s is installed', $dependent['minimum_version'], $installedVersion)
+                                   : __('Needs version %s or later', $dependent['minimum_version'])) ?>">
+                                <i class="fas <?= $tooOld ? 'fa-triangle-exclamation' : 'fa-layer-group opacity-50' ?> me-1"></i><?= h($dependent['name']) ?><?php if ($tooOld): ?> · v<?= h($dependent['minimum_version']) ?>+<?php endif; ?>
+                            </a>
+                        <?php endforeach; ?>
+                    </div>
                 </div>
             </div>
         <?php endif; ?>

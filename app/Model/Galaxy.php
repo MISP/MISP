@@ -2,6 +2,8 @@
 App::uses('AppModel', 'Model');
 App::uses('GalaxyMatrixLayout', 'Tools');
 App::uses('EventMatrixTool', 'Tools/EventOverview');
+App::uses('LegacyStixGalaxies', 'Tools');
+App::uses('LegacyStixIngest', 'Tools');
 App::uses('RedisTool', 'Tools');
 
 /**
@@ -521,6 +523,7 @@ class Galaxy extends AppModel
         $this->__removeMisplacedClusters($galaxies, $otherGalaxyIds);
         // The clusters were replaced without callbacks: re-point the relations other galaxies hold towards them
         $this->GalaxyCluster->generateMissingRelations();
+        (new LegacyStixGalaxies())->fold();
         if (!empty($imported)) {
             $breakdown = [];
             foreach ($imported as $type => $count) {
@@ -599,9 +602,14 @@ class Galaxy extends AppModel
             }
         }
 
+        // A Legacy STIX galaxy is never recreated once its STIX galaxy exists
+        $stixGalaxyId = LegacyStixIngest::current()
+            ->stixGalaxyId($galaxy['type'] ?? null);
         $existingGalaxy = $this->find('first', [
             'recursive' => -1,
-            'conditions' => ['Galaxy.uuid' => $galaxy['uuid']],
+            'conditions' => $stixGalaxyId === null
+                ? ['Galaxy.uuid' => $galaxy['uuid']]
+                : ['Galaxy.id' => $stixGalaxyId],
         ]);
         if (!empty($existingGalaxy) && !$this->__mayUpdateCapturedGalaxy($user, $existingGalaxy['Galaxy'])) {
             // Refusing the update must not refuse the clusters: they still go into the galaxy as it is.
@@ -736,9 +744,14 @@ class Galaxy extends AppModel
             } elseif (!empty($cluster['GalaxyCluster']['type'])) {
                 // The whole row rather than the id: captureCluster() needs the
                 // galaxy itself for a cluster that carries only its type.
+                $type = $cluster['GalaxyCluster']['type'];
+                $stixGalaxyId = LegacyStixIngest::current()
+                    ->stixGalaxyId($type);
                 $existingGalaxy = $this->find('first', array(
                     'recursive' => -1,
-                    'conditions' => array('Galaxy.type' => $cluster['GalaxyCluster']['type']),
+                    'conditions' => $stixGalaxyId === null
+                        ? array('Galaxy.type' => $type)
+                        : array('Galaxy.id' => $stixGalaxyId),
                 ));
                 if (empty($existingGalaxy)) { // We don't have enough info to create the galaxy
                     $results['failed']++;
@@ -1662,9 +1675,11 @@ class Galaxy extends AppModel
      */
     public function matrixSkeleton(array $user, array $galaxy)
     {
+        // Quoted by hand: behind COUNT(*), Cake's PostgreSQL driver quotes no field
+        $maxId = 'MAX(' . $this->getDataSource()->name('GalaxyCluster.id') . ') AS m';
         $stamp = $this->GalaxyCluster->find('first', [
             'recursive' => -1,
-            'fields' => ['COUNT(*) AS n', 'MAX(GalaxyCluster.id) AS m'],
+            'fields' => ['COUNT(*) AS n', $maxId],
             'conditions' => ['GalaxyCluster.galaxy_id' => (int)$galaxy['id']],
         ]);
         $key = self::MATRIX_SKELETON_PREFIX . (int)$galaxy['id'] . ':'

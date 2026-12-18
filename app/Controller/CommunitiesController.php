@@ -34,6 +34,8 @@ class CommunitiesController extends AppController
         $customPagination = new CustomPaginationTool();
         $customPagination->truncateAndPaginate($community_list, $this->params, $this->modelClass, true);
         $this->set('community_list', $community_list);
+        $this->set('communityHosts', $this->Community->hostOrgs($community_list));
+        $this->set('communityCountries', $this->Community->countryCodes($community_list));
         $this->set('context', $filters['context']);
     }
 

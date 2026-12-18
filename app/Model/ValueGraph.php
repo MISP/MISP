@@ -753,22 +753,30 @@ class ValueGraph extends AppModel
     private function count(array $user, array $values, array $filters,
         array $exclude
     ) {
-        $unit = 'COUNT(DISTINCT IF(Attribute.object_id > 0,'
-            . " CONCAT('o', Attribute.object_id),"
-            . " CONCAT('a', Attribute.id)))";
-        $groups = array(
-            'template' => 'IF(Attribute.object_id > 0, Object.name, \'\')',
-            'org' => "CONCAT('', Event.orgc_id)",
-            'year' => 'YEAR(FROM_UNIXTIME(Attribute.timestamp))',
-        );
         $attributes = $this->model('MispAttribute');
+        $db = $attributes->getDataSource();
+        $dialect = $attributes->getSqlDialect();
+        $objectId = $db->name('Attribute.object_id');
+        $unit = "COUNT(DISTINCT CASE WHEN $objectId > 0"
+            . " THEN CONCAT('o', $objectId)"
+            . " ELSE CONCAT('a', " . $db->name('Attribute.id') . ') END)';
+        $groups = array(
+            // in parentheses, or Cake's MySQL quoting reads it as a name
+            'template' => "(CASE WHEN $objectId > 0"
+                . ' THEN ' . $db->name('Object.name') . " ELSE '' END)",
+            'org' => "CONCAT('', " . $db->name('Event.orgc_id') . ')',
+            'year' => $dialect->yearOf(
+                $dialect->fromUnixtime($db->name('Attribute.timestamp'))
+            ),
+        );
+        $Value = $this->model('Value');
         $out = array('total' => 0);
         foreach ($groups as $facet => $expression) {
             $narrowed = $filters;
             unset($narrowed[$facet]);
             $counts = array();
             foreach ($values as $value) {
-                $rows = $attributes->find('all', array(
+                $rows = $attributes->find('all', $Value->occurrenceQuery(array(
                     'conditions' => $this->conditions(
                         $user,
                         $value,
@@ -779,10 +787,9 @@ class ValueGraph extends AppModel
                         $expression . ' AS bucket',
                         $unit . ' AS units',
                     ),
-                    'contain' => array('Event', 'Object'),
                     'group' => array('bucket'),
                     'order' => false,
-                ));
+                )));
                 foreach ($rows as $row) {
                     $bucket = (string)$row[0]['bucket'];
                     $counts[$bucket] = (isset($counts[$bucket]) ? $counts[$bucket] : 0)

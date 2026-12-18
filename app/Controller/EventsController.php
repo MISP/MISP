@@ -10,6 +10,7 @@ App::uses('EventContextTool', 'Tools/EventOverview');
 App::uses('EventMatrixTool', 'Tools/EventOverview');
 App::uses('EventSeenTimelineTool', 'Tools/EventOverview');
 App::uses('GalaxyMatrixLayout', 'Tools');
+App::uses('ModuleTopics', 'Tools');
 App::uses('SyncTool', 'Tools');
 App::uses('StixImportOptions', 'Tools');
 App::uses('EventDateStrip', 'Tools');
@@ -1537,6 +1538,7 @@ class EventsController extends AppController
             ],
             'conditions' => ['ShadowAttribute.event_id' => $eventIds, 'ShadowAttribute.deleted' => 0],
             'group' => ['ShadowAttribute.event_id', 'ShadowAttribute.org_id'],
+            'order' => ['ShadowAttribute.org_id' => 'ASC'],
             'recursive' => -1,
             'callbacks' => false,
         ]);
@@ -5346,7 +5348,8 @@ class EventsController extends AppController
                 if (is_numeric($result)) {
                     $event = $this->Event->fetchEvent($this->Auth->user(), array('eventid' => $result));
                     if (!empty($event)) {
-                        return $this->RestResponse->viewData($event[0], 'json');
+                        // STIX 1 is posted as XML, yet the reply has always been JSON
+                        return $this->__restResponse($event[0], 'json');
                     } else {
                         return $this->RestResponse->saveFailResponse('Events', 'upload_stix', false, 'Could not read saved event.', $this->response->type());
                     }
@@ -6555,84 +6558,17 @@ class EventsController extends AppController
 
     public function proposalEventIndex()
     {
-        if (!$this->_isRest()) {
-            // The events index, over the events with proposals: for a site
-            // admin all of them, for anyone else those of their organisation.
-            $proposals = 'exists (select id from shadow_attributes where shadow_attributes.event_id = Event.id'
-                . ' and shadow_attributes.deleted = FALSE'
-                . ($this->_isSiteAdmin() ? '' : ' and shadow_attributes.event_org_id = ' . (int)$this->Auth->user('org_id'))
-                . ')';
-            $this->set('indexAction', 'proposalEventIndex');
-            return $this->__eventIndex(['conditions' => $proposals, 'proposals' => true]);
+        if ($this->_isRest()) {
+            throw new NotFoundException(__('The events with proposals are not available through the API.'));
         }
-        $this->loadModel('ShadowAttribute');
-        $conditions = array('ShadowAttribute.deleted' => 0);
-        if (!$this->_isSiteAdmin()) {
-            $conditions[] = array('ShadowAttribute.event_org_id' => $this->Auth->user('org_id'));
-        }
-        $result = $this->ShadowAttribute->find('column', [
-            'fields' => ['event_id'],
-            'conditions' => $conditions,
-            'unique' => true,
-        ]);
-        $this->Event->recursive = -1;
-
-        if (empty($result)) {
-            $conditions = array('Event.id' => -1);
-        } else {
-            $conditions = array('Event.id' => $result);
-        }
-        $this->paginate = array(
-            'fields' => array('Event.id', 'Event.org_id', 'Event.orgc_id', 'Event.publish_timestamp', 'Event.distribution', 'Event.info', 'Event.date', 'Event.published'),
-            'conditions' => $conditions,
-            'contain' => array(
-                'User' => array(
-                    'fields' => array(
-                        'User.email'
-                )),
-                'ShadowAttribute'=> array(
-                    'fields' => array(
-                        'ShadowAttribute.id', 'ShadowAttribute.org_id', 'ShadowAttribute.event_id'
-                    ),
-                    'conditions' => array(
-                        'ShadowAttribute.deleted' => 0
-                    ),
-                ),
-            )
-        );
-        // if not admin or own org, check private as well..
-        if (!$this->_isSiteAdmin()) {
-            $conditions = $this->Event->createEventConditions($this->Auth->user());
-            if ($this->userRole['perm_sync'] && $this->Auth->user('Server')['push_rules']) {
-                $conditions['AND'][] = $this->Event->filterRulesToConditions($this->Auth->user('Server')['push_rules']);
-            }
-            $this->paginate['AND'][] = $conditions;
-            $this->paginate = Set::merge($this->paginate, array('conditions' => $conditions));
-        }
-        $events = $this->paginate();
-        $orgIds = array();
-        foreach ($events as $k => $event) {
-            $orgs = array();
-            foreach ($event['ShadowAttribute'] as $sa) {
-                if (!in_array($sa['org_id'], $orgs)) {
-                    $orgs[] = $sa['org_id'];
-                }
-                if (!in_array($sa['org_id'], $orgIds)) {
-                    $orgIds[] = $sa['org_id'];
-                }
-            }
-            $events[$k]['orgArray'] = $orgs;
-            $events[$k]['Event']['proposal_count'] = count($event['ShadowAttribute']);
-        }
-        $orgs = $this->Event->Orgc->find('list', array(
-            'conditions' => array('Orgc.id' => $orgIds),
-            'fields' => array('Orgc.id', 'Orgc.name')
-        ));
-        $this->set('orgs', $orgs);
-        $this->set('events', $events);
-        $this->set('eventDescriptions', $this->Event->fieldDescriptions);
-        $this->set('analysisLevels', $this->Event->analysisLevels);
-        $this->set('distributionLevels', $this->Event->distributionLevels);
+        // The events index, over the events with proposals: for a site
+        // admin all of them, for anyone else those of their organisation.
+        $proposals = 'exists (select id from shadow_attributes where shadow_attributes.event_id = Event.id'
+            . ' and shadow_attributes.deleted = FALSE'
+            . ($this->_isSiteAdmin() ? '' : ' and shadow_attributes.event_org_id = ' . (int)$this->Auth->user('org_id'))
+            . ')';
+        $this->set('indexAction', 'proposalEventIndex');
+        return $this->__eventIndex(['conditions' => $proposals, 'proposals' => true]);
     }
 
     public function addTag($id = false, $tag_id = false)
@@ -8208,7 +8144,7 @@ class EventsController extends AppController
             if ($model === 'Attribute' || $model === 'ShadowAttribute') {
                 foreach ($enabledModules['modules'] as $module) {
                     if (in_array($attribute[0]['Attribute']['type'], $module['mispattributes']['input'])) {
-                        $modules[] = array('name' => $module['name'], 'description' => $module['meta']['description']);
+                        $modules[] = array('name' => $module['name'], 'description' => $module['meta']['description'], 'topics' => ModuleTopics::of($module));
                     }
                 }
             }
@@ -8219,7 +8155,7 @@ class EventsController extends AppController
                         in_array($object[0]['Object']['name'], $module['mispattributes']['input']) ||
                         in_array($object[0]['Object']['uuid'], $module['mispattributes']['input'])
                     ) {
-                        $modules[] = array('name' => $module['name'], 'description' => $module['meta']['description']);
+                        $modules[] = array('name' => $module['name'], 'description' => $module['meta']['description'], 'topics' => ModuleTopics::of($module));
                     }
                 }
             }
@@ -9056,6 +8992,11 @@ class EventsController extends AppController
             );
         }
         if ($this->request->is('Post')) {
+            $visible = $this->Event->fetchSimpleEvent($this->Auth->user(), $id);
+            if (empty($visible)) {
+                throw new NotFoundException(__('Invalid event.'));
+            }
+            $id = $visible['Event']['id'];
             $message = 'Kafka event publishing not enabled.';
             if (Configure::read('Plugin.Kafka_enable')) {
                 $kafkaEventTopic = Configure::read('Plugin.Kafka_event_notifications_topic');
@@ -9734,17 +9675,12 @@ class EventsController extends AppController
             }
         //$result = $this->Event->upload_mactime($this->Auth->user(), );
         } elseif ($this->request->is('post') && $this->request['data']['SelectedData']['mactime_data']) {
-            // Find the event that is to be updated
-            if (Validation::uuid($eventId)) {
-                $eventFindParams['conditions']['Event.uuid'] = $eventId;
-            } elseif (is_numeric($eventId)) {
-                $eventFindParams['conditions']['Event.id'] = $eventId;
-            } else {
+            $event = $this->Event->fetchSimpleEvent($this->Auth->user(), $eventId);
+            if (empty($event)) {
                 throw new NotFoundException(__('Invalid event.'));
             }
-            $event = $this->Event->find('first', $eventFindParams);
-            if (empty($event) || (!$this->_isSiteAdmin() && $event['Event']['orgc_id'] != $this->Auth->user('org_id'))) {
-                throw new NotFoundException(__('Invalid event.'));
+            if (!$this->__canModifyEvent($event)) {
+                throw new ForbiddenException(__('You do not have permission to do that.'));
             }
             $this->Event->assertNotProtectedFromSyncUser($this->Auth->user(), $event);
             $eventId = $event['Event']['id'];
@@ -9955,25 +9891,27 @@ class EventsController extends AppController
 
     /**
      * @param array $event
+     * @param string|null $format json or xml; null: as the request asks
      * @return CakeResponseFile
      * @throws Exception
      */
-    private function __restResponse(array $event)
+    private function __restResponse(array $event, $format = null)
     {
         $tmpFile = new TmpFileTool();
 
-        if ($this->request->is('json')) {
+        if ($format === null) {
+            $format = $this->request->is('json') ? 'json' : ($this->request->is('xml') ? 'xml' : null);
+        }
+        if ($format === 'json') {
             App::uses('JSONConverterTool', 'Tools');
             $prettyPrint = !($this->RestResponse->isAutomaticTool() && empty($event['Event']['protected']));
             JSONConverterTool::convertToTmpFile($event, $tmpFile, $prettyPrint);
-            $format = 'json';
-        } elseif ($this->request->is('xml')) {
+        } elseif ($format === 'xml') {
             App::uses('XMLConverterTool', 'Tools');
             $converter = new XMLConverterTool();
             foreach ($converter->frameCollection($converter->convert($event)) as $chunk) {
                 $tmpFile->write($chunk);
             }
-            $format = 'xml';
         } else {
             throw new Exception("Invalid format, only JSON or XML is supported.");
         }

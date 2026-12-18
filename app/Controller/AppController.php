@@ -47,7 +47,7 @@ class AppController extends Controller
      */
     const PRE_AUTH_FLOOD_WINDOW = 900;
 
-    private $__queryVersion = '283';
+    private $__queryVersion = '287';
     public $pyMispVersion = '3.0.0';
     public $phpmin = '8.3';
     public $phprec = '8.3';
@@ -366,6 +366,9 @@ class AppController extends Controller
             if (isset($user['logged_by_authkey']) && $user['logged_by_authkey'] && !($this->_isRest() || $this->_isAutomation())) {
                 throw new ForbiddenException("When user is authenticated by authkey, just REST request can be processed.");
             }
+            if ($this->Session->read('CustomAuth.otp_skipped') && !($this->_isRest() || $this->_isAutomation())) {
+                throw new ForbiddenException("This session was opened without the one-time password, just REST request can be processed.");
+            }
 
             // Put token expiration time to response header that can be processed by automation tool
             if (isset($user['authkey_expiration']) && $user['authkey_expiration']) {
@@ -388,7 +391,7 @@ class AppController extends Controller
             $this->set('mispVersionFull', $this->mispVersion);
             $this->set('me', $user);
             $role = $user['Role'];
-            $this->set('isAdmin', $role['perm_admin']);
+            $this->set('isAdmin', $role['perm_admin'] || $role['perm_site_admin']);
             $this->set('isSiteAdmin', $role['perm_site_admin']);
             $this->set('hostOrgUser', $user['org_id'] == Configure::read('MISP.host_org_id'));
             $this->set('isAclAdd', $role['perm_add']);
@@ -443,7 +446,8 @@ class AppController extends Controller
         }
 
         $this->ACL->checkAccess($user, Inflector::variable($controller), $action);
-        if ($user && $this->_isRest()) {
+        // Every request shape: a limited action stays limited when asked for as HTML
+        if ($user) {
             $this->__rateLimitCheck($user);
         }
         if ($this->modelClass !== 'CakeError') {
@@ -1641,23 +1645,6 @@ class AppController extends Controller
 
     protected function _checkAuthUser($authkey)
     {
-        if (Configure::read('Security.api_key_quick_lookup')) {
-            $redis = RedisTool::init();
-            if (file_exists(APP . 'Config/hmac_key.php')) {
-                include(APP . 'Config/hmac_key.php');
-                $hashed_authkey = hash_hmac('sha512', $authkey, $hmac_key);
-                if ($redis && $redis->exists('misp:fast_authkey_lookup:' . $hashed_authkey)) {
-                    $user = RedisTool::deserialize($redis->get('misp:fast_authkey_lookup:' . $hashed_authkey));
-                    if ($user) {
-                        return $user;
-                    }
-                }
-            } else {
-                App::uses('RandomTool', 'Tools');
-                $hmac_key = RandomTool::random_str(true, 40);
-                file_put_contents(APP . 'Config/hmac_key.php', sprintf('<?php%s$hmac_key = \'%s\';', PHP_EOL, $hmac_key));
-            }
-        }
         $user = $this->User->AuthKey->getAuthUserByAuthKey($authkey);
 
         if (empty($user)) {
@@ -1667,13 +1654,6 @@ class AppController extends Controller
             return false;
         }
         $user['logged_by_authkey'] = true;
-        if (Configure::read('Security.api_key_quick_lookup') && !empty($hmac_key) && $redis) {
-            $expiration = Configure::read('Security.api_key_quick_lookup_expiration') ? Configure::read('Security.api_key_quick_lookup_expiration') : 180;
-            if ($redis) {
-                $hashed_authkey = hash_hmac('sha512', $authkey, $hmac_key);
-                $redis->setex('misp:fast_authkey_lookup:' . $hashed_authkey, $expiration, RedisTool::serialize($user));
-            }
-        }
         return $user;
     }
 
@@ -1752,14 +1732,22 @@ class AppController extends Controller
                     // each one, which is what 26ad0ef60 disabled it for in 2023. Compare
                     // the id alone: updateLoginTimes() below mutates the user array.
                     $sessionUser = $this->Session->read(AuthComponent::$sessionKey);
-                    if (empty($sessionUser['id']) || (int)$sessionUser['id'] !== (int)$user['id']) {
+                    $newLogin = empty($sessionUser['id']) || (int)$sessionUser['id'] !== (int)$user['id'];
+                    if ($newLogin || $this->Session->read('CustomAuth.otp_skipped')) {
                         // A browser session passes MISP's OTP when one is due; API callers rely on the front end
-                        if (!$this->_isRest() && !$this->_isAutomation() && $this->__otpActionFor($user) !== null) {
-                            $this->Session->delete(AuthComponent::$sessionKey);
-                            $this->_pluginLoginRequiresOtp($user);
-                            return false;
+                        if ($this->__otpActionFor($user) !== null) {
+                            if (!$this->_isRest() && !$this->_isAutomation()) {
+                                $this->Session->delete('CustomAuth.otp_skipped');
+                                $this->Session->delete(AuthComponent::$sessionKey);
+                                $this->_pluginLoginRequiresOtp($user);
+                                return false;
+                            }
+                            // The session still owes the OTP to any browser request that reuses it
+                            $this->Session->write('CustomAuth.otp_skipped', true);
                         }
-                        $this->Session->renew();
+                        if ($newLogin) {
+                            $this->Session->renew();
+                        }
                     }
                     $this->User->updateLoginTimes($user);
                     $this->Session->write(AuthComponent::$sessionKey, $user);
@@ -1842,7 +1830,22 @@ class AppController extends Controller
         if (Configure::read('Security.auth_enforced')) {
             unset($this->Auth->authenticate['Form']);
         }
-        if ($this->Auth->startup($this)) {
+        // Plugins authenticate here, before UsersController::login() can count the attempt
+        $loginEmail = $this->__pluginLoginAttemptEmail();
+        $Bruteforce = $loginEmail === null ? null : ClassRegistry::init('Bruteforce');
+        if ($Bruteforce && $Bruteforce->isBlocklisted($loginEmail)) {
+            $expire = Configure::check('SecureAuth.expire') ? Configure::read('SecureAuth.expire') : 300;
+            throw new ForbiddenException('You have reached the maximum number of login attempts. Please wait ' . $expire . ' seconds and try again.');
+        }
+        try {
+            $started = $this->Auth->startup($this);
+        } catch (Exception $e) {
+            if ($Bruteforce) {
+                $Bruteforce->insert($loginEmail);
+            }
+            throw $e;
+        }
+        if ($started) {
             $user = $this->Auth->user();
             if ($user) {
                 // A user authenticated by an authentication plugin (e.g. LDAP) gets
@@ -1860,6 +1863,20 @@ class AppController extends Controller
                 $this->Session->write(AuthComponent::$sessionKey, $user);
             }
         }
+    }
+
+    /**
+     * The username of a login form submission, or null for any other request
+     *
+     * @return string|null
+     */
+    private function __pluginLoginAttemptEmail()
+    {
+        if ($this->request->is('get') || !$this->_isControllerAction(['users' => ['login']])) {
+            return null;
+        }
+        $email = $this->request->data['User']['email'] ?? null;
+        return is_string($email) && $email !== '' ? $email : null;
     }
 
     /**

@@ -20,6 +20,8 @@ $this->set('headerTitle', $headerTitle);
 $this->set('headerDescription', $headerDescription);
 $this->set('headerActions', $headerActions);
 
+$cp = $this->CerebrateProfile;
+
 $fields = [
     [
         'element' => 'checkbox',
@@ -32,57 +34,73 @@ $fields = [
         'data_path' => 'Cerebrate.id',
         'element' => 'id',
         'url' => $baseurl . '/cerebrates/view/%id%',
-        'card_section' => 'top',
-        'display_in' => ['table', 'card']
+        'display_in' => ['table']
     ],
     [
         'name' => __('Name'),
         'sort' => 'Cerebrate.name',
         'data_path' => 'Cerebrate.name, Cerebrate.description',
         'element' => 'name_description',
-        'card_section' => 'title',
-        'display_in' => ['table', 'card']
+        'link_to_view' => true,
+        'class' => 'cbk-c-name',
+        'display_in' => ['table']
     ],
     [
-
         'name' => __('URL'),
         'sort' => 'Cerebrate.url',
-        'data_path' => 'Cerebrate.url',
-        'element' => 'links',
-        'card_section' => 'links',
-        'display_in' => ['table', 'card']
+        'element' => 'custom',
+        'function' => function (array $row) use ($cp) {
+            return $cp->endpoint($row['Cerebrate']);
+        },
+        'class' => 'cbk-c-url',
+        'display_in' => ['table']
     ],
     [
-        'name' => __('Owner Org'),
+        'name' => __('Owner'),
         'sort' => 'Organisation',
         'data_path' => 'Organisation',
         'element' => 'organisation',
-        'card_section' => 'meta',
-        'display_in' => ['table', 'card']
+        'display_in' => ['table']
     ],
     [
-        'name' => __('Skip Proxy'),
-        'sort' => 'Cerebrate.skip_proxy',
-        'data_path' => 'Cerebrate.skip_proxy',
-        'element' => 'proxy',
-        'card_section' => 'top',
-        'display_in' => ['table', 'card']
-    ],
-    [
-        'name' => __('Pull Orgs'),
+        'name' => __('Pull orgs'),
+        'header_title' => __('Fetch the organisations this Cerebrate knows'),
         'sort' => 'Cerebrate.pull_orgs',
         'data_path' => 'Cerebrate.pull_orgs',
         'element' => 'pull',
-        'card_section' => 'top',
-        'display_in' => ['table', 'card']
+        'class' => 'dk-c-flag',
+        'header_class' => 'dk-c-flag',
+        'display_in' => ['table']
     ],
     [
         'name' => __('Pull SGs'),
+        'header_title' => __('Fetch the sharing groups it publishes'),
         'sort' => 'Cerebrate.pull_sharing_groups',
         'data_path' => 'Cerebrate.pull_sharing_groups',
         'element' => 'pull',
-        'card_section' => 'top',
-        'display_in' => ['table', 'card']
+        'class' => 'dk-c-flag',
+        'header_class' => 'dk-c-flag',
+        'display_in' => ['table']
+    ],
+    [
+        'name' => __('Skip proxy'),
+        'header_title' => __('Reached directly, ignoring the configured proxy'),
+        'sort' => 'Cerebrate.skip_proxy',
+        'data_path' => 'Cerebrate.skip_proxy',
+        'element' => 'proxy',
+        'class' => 'dk-c-flag',
+        'header_class' => 'dk-c-flag',
+        'display_in' => ['table']
+    ],
+    [
+        'name' => __('Auth key'),
+        'element' => 'custom',
+        'function' => function (array $row) use ($cp) {
+            return $cp->keyGlyph($row['Cerebrate']);
+        },
+        'class' => 'dk-c-flag',
+        'header_class' => 'dk-c-flag',
+        'display_in' => ['table']
     ],
     [
         'name' => __('Actions'),
@@ -134,18 +152,24 @@ $fields = [
     ]
 ];
 
-
+echo $this->element('genericElements/assetLoader', [
+    'css' => ['index-cards', 'cerebrates-index'],
+]);
+// The events index's cards and grid (index-cards.css) hang off .dk-index
+echo '<div class="dk-index cbk-index">';
 echo $this->element('genericElementsBS5/IndexTable/scaffold', [
     'scaffold_data' => [
         'data' => [
             'data' => $data,
+            'card_element' => 'Cerebrates/index_card',
+            'cards_per_row' => 3,
             'filter_bar' => [
                 'pull' => 'right',
                 'children' => [
                     [
                         'type' => 'search',
                         'button' => 'Search',
-                        'placeholder' => 'Search in all fields',
+                        'placeholder' => __('Search by name'),
                         'name'        => '',
                         'mode'        => 'quickFilter',
                     ],
@@ -159,3 +183,4 @@ echo $this->element('genericElementsBS5/IndexTable/scaffold', [
     ],
     'item_url' => '/cerebrates'
 ]);
+echo '</div>';

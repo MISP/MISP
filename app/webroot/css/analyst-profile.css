@@ -1046,7 +1046,15 @@ div.ap-unit-bar { margin-top: .6rem; }
     flex: 1 1 17rem;
     min-width: 0;
 }
-.ap-vbar-side > .ap-vbar-form { flex: none; }
+.ap-vbar-row { display: flex; align-items: center; gap: .5rem; flex: none; min-width: 0; }
+.ap-vbar-row > .ap-vbar-form { flex: 1 1 auto; }
+.ap-vbar-pins { flex: none; }
+.ap-vbar-pins .dropdown-header { padding: .25rem .9rem; }
+a.ap-pin-v { color: var(--bs-body-color); text-decoration: none; }
+a.ap-pin-v:hover,
+a.ap-pin-v:focus-visible { color: var(--bs-primary-text-emphasis); text-decoration: underline; }
+.ap-pin.is-current { background: color-mix(in srgb, var(--bs-primary) 10%, transparent); }
+.ap-pin.is-current > .ap-pin-v { font-weight: 600; color: var(--bs-primary-text-emphasis); }
 .ap-vbar-acts { display: flex; flex-wrap: wrap; gap: .35rem .4rem; }
 .ap-vbar-acts > .ap-vbar-act { max-width: 100%; }
 .ap-vbar-act {
@@ -1352,7 +1360,7 @@ div.ap-unit-bar { margin-top: .6rem; }
     background: var(--bs-tertiary-bg);
     color: var(--bs-secondary-color);
 }
-.is-changed .ap-cmp-flag,
+.ap-cmp-tile.is-changed .ap-cmp-flag,
 td .ap-cmp-flag {
     background: color-mix(in srgb, var(--ap-chg) 32%, transparent);
     color: var(--bs-warning-text-emphasis);
@@ -3402,6 +3410,9 @@ details.wb-guide[open] > .wb-guide-h { margin-bottom: .25rem; }
 }
 .wb-block[data-ap-live] .ap-map-find > label { font-size: .8125rem; color: var(--bs-body-color); }
 .wb-block[data-ap-live] .ap-map-find .ap-pick { max-width: none; }
+.ap-pick.has-topics { display: flex; gap: .5rem; }
+.ap-pick.has-topics > .form-control { flex: 1 1 auto; min-width: 0; }
+.ap-pick-topic { flex: 0 1 15rem; min-width: 9rem; }
 .wb-block[data-ap-live] .ap-map-find .ap-pick > input { max-width: none; font-size: .875rem; padding: .4rem .7rem; }
 .wb-block[data-ap-live] .ap-map-copy { flex: 0 0 auto; align-items: stretch; }
 .wb-block[data-ap-live] .ap-map-copy .ap-map-add-help { white-space: nowrap; }
@@ -4864,11 +4875,158 @@ details.wb-guide[open] > .wb-guide-h { margin-bottom: .25rem; }
     color: var(--bs-secondary-color);
 }
 .ap-rules.is-tuned .ap-rule-set { min-height: 1.9rem; padding: .2rem .55rem; }
+
+/* ---- a signal's tuning by kind of answer (tuning_by_kind.ctp) ---- */
+.ap-rule-map-kinds { display: flex; flex-direction: column; gap: .4rem; min-width: 0; }
+.ap-kinds-tbl {
+    overflow: hidden;
+    border: 1px solid var(--bs-border-color);
+    border-radius: var(--bs-border-radius);
+    background: var(--bs-body-bg);
+}
+.ap-kinds-row {
+    display: grid;
+    grid-template-columns: 11rem minmax(0, 1fr) minmax(18rem, 20rem);
+    align-items: center;
+    gap: .25rem 1rem;
+    padding: .4rem .75rem;
+    border-top: 1px solid var(--bs-border-color-translucent);
+    font-size: .8125rem;
+}
+.ap-kinds-head {
+    padding: .35rem .75rem;
+    border-top: 0;
+    background: var(--bs-tertiary-bg);
+    font: 700 .625rem/1.4 var(--bs-font-sans-serif, system-ui);
+    letter-spacing: .08em;
+    text-transform: uppercase;
+    color: var(--bs-secondary-color);
+}
+.ap-kinds-winh { display: flex; align-items: center; justify-content: space-between; gap: .5rem; }
+/* The scale sits over the tracks: same width, same right edge. */
+.ap-kinds-scale { position: relative; flex: 0 0 10.5rem; height: 1.2em; }
+.ap-kinds-scale > span {
+    position: absolute;
+    left: var(--at);
+    transform: translateX(-50%);
+    font-weight: 600;
+    letter-spacing: 0;
+    text-transform: none;
+    white-space: nowrap;
+}
+.ap-kinds-name { display: flex; flex-direction: column; min-width: 0; }
+.ap-kinds-name > b { font-size: .8125rem; font-weight: 700; }
+.ap-kinds-name > span { font-size: .75rem; color: var(--bs-secondary-color); }
+.ap-kinds-reads { display: flex; flex-wrap: wrap; align-items: center; gap: .3rem .4rem; min-width: 0; }
+.ap-kinds-quiet { font-style: italic; color: var(--bs-secondary-color); }
+.ap-kinds-win { display: flex; align-items: center; justify-content: space-between; gap: .75rem; }
+.ap-kinds-val { display: flex; flex-direction: column; align-items: flex-start; gap: .1rem; min-width: 0; }
+.ap-kinds-note { font-size: .6875rem; color: var(--bs-secondary-color); white-space: nowrap; }
+.ap-kinds-track { flex: 0 0 10.5rem; height: .5rem; }
+.ap-kinds-track .ap-life-cur { border-radius: 999px; }
+.ap-kinds-row.is-following .ap-kinds-track .ap-life-cur {
+    background: color-mix(in srgb, var(--bs-primary) 45%, var(--bs-body-bg));
+}
+.ap-rules .ap-kinds .ap-kinds-set {
+    display: inline-flex;
+    min-height: 0;
+    padding: 0;
+    background: none;
+}
+.ap-rules .ap-kinds .ap-kinds-set.is-open { padding: .15rem .3rem; }
+.ap-kinds-exc { display: flex; flex-wrap: wrap; align-items: center; gap: .35rem .5rem; font-size: .8125rem; }
+.ap-kinds-exc-k { font-weight: 600; color: var(--bs-secondary-color); }
+.ap-kinds-chip {
+    display: inline-flex;
+    align-items: center;
+    gap: .4rem;
+    padding: .1rem .25rem .1rem .6rem;
+    border: 1px solid var(--bs-border-color);
+    border-radius: 999px;
+    background: var(--bs-tertiary-bg);
+}
+.ap-kinds-chip > span { color: var(--bs-secondary-color); }
+.ap-kinds-chip-x {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 1.25rem;
+    height: 1.25rem;
+    padding: 0;
+    border: 0;
+    border-radius: 50%;
+    background: none;
+    font-size: .6875rem;
+    color: var(--bs-secondary-color);
+}
+.ap-kinds-chip-x:hover { background: var(--bs-secondary-bg); color: var(--bs-body-color); }
+.ap-kinds-add { padding: .05rem .55rem; font-size: .75rem; }
+.ap-kinds-exc-form { display: inline-flex; flex-wrap: wrap; align-items: center; gap: .3rem; }
+.ap-kinds-exc-form[hidden] { display: none; }
+.ap-kinds-exc-form .form-select { width: auto; min-width: 11rem; }
+.ap-kinds-exc-form .form-control { width: 5.5rem; text-align: right; }
+.ap-kinds-exc-form input[type="text"].form-control { width: 11rem; text-align: left; }
+.ap-kinds-exc-form .btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 1.85rem;
+    height: 1.85rem;
+    padding: 0;
+}
+.ap-kinds-how { font-size: .8125rem; }
+.ap-kinds-how > summary {
+    display: inline-flex;
+    align-items: center;
+    gap: .35rem;
+    font-weight: 600;
+    color: var(--bs-link-color);
+    cursor: pointer;
+}
+.ap-kinds-how > summary::-webkit-details-marker { display: none; }
+.ap-kinds-how > summary::marker { content: ""; }
+.ap-kinds-how > summary > i { font-size: .75rem; }
+.ap-kinds-how > p { margin: .4rem 0; color: var(--bs-secondary-color); }
+.ap-kinds-sort {
+    display: grid;
+    grid-template-columns: minmax(0, max-content) auto minmax(0, 1fr);
+    align-items: center;
+    gap: .3rem .6rem;
+    margin: 0;
+    padding: .5rem .75rem;
+    border: 1px solid var(--bs-border-color-translucent);
+    border-radius: var(--bs-border-radius);
+    background: var(--bs-tertiary-bg);
+    list-style: none;
+}
+.ap-kinds-sort > li { display: contents; }
+.ap-kinds-sort > li > i { font-size: .6875rem; color: var(--bs-secondary-color); }
+.ap-kinds-objs { display: flex; flex-wrap: wrap; align-items: center; gap: .25rem; }
+.ap-kinds-objs > code {
+    padding: .05rem .35rem;
+    border-radius: var(--bs-border-radius-sm);
+    background: var(--bs-body-bg);
+    font-size: .75rem;
+    color: var(--bs-body-color);
+}
+.ap-kinds-about { color: var(--bs-secondary-color); }
+@media (max-width: 991.98px) {
+    .ap-kinds-row { grid-template-columns: minmax(0, 1fr); }
+    .ap-kinds-head { display: none; }
+    .ap-kinds-sort { grid-template-columns: minmax(0, 1fr) auto; }
+    .ap-kinds-sort > li > b,
+    .ap-kinds-sort > li > .ap-kinds-quiet { grid-column: 1 / -1; padding-bottom: .25rem; }
+}
 .ap-rules.is-scored:not(.is-tuned) .ap-rule {
     grid-template-columns: 3rem minmax(0, 1.5fr) minmax(16rem, 1fr) 5.5rem;
 }
 .ap-rule-contrib { padding-top: .1rem; text-align: right; }
 .ap-rule-contrib .num { font-size: 1rem; }
+/* One part per axis (contrib_parts.ctp); a signal-strength part takes the carries/lacks ink on any row. */
+.ap-contrib { cursor: help; }
+.ap-contrib + .ap-contrib { margin-top: .3rem; }
+.ap-contrib-cap { font-size: .6875rem; line-height: 1.15; color: var(--bs-secondary-color); white-space: nowrap; }
+.ap-contrib.is-weighs,
 .ap-rule-contrib.is-weighs {
     --vp-dir-with: var(--vp-weighs-carries);
     --vp-dir-against: var(--vp-weighs-lacks);
@@ -4937,6 +5095,7 @@ details.wb-guide[open] > .wb-guide-h { margin-bottom: .25rem; }
 
 /* ---- the try bar's readings: the value page's axes, drawn small ---- */
 .ap-vbar-axes { flex: 1 1 31rem; min-width: 0; }
+.ap-vbar-ebd { flex: none; align-self: center; }
 /* Read beside the value it describes. */
 .ap-vbar:has(.ap-vbar-axes) .ap-vbar-read { flex: 3 1 40rem; flex-wrap: nowrap; }
 .ap-vbar-axes .vp-ax {
@@ -5016,3 +5175,121 @@ details.wb-guide[open] > .wb-guide-h { margin-bottom: .25rem; }
 }
 .ap-vbar-none-facts > span > i { font-size: .625rem; }
 .ap-vbar-none-facts .ap-axis-split { width: .6rem; height: .6rem; opacity: .5; }
+
+/* ==================================================================
+ * An open edit, previewed on the profile page: what moved shows the
+ * saved figure in the comparison's violet, an arrow, then the edited
+ * one. The same colours as the full comparison, so the two read alike.
+ * ================================================================== */
+[data-ap-settings] {
+    --ap-was: var(--bs-purple, #6f42c1);
+    --ap-now: var(--bs-primary);
+    --ap-chg: var(--bs-warning);
+}
+.ap-pv-was {
+    color: var(--ap-was);
+    font-weight: 600;
+}
+.ap-pv-to {
+    margin: 0 .35em;
+    font-size: .8em;
+    color: var(--bs-secondary-color);
+}
+.vp-ax-fig .ap-pv-to { margin: 0 .3rem; font-size: .6em; vertical-align: .2em; }
+.vp-ax-fig .ap-pv-was { font-size: .8em; }
+.vp-ax-fig .ap-delta { margin-left: .35rem; font-size: .75rem; vertical-align: middle; }
+.vp-ax-lean .ap-pv-was { font-size: .8125rem; }
+.vp-ax-legend .ap-pv-was { font-weight: 400; }
+.vp-ax-legend:has(> .ap-pv-was) { justify-content: flex-start; gap: 0; }
+.ap-contrib.is-moved .ap-pv-was { font-weight: 600; }
+.ap-contrib.is-moved .ap-pv-to { margin: 0 .3em; }
+.ap-vbar-none-was { display: block; margin-top: .25rem; font-size: .75rem; }
+
+/* While the preview computes, the figures it will replace step back. */
+[data-ap-settings].is-pv-busy [data-ap-vbar-read],
+[data-ap-settings].is-pv-busy [data-ap-contrib],
+[data-ap-settings].is-pv-busy .wb-strip,
+[data-ap-settings].is-pv-busy .ttl-curve {
+    opacity: .55;
+    transition: opacity .12s ease-in;
+}
+
+/* The band strip: the saved signal strength is the ghost, on the left of its line. */
+[data-ap-settings] .wb-mark.ghost { background: var(--ap-was); opacity: 1; }
+[data-ap-settings] .wb-mark.ghost b { color: var(--ap-was); transform: translateX(calc(-100% - .25rem)); }
+
+/* The lifetime curve: the saved line, aging mark and value, under the edited ones. */
+.ttl-line.is-was { stroke: var(--ap-was); stroke-width: 1.5; stroke-dasharray: 4 3; }
+.ttl-aging.is-was { stroke: var(--ap-was); }
+.ttl-here.is-was { fill: var(--ap-was); }
+.ttl-curve figcaption .ap-pv-was { margin-left: .5rem; font-size: .75rem; font-weight: 400; }
+
+/* The draft: what waits for Save, marked where it is shown. */
+[data-ap-set].is-pending > .ap-set-v {
+    border-style: solid;
+    border-color: var(--bs-warning);
+    background: var(--bs-warning-bg-subtle);
+}
+.wb-field.is-pending .wb-switch,
+.ap-kinds-chip.is-pending {
+    outline: 2px solid var(--bs-warning);
+    outline-offset: 2px;
+    border-radius: var(--bs-border-radius);
+}
+
+/* The bar that holds the draft, over the foot of the page. */
+.ap-draft {
+    position: fixed;
+    left: 50%;
+    bottom: 1rem;
+    z-index: 1040;
+    width: min(64rem, calc(100vw - 2rem));
+    padding: .6rem .9rem;
+    border: 1px solid var(--bs-border-color);
+    border-left: 4px solid var(--bs-warning);
+    border-radius: var(--bs-border-radius-lg);
+    background: var(--bs-body-bg);
+    box-shadow: 0 .5rem 1.5rem rgba(0, 0, 0, .18);
+    translate: -50% 0;
+}
+.ap-draft[hidden] { display: none; }
+.ap-draft.is-saving { opacity: .7; pointer-events: none; }
+.ap-draft-in {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: .4rem 1rem;
+}
+.ap-draft-n { font-weight: 700; white-space: nowrap; }
+.ap-draft-note {
+    display: flex;
+    align-items: baseline;
+    gap: .4rem;
+    flex: 1 1 18rem;
+    min-width: 0;
+    font-size: .8125rem;
+}
+.ap-draft-note > i { font-size: .6875rem; color: var(--bs-primary); }
+.ap-draft-note .ap-pv-to { margin: 0; }
+.ap-draft-msg {
+    order: 5;
+    flex-basis: 100%;
+    font-size: .8125rem;
+    color: var(--bs-danger-text-emphasis);
+}
+.ap-draft-msg:empty { display: none; }
+.ap-draft-acts { display: flex; gap: .4rem; margin-left: auto; }
+body.ap-has-draft { padding-bottom: 5rem; }
+
+/* The value bar's comparison link says what it compares. */
+.ap-vbar-act .ap-cmp-edit,
+[data-ap-settings].has-draft .ap-vbar-act .ap-cmp-idle { display: none; }
+[data-ap-settings].has-draft .ap-vbar-act .ap-cmp-edit { display: inline; }
+
+/* The comparison's picker, standing where the other profile's name was. */
+.ap-against {
+    max-width: 22rem;
+    margin-bottom: .15rem;
+    font-weight: 700;
+}
+.ap-compare.is-loading { opacity: .55; transition: opacity .12s ease-in; pointer-events: none; }

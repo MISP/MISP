@@ -273,10 +273,36 @@ class RolesController extends AppController
         }
         $this->set('options', $this->Role->permissionLevelName);
         $this->set('permFlags', $this->Role->permFlags);
+        // Instance-wide head counts, so only site admins get them (as on view).
+        $this->set('roleUserCounts', $this->_isSiteAdmin()
+            ? $this->__userCountsByRole(Hash::extract($this->viewVars['data'], '{n}.Role.id'))
+            : null);
         $this->set('menuData', $this->_isAdmin() ?
             ['menuList' => 'admin', 'menuItem' => 'indexRole'] :
             ['menuList' => 'globalActions', 'menuItem' => 'roles']
         );
+    }
+
+    /**
+     * @param array $roleIds
+     * @return array role id => number of users holding it, 0 included
+     */
+    private function __userCountsByRole(array $roleIds)
+    {
+        if (empty($roleIds)) {
+            return [];
+        }
+        $counts = array_fill_keys(array_map('intval', $roleIds), 0);
+        $rows = $this->Role->User->find('all', [
+            'recursive' => -1,
+            'fields' => ['User.role_id', 'COUNT(User.id) AS user_count'],
+            'conditions' => ['User.role_id' => $roleIds],
+            'group' => ['User.role_id'],
+        ]);
+        foreach ($rows as $row) {
+            $counts[(int)$row['User']['role_id']] = (int)$row[0]['user_count'];
+        }
+        return $counts;
     }
 
     public function admin_set_default($role_id = false)

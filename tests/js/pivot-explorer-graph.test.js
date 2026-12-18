@@ -33,6 +33,9 @@ const vm = require('vm');
 const MODULE_PATH = process.env.PIVOT_EXPLORER_JS
     || path.join(__dirname, '..', '..', 'app', 'webroot', 'js', 'pivot-explorer.js');
 const SRC = fs.readFileSync(MODULE_PATH, 'utf8');
+// The event page's tab, which reads #pe-card and creates the explorer.
+const BOOT_SRC = fs.readFileSync(
+    path.join(__dirname, '..', '..', 'app', 'webroot', 'js', 'event-pivot-explorer.js'), 'utf8');
 // The node renderers the module requires beside Pivotick, loaded for real.
 const NODES_SRC = fs.readFileSync(
     path.join(__dirname, '..', '..', 'app', 'webroot', 'js', 'misp-pivot-nodes.js'), 'utf8');
@@ -114,6 +117,10 @@ function buildGraph(payload, options) {
         peLibMissing: 'lib missing',
         peLoadFailed: 'load failed',
     };
+    // The tab's head and saved-graph pane, made on first lookup.
+    const parts = {};
+    const part = sel => parts[sel] || (parts[sel] = Object.assign(makeEl('div'), { querySelector: part }));
+    card.querySelector = part;
     const pane = makeEl('div');
     pane.classList.add('active');
 
@@ -228,6 +235,8 @@ function buildGraph(payload, options) {
             open(url, target, features) { this.opened.push([url, target, features]); },
             navigator: options.navigator || {},
             crypto: require('crypto').webcrypto,
+            // The saved-graph bar; the structure drawn here never mounts one.
+            IntelGraphBar: { create: () => ({ dirty: () => false, detach() {} }) },
         },
         Image: function () { return { src: '' }; },
         fetch: (url, init) => {
@@ -240,7 +249,7 @@ function buildGraph(payload, options) {
         },
         console: { log() {}, error: (...a) => errors.push(a.map(String).join(' ')) },
         Promise, JSON, Object, String, Number, Array, Math, RegExp, Error,
-        encodeURIComponent, setTimeout, AbortController, TextEncoder, btoa,
+        encodeURIComponent, setTimeout, AbortController, TextEncoder, btoa, URLSearchParams,
         MutationObserver: function () { this.observe = function () {}; },
     };
     sandbox.globalThis = sandbox;
@@ -248,14 +257,15 @@ function buildGraph(payload, options) {
     vm.createContext(sandbox);
     vm.runInContext(NODES_SRC, sandbox, { filename: 'misp-pivot-nodes.js' });
     SIDEBAR_SRC.forEach(([f, src]) => vm.runInContext(src, sandbox, { filename: f }));
+    vm.runInContext(SRC, sandbox, { filename: 'pivot-explorer.js' });
     // The event page's own boot fetches a server-trimmed payload and is served
     // by the server element pivot. Handing the explorer the whole payload
     // instead keeps the page-held element pivot, which this suite exercises.
     const BOOT_HOST = '            collect:     true,\n';
-    if (SRC.split(BOOT_HOST).length !== 2) throw new Error('boot host literal not found');
-    const SRC_WITH_EVENT = options.serverBoot ? SRC : SRC.replace(BOOT_HOST, BOOT_HOST + '            event:       { Event: globalThis.__payload.Event },\n');
+    if (BOOT_SRC.split(BOOT_HOST).length !== 2) throw new Error('boot host literal not found');
+    const BOOT_WITH_EVENT = options.serverBoot ? BOOT_SRC : BOOT_SRC.replace(BOOT_HOST, BOOT_HOST + '            event:       { Event: globalThis.__payload.Event },\n');
     sandbox.__payload = payload;
-    vm.runInContext(SRC_WITH_EVENT, sandbox, { filename: 'pivot-explorer.js' });
+    vm.runInContext(BOOT_WITH_EVENT, sandbox, { filename: 'event-pivot-explorer.js' });
 
     // The build happens in a promise chain off fetch(); let it settle.
     return new Promise(res => setTimeout(res, 0)).then(() => {

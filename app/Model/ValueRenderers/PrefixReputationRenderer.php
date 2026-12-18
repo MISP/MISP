@@ -22,6 +22,10 @@ class PrefixReputationRenderer extends ValueRendererBase
 
     public $templates = array('bgp-ranking', 'bgp-hijack');
 
+    public $modules = array(
+        'bgpranking',
+    );
+
     public $compact = 'Values/Renderers/prefix_reputation_compact';
 
     public $full = 'Values/Renderers/prefix_reputation_full';

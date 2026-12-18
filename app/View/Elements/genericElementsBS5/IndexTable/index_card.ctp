@@ -5,6 +5,8 @@
  * Cards per row: `cards_per_row` — either count (1..6) or array of breakpoint => count.
  * Breakpoints: '' (base), sm, md, lg, xl, xxl, xxxl, xxxxl. Last two are custom.
  * `row-cols-N` class does layout work, overriding width:100%.
+ * In a .dk-index the grid is index-cards.css's instead: the largest count
+ * becomes --dk-cols, the most cards on a row; left out, as many as fit.
  *
  * Bespoke cards: `card_element` names an element rendering custom card content.
  * Scaffold keeps .card shell for layout; element gets `row`, `k`, `data`, `sections`,
@@ -48,6 +50,10 @@ foreach ($cardTiers as $bp) {
     $rowColsClass .= ' row-cols' . ($bp === '' ? '' : '-' . $bp) . '-' . $n;
     $previous = $n;
 }
+$gridStyle = '';
+if (isset($data['cards_per_row'])) {
+    $gridStyle = sprintf(' style="--dk-cols: %d"', max(1, min(6, (int)max($breakpoints ?: [1]))));
+}
 ?>
 
 <?php if (empty($data['data'])): ?>
@@ -59,7 +65,7 @@ foreach ($cardTiers as $bp) {
 
 <?php else: ?>
 
-<div class="table-scroll idx-card-grid row g-3 bg-light<?= $rowColsClass ?>">
+<div class="table-scroll idx-card-grid row g-3 bg-light<?= $rowColsClass ?>"<?= $gridStyle ?>>
 
 <?php foreach ($data['data'] as $k => $row): ?>
 
@@ -162,7 +168,7 @@ if (!empty($data['row_marker_callable']) && is_callable($data['row_marker_callab
     $cardMarker = (string)call_user_func($data['row_marker_callable'], $row);
 }
 ?>
-<div class="idx-card-col px-2">
+<div class="idx-card-col px-2"<?= $viewUrl !== null ? ' data-view-url="' . h($viewUrl) . '"' : '' ?>>
     <div class="card shadow-sm idx-card h-100 <?= h($cardClass) ?>"<?= $cardStyle === '' ? '' : ' style="' . h($cardStyle) . '"' ?>>
         <?= $cardMarker ?>
 

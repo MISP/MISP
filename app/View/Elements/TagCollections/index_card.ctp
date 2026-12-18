@@ -2,7 +2,7 @@
 /*
  * One tag collection in the card view of its index, wired in through
  * `card_element` (see genericElementsBS5/IndexTable/index_card). The events
- * index's card (events-index-cards.css): what the collection holds reads in
+ * index's card (index-cards.css): what the collection holds reads in
  * the same lanes and markings, from $row['EventCard']
  * (TagCollection::indexCards()). Its own parts are .tck-* in
  * tag-collections-index.css.

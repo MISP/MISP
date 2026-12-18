@@ -29,26 +29,71 @@
     }
 
     /*
-     * The full comparison opens in #mainModal. The editor posts its form,
-     * unsaved fields and benched value included, so the candidate is what
-     * is being typed; anywhere else the link's own value is the one read.
+     * The full comparison opens in #mainModal. An edit open on the page
+     * is posted with it, so this side is what is being typed; otherwise
+     * the link's own value is the one read. The picker in the modal asks
+     * again with the same edit (`compared`).
      */
+    var compared = null;
     window.analystProfileCompare = function (url) {
         var form = document.getElementById('ap-form');
         if (form && form.getAttribute('data-ap-simulate')
             && typeof openModalPostChained === 'function'
         ) {
+            compared = { body: new FormData(form) };
             openModalPostChained(form.getAttribute('data-ap-simulate')
-                + '?full=1', new FormData(form), 'xl');
+                + '?full=1', compared.body, 'xl');
             return;
         }
-        if (typeof openModal === 'function') {
-            openModal(url + (url.indexOf('?') === -1 ? '?' : '&') + 'full=1',
-                'xl');
+        var pending = typeof window.analystProfilePendingEdit === 'function'
+            ? window.analystProfilePendingEdit()
+            : null;
+        var full = url + (url.indexOf('?') === -1 ? '?' : '&') + 'full=1';
+        compared = { body: pending };
+        if (pending && typeof openModalPostChained === 'function') {
+            openModalPostChained(full, pending, 'xl');
+        } else if (typeof openModal === 'function') {
+            openModal(full, 'xl');
         } else {
             window.location.href = url;
         }
     };
+
+    // Another profile to compare with: the modal asks again in place, the page navigates.
+    document.addEventListener('change', function (event) {
+        var select = event.target.closest ? event.target.closest('select[data-ap-against]') : null;
+        if (!select) {
+            return;
+        }
+        var url = new URL(select.getAttribute('data-ap-against-url'), window.location.href);
+        if (select.value) {
+            url.searchParams.set('against', select.value);
+        }
+        if (!select.closest('#mainModal') || typeof renderMainModalContent !== 'function') {
+            window.location.href = url.toString();
+            return;
+        }
+        var board = select.closest('[data-ap-compare-board]');
+        if (board) {
+            board.classList.add('is-loading');
+        }
+        var body = compared && compared.body ? compared.body : null;
+        fetch(url.toString(), {
+            method: body ? 'POST' : 'GET',
+            body: body,
+            credentials: 'same-origin',
+            headers: { 'X-Requested-With': 'XMLHttpRequest' },
+        }).then(function (response) {
+            if (!response.ok) {
+                throw new Error('HTTP ' + response.status);
+            }
+            return response.text();
+        }).then(renderMainModalContent, function () {
+            if (board) {
+                board.classList.remove('is-loading');
+            }
+        });
+    });
     document.addEventListener('click', function (event) {
         var link = event.target.closest
             ? event.target.closest('a[data-ap-compare]')
@@ -253,12 +298,25 @@ function boot() {
                     }
                     return;
                 }
-                var points = rows[id];
-                var box = document.createElement('div');
-                box.className = 'num fw-bold '
-                    + (points > 0 ? 'd-up' : (points < 0 ? 'd-dn' : 'd-0'));
-                box.textContent = points > 0 ? '+' + points : String(points);
-                cell.appendChild(box);
+                // The parts of contrib_parts.ctp, drawn the same way.
+                (rows[id] || []).forEach(function (part) {
+                    var points = part.points;
+                    var wrap = document.createElement('div');
+                    wrap.className = 'ap-contrib' + (part.axis === 'strength' ? ' is-weighs' : '');
+                    wrap.title = part.title || '';
+                    var box = document.createElement('div');
+                    box.className = 'num fw-bold '
+                        + (points > 0 ? 'd-up' : (points < 0 ? 'd-dn' : 'd-0'));
+                    box.textContent = points > 0 ? '+' + points : String(points);
+                    wrap.appendChild(box);
+                    if (part.caption) {
+                        var caption = document.createElement('div');
+                        caption.className = 'ap-contrib-cap';
+                        caption.textContent = part.caption;
+                        wrap.appendChild(caption);
+                    }
+                    cell.appendChild(wrap);
+                });
             }
         );
     }
@@ -1248,7 +1306,10 @@ function boot() {
      * everything, which is the select this replaced.
      */
     function narrow(add) {
-        var rows = add.apRows || [];
+        var topic = topicOf(add);
+        var rows = (add.apRows || []).filter(function (row) {
+            return topic === '' || row.topics.indexOf(topic) !== -1;
+        });
         var words = add.value.trim().toLowerCase().split(/\s+/)
             .filter(function (word) {
                 return word !== '';
@@ -1276,9 +1337,29 @@ function boot() {
         if (add.hasAttribute('data-ap-add-url')) {
             search(add);
         } else {
-            offer(add, narrow(add), add.value.trim());
+            offer(add, narrow(add), add.value.trim() || topicOf(add));
         }
     }
+
+    // The subject picked beside the box, or '' for any.
+    function topicOf(add) {
+        var box = add.closest ? add.closest('.ap-pick') : null;
+        var select = box ? box.querySelector('[data-ap-pick-topic]') : null;
+        return select ? select.value : '';
+    }
+
+    document.addEventListener('change', function (event) {
+        var select = event.target;
+        if (!select.hasAttribute || !select.hasAttribute('data-ap-pick-topic')) {
+            return;
+        }
+        var add = select.closest('.ap-pick').querySelector('[data-ap-pick]');
+        if (document.activeElement === add) {
+            suggest(add);
+        } else {
+            add.focus();
+        }
+    });
 
     document.addEventListener('input', function (event) {
         var add = event.target;
@@ -1426,7 +1507,10 @@ function boot() {
         var add = event.target;
         if (add.hasAttribute && add.hasAttribute('data-ap-pick')) {
             window.setTimeout(function () {
-                close(add);
+                // Picking a subject leaves the box and comes back to it.
+                if (document.activeElement !== add) {
+                    close(add);
+                }
             }, 120);
         }
     });
@@ -1464,7 +1548,10 @@ function boot() {
             'class': true,
             'style': true,
             'data-ap-add-filter': true,
-            'data-ap-pick-placeholder': true
+            'data-ap-pick-placeholder': true,
+            'data-ap-pick-topics': true,
+            'data-ap-pick-topic-label': true,
+            'data-ap-pick-topic-any': true
         };
         Array.prototype.forEach.call(select.attributes, function (attr) {
             if (!scaffolding[attr.name]) {
@@ -1487,7 +1574,8 @@ function boot() {
                 box.apRows.push({key: key, label: label || key,
                     sub: label !== '' && label !== key ? key : '',
                     desc: node.getAttribute('data-desc') || '',
-                    icon: node.getAttribute('data-icon') || ''});
+                    icon: node.getAttribute('data-icon') || '',
+                    topics: jsonAttr(node, 'data-topics') || []});
             }
         });
         var list = document.createElement('div');
@@ -1495,8 +1583,25 @@ function boot() {
         list.setAttribute('role', 'listbox');
         list.hidden = true;
         pick.appendChild(box);
+        var topics = jsonAttr(select, 'data-ap-pick-topics') || [];
+        if (topics.length) {
+            pick.classList.add('has-topics');
+            pick.appendChild(topicSelect(select, topics));
+        }
         pick.appendChild(list);
         select.parentNode.replaceChild(pick, select);
+    }
+
+    function topicSelect(from, topics) {
+        var select = document.createElement('select');
+        select.className = 'form-select form-select-sm ap-pick-topic';
+        select.setAttribute('data-ap-pick-topic', '');
+        select.setAttribute('aria-label', from.getAttribute('data-ap-pick-topic-label') || '');
+        select.appendChild(new Option(from.getAttribute('data-ap-pick-topic-any') || '', ''));
+        topics.forEach(function (topic) {
+            select.appendChild(new Option(topic, topic));
+        });
+        return select;
     }
 
     inits.push(function (root) {

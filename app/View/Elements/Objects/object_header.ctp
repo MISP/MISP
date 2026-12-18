@@ -14,7 +14,9 @@
  *                     distribution false for an object that has none yet
  *                     (a module's answer) or where it has a column of its
  *                     own; icon true then puts the template's misp-iconify
- *                     glyph in its place
+ *                     glyph in its place; version, for a template rather
+ *                     than an object, shows it in place of the count, and
+ *                     description under the name in place of the value
  *   asideHtml  string optional raw HTML appended to the right-hand slot, for a
  *                     surface with something of its own to put there (the
  *                     enrichment review's reference count and remove button).
@@ -50,18 +52,24 @@ $firstTitle = ($ctx['firstRelation'] !== '' ? $ctx['firstRelation'] . ': ' : '')
         <span class="ov-obj-name">
             <?= $this->element('Objects/meta_category', ['meta' => $object['meta-category'] ?? '']) ?>
             <span class="text-truncate"><?= h($object['name']) ?></span>
-            <span class="ov-obj-count"
-                  title="<?= h(__n('%s attribute', '%s attributes', $count, $count)) ?>">
-                <span class="misp-icon misp-icon-attribute misp-simple"></span>
-                <?= $count ?>
-            </span>
+            <?php if (isset($ctx['version'])): ?>
+                <?= $this->element('genericElementsBS5/Badges/version', ['version' => $ctx['version']]) ?>
+            <?php else: ?>
+                <span class="ov-obj-count"
+                      title="<?= h(__n('%s attribute', '%s attributes', $count, $count)) ?>">
+                    <span class="misp-icon misp-icon-attribute misp-simple"></span>
+                    <?= $count ?>
+                </span>
+            <?php endif; ?>
             <?php if ($ctx['deleted']): ?>
                 <span class="ov-obj-deleted">
                     <i class="fas fa-trash"></i><?= __('Deleted') ?>
                 </span>
             <?php endif; ?>
         </span>
-        <?php if ($ctx['firstValue'] !== ''): ?>
+        <?php if (($ctx['description'] ?? '') !== ''): ?>
+            <span class="ov-obj-desc"><?= h($ctx['description']) ?></span>
+        <?php elseif ($ctx['firstValue'] !== ''): ?>
             <span class="ov-obj-first" title="<?= h($firstTitle) ?>">
                 <?php if ($ctx['firstRelation'] !== ''): ?>
                     <span class="ov-obj-first-rel"><?= h($ctx['firstRelation']) ?></span>

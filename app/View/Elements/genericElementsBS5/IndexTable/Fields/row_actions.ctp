@@ -17,6 +17,15 @@ $renderIcon = function ($icon) {
     return '<i class="' . h($cls) . ' me-2"></i>';
 };
 
+// Values reach inline handlers as JSON literals: h() alone does not keep them
+// inside a JS string. A js action's %id% is one too, so templates leave it unquoted.
+$jsArg = function ($value) {
+    return json_encode((string)$value, JSON_INVALID_UTF8_SUBSTITUTE);
+};
+$jsCall = function ($fn, ...$args) use ($jsArg) {
+    return 'event.preventDefault(); ' . $fn . '(' . implode(', ', array_map($jsArg, $args)) . ');';
+};
+
 
 if ($field['data_path'] === 'Event.id') {
     $mayModify  = $this->Acl->canModifyEvent($row);
@@ -149,7 +158,7 @@ if (empty($disabled) && !array_filter($visible, function ($action) {
                             $url = str_replace(['%action%', '%id%'], [$toggleAction, $id], $url);
                         ?>
                         <?php if ($label === "Publish" || $label === "Unpublish"): ?>
-                            <a class="dropdown-item" href="<?= h($url) ?>" onclick="event.preventDefault(); openModal('<?= h($url) ?>','md');">
+                            <a class="dropdown-item" href="<?= h($url) ?>" onclick="<?= h($jsCall('openModal', $url, 'md')) ?>">
                                 <?= $renderIcon($iconClass) ?>
                                 <?= h($label) ?>
                             </a>
@@ -168,12 +177,12 @@ if (empty($disabled) && !array_filter($visible, function ($action) {
                         <?php
                         $classes = 'dropdown-item ' . ($action['class'] ?? '');
                         if (!empty($action['size'])) {
-                            $onclick = "event.preventDefault(); openModal('$url', '" . $action['size'] . "');";
+                            $onclick = $jsCall('openModal', $url, $action['size']);
                         } elseif (in_array($action['label'], [__('Delete'), __('Soft Delete'), __('Delete permanently'), __('Restore')], true)) {
                             // A confirmation: the class-less 500px medium, see setModalSize().
-                            $onclick = "event.preventDefault(); openModal('$url', 'md');";
+                            $onclick = $jsCall('openModal', $url, 'md');
                         } else {
-                            $onclick = "event.preventDefault(); openModal('$url');";
+                            $onclick = $jsCall('openModal', $url);
                         }
                         ?>
                         <a class="<?= trim($classes) ?>"
@@ -185,7 +194,7 @@ if (empty($disabled) && !array_filter($visible, function ($action) {
 
                     <?php elseif ($action['type'] === 'js'): ?>
                         <?php
-                            $onclick = str_replace('%id%', $id, $action['onclick']);
+                            $onclick = str_replace('%id%', $jsArg($id), $action['onclick']);
                         ?>
                         <a class="<?= trim('dropdown-item ' . ($action['class'] ?? '')) ?>"
                            href="#"
@@ -201,7 +210,7 @@ if (empty($disabled) && !array_filter($visible, function ($action) {
                         ?>
                         <a class="dropdown-item <?= h($action['class'] ?? '') ?>"
                            href="#"
-                           onclick="event.preventDefault(); copyValueToClipboard('<?= h($copyValue) ?>', '<?= h($copyMessage) ?>');">
+                           onclick="<?= h($jsCall('copyValueToClipboard', $copyValue, $copyMessage)) ?>">
                             <?= $renderIcon($action['icon']) ?>
                             <?= h($action['label']) ?>
                         </a>

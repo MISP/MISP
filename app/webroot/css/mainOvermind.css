@@ -2837,7 +2837,121 @@ tr.evt-extension-row td:first-child { position: relative; }
 .dg-scope .dg-raw table { width: 100%; }
 .dg-scope .dg-submodules { font-size: .8rem; overflow-x: auto; }
 
+/* ---- AI module status: one step per link of the chain ---- */
+.aic-chain { list-style: none; margin: 0; padding: 0; }
+.aic-step {
+    --aic-colour: var(--bs-secondary-color);
+    position: relative; display: flex; gap: .85rem; padding-bottom: 1.1rem;
+}
+.aic-step:last-child { padding-bottom: 0; }
+.aic-step:not(:last-child)::before {
+    content: ''; position: absolute; left: calc(.875rem - 1px); top: 1.95rem; bottom: .2rem;
+    border-left: 2px solid var(--bs-border-color);
+}
+.aic-step-ok:not(:last-child)::before {
+    border-left-color: color-mix(in srgb, var(--bs-success) 55%, var(--bs-border-color));
+}
+.aic-step-ok   { --aic-colour: var(--bs-success); }
+.aic-step-fail { --aic-colour: var(--bs-danger); }
+.aic-step-warn { --aic-colour: #fd7e14; }
+.aic-step-off  { --aic-colour: var(--bs-secondary); }
+.aic-step-idle { --aic-colour: var(--bs-primary); }
+.aic-step-wait { --aic-colour: var(--bs-border-color); }
+.aic-dot {
+    flex: 0 0 auto; width: 1.75rem; height: 1.75rem; border-radius: 50%;
+    display: inline-flex; align-items: center; justify-content: center;
+    font-size: .75rem; font-weight: 700; color: #fff;
+    background: var(--aic-colour); border: 2px solid var(--aic-colour);
+}
+.aic-step-idle .aic-dot,
+.aic-step-wait .aic-dot { background: var(--bs-body-bg); color: var(--aic-colour); }
+.aic-step-wait .aic-dot { color: var(--bs-secondary-color); }
+.aic-step-wait .aic-step-body { opacity: .6; }
+.aic-step-body { flex: 1 1 auto; min-width: 0; padding-top: .2rem; font-size: .85rem; }
+.aic-step-detail {
+    margin-top: .1rem; font-size: .76rem; color: var(--bs-secondary-color); overflow-wrap: anywhere;
+}
+.aic-fix {
+    margin-top: .55rem; padding: .55rem .75rem; border-radius: .4rem; font-size: .8rem;
+    border: 1px solid var(--bs-border-color); background: var(--bs-tertiary-bg);
+}
+.aic-fix-0 {
+    border-color: color-mix(in srgb, var(--bs-danger) 35%, var(--bs-border-color));
+    background: color-mix(in srgb, var(--bs-danger) 7%, transparent);
+}
+.aic-fix-1 {
+    border-color: color-mix(in srgb, var(--bs-warning) 45%, var(--bs-border-color));
+    background: color-mix(in srgb, var(--bs-warning) 10%, transparent);
+}
+.aic-fix-3 {
+    border-color: color-mix(in srgb, var(--bs-info) 35%, var(--bs-border-color));
+    background: color-mix(in srgb, var(--bs-info) 7%, transparent);
+}
+.aic-fix-error {
+    font-family: var(--bs-font-monospace); font-size: .74rem; color: var(--bs-danger);
+    margin-bottom: .3rem; overflow-wrap: anywhere;
+}
+.aic-result {
+    margin-top: .5rem; padding: .1rem .65rem; border-radius: .4rem;
+    border: 1px solid var(--bs-border-color); background: var(--bs-tertiary-bg);
+}
 
+/* ---- AI module installation guide (modal) ----
+   The guide is plain markdown from the module's repository: its numbered list
+   of steps, its GitHub alerts and its mermaid diagram get their layout here. */
+.aic-intro ol {
+    list-style: none; counter-reset: aic-step; padding: 0; margin: 0 0 .75rem;
+    display: grid; grid-template-columns: repeat(auto-fit, minmax(13rem, 1fr)); gap: .5rem;
+}
+.aic-intro ol > li {
+    counter-increment: aic-step; position: relative; font-size: .8rem;
+    padding: .55rem .7rem .55rem 2.6rem; border: 1px solid var(--bs-border-color); border-radius: .5rem;
+}
+.aic-intro ol > li::before {
+    content: counter(aic-step); position: absolute; left: .7rem; top: .55rem;
+    width: 1.4rem; height: 1.4rem; border-radius: 50%;
+    display: flex; align-items: center; justify-content: center;
+    font-size: .72rem; font-weight: 700; color: #fff; background: var(--bs-info);
+}
+.aic-mermaid { margin: .25rem 0 1rem; text-align: center; }
+.aic-mermaid svg { max-width: 100%; height: auto; }
+.aic-alert {
+    --aic-alert: var(--bs-info);
+    margin: 0 0 1rem; padding: .55rem .8rem; border-radius: .4rem;
+    border: 1px solid color-mix(in srgb, var(--aic-alert) 35%, var(--bs-border-color));
+    border-left: 4px solid var(--aic-alert);
+    background: color-mix(in srgb, var(--aic-alert) 7%, transparent);
+}
+.aic-alert > :last-child { margin-bottom: 0; }
+.aic-alert-title { margin-bottom: .2rem; font-size: .8rem; font-weight: 600; color: var(--aic-alert); }
+.aic-alert-tip       { --aic-alert: var(--bs-success); }
+.aic-alert-important { --aic-alert: #6f42c1; }
+.aic-alert-warning   { --aic-alert: #b8860b; }
+.aic-alert-caution   { --aic-alert: var(--bs-danger); }
+
+.aic-guide-tabs {
+    position: sticky; top: 0; z-index: 2;
+    background: var(--bs-modal-bg, var(--bs-body-bg));
+}
+.aic-md { font-size: .875rem; }
+.aic-md h3 { font-size: 1rem; margin-top: 1.5rem; }
+.aic-md :not(pre) > code {
+    padding: .1rem .3rem; border-radius: var(--bs-border-radius-sm);
+    background: var(--bs-tertiary-bg); color: var(--bs-code-color);
+}
+.aic-code {
+    margin-bottom: 1rem; border: 1px solid var(--bs-border-color);
+    border-radius: var(--bs-border-radius); overflow: hidden;
+}
+.aic-code-head {
+    display: flex; align-items: center; justify-content: space-between; gap: .5rem;
+    padding: .2rem .3rem .2rem .75rem; border-bottom: 1px solid var(--bs-border-color);
+    background: var(--bs-secondary-bg); color: var(--bs-secondary-color);
+    font-family: var(--bs-font-monospace); font-size: .7rem;
+}
+.aic-code-head .btn { --bs-btn-padding-y: .05rem; --bs-btn-padding-x: .45rem; --bs-btn-font-size: .7rem; }
+.aic-md .aic-code pre { margin: 0; border-radius: 0; font-size: .8rem; }
+.aic-md-raw { white-space: pre-wrap; font-family: var(--bs-font-monospace); font-size: .78rem; }
 
 /* ═══════════════════════════════════════════════════════════
    Event Templates
@@ -3395,32 +3509,16 @@ tr.evt-extension-row td:first-child { position: relative; }
 
 /* ═══════════════════════════════════════════════════════════
    FORM FIELDS — the chrome-less inputs the add/edit screens use
-   `.ov-form-line` is the underlined field (an event's name),
-   `.ov-form-box` the bordered box and `.ov-form-bare` the input
-   sitting inside it 
+   `.ov-form-box` is the bordered box and `.ov-form-bare` the input
+   sitting inside it
    `.ov-form-group` marks the block a field and its error share.
    ═══════════════════════════════════════════════════════════ */
-.ov-form-line,
 .ov-form-bare {
     width: 100%;
     border: 0;
     background: transparent;
     outline: none;
     color: var(--bs-body-color);
-}
-
-.ov-form-line {
-    padding: .25rem 0;
-    resize: none;
-    border-bottom: 1px solid var(--bs-border-color);
-    transition: border-color .15s ease;
-}
-
-.ov-form-line:focus {
-    border-bottom-color: var(--bs-primary);
-}
-
-.ov-form-bare {
     padding: 0;
     font-size: .925rem;
 }
@@ -3436,9 +3534,6 @@ tr.evt-extension-row td:first-child { position: relative; }
     border-color: var(--bs-primary);
 }
 
-/* Invalid: the same red on whichever of the two shapes the field wears. */
-.ov-form-line.is-invalid-field,
-.ov-form-line.is-invalid,
 .ov-form-box.is-invalid-field {
     border-color: var(--bs-danger);
 }
@@ -3551,6 +3646,72 @@ tr.evt-extension-row td:first-child { position: relative; }
 
 .ov-form-field.is-locked {
     background: var(--bs-tertiary-bg);
+}
+
+/* `.ov-title-field` (Forms/title_field): that box at title size. A required one
+   is marked in the accent for as long as it is empty, in red when refused. */
+.ov-title-field {
+    gap: .75rem;
+    padding: .5rem .75rem .5rem 1rem;
+    cursor: text;
+}
+
+.ov-title-input {
+    font-size: 1.25rem;
+    line-height: 1.5;
+}
+
+textarea.ov-title-input {
+    max-height: 12rem;
+    resize: none;
+    field-sizing: content;
+}
+
+@supports not (field-sizing: content) {
+    textarea.ov-title-input {
+        height: 3.75rem;
+    }
+}
+
+.ov-title-field::before {
+    content: '';
+    position: absolute;
+    inset: -1px auto -1px -1px;
+    width: 5px;
+    border-radius: var(--bs-border-radius) 0 0 var(--bs-border-radius);
+    background: var(--ov-title-mark, transparent);
+    transition: background-color .15s ease;
+}
+
+.ov-title-field.is-required:has(> :placeholder-shown) {
+    --ov-title-mark: var(--ov-form-accent);
+}
+
+.ov-title-field.is-required.is-invalid-field {
+    --ov-title-mark: var(--bs-danger);
+}
+
+.ov-title-field.is-required:not(.is-invalid-field, :focus-within):has(> :placeholder-shown) {
+    border-color: color-mix(in srgb, var(--ov-form-accent) 60%, var(--bs-border-color));
+}
+
+.ov-title-flag {
+    display: none;
+    flex: none;
+    align-items: center;
+    gap: .35rem;
+    font-size: .72rem;
+    font-weight: 600;
+    color: var(--ov-title-mark);
+}
+
+.ov-title-flag.is-done {
+    color: var(--bs-success);
+}
+
+.ov-title-field:has(> :placeholder-shown) > .is-todo,
+.ov-title-field:not(.is-invalid-field, :has(> :placeholder-shown)) > .is-done {
+    display: inline-flex;
 }
 
 .ov-form-glyph {
@@ -3670,6 +3831,168 @@ tr.evt-extension-row td:first-child { position: relative; }
 
 .ov-form-field > .ts-wrapper.ov-form-select.disabled .ts-control {
     background: transparent;
+}
+
+/* PICKER LISTS — `.om-pick`: a list of named options, each with a line of
+   description, a check on the picked one, a filter box over them and a note
+   under them. The inline category / type picker draws it
+   (js/attribute-inline-edit.js); pickerTomSelect() draws a TomSelect's
+   dropdown with it (the attribute modal's category and type). */
+.om-pick {
+    padding: 6px;
+    border: 1px solid var(--bs-border-color);
+    border-radius: .5rem;
+    background: var(--bs-body-bg);
+    box-shadow: 0 8px 28px rgba(0, 0, 0, .18);
+    color: var(--bs-body-color);
+    font-size: .82rem;
+}
+.om-pick-head {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 8px;
+    padding: 2px 6px 6px;
+}
+.om-pick-label {
+    font-size: .64rem;
+    font-weight: 700;
+    letter-spacing: .07em;
+    text-transform: uppercase;
+    color: var(--bs-secondary-color);
+}
+.om-pick-count {
+    font-size: .72rem;
+    color: var(--bs-secondary-color);
+}
+.om-pick-search {
+    position: relative;
+    margin-bottom: 4px;
+}
+.om-pick-search > i {
+    position: absolute;
+    top: 50%;
+    left: 9px;
+    z-index: 1;
+    transform: translateY(-50%);
+    font-size: .72rem;
+    color: var(--bs-secondary-color);
+    pointer-events: none;
+}
+.om-pick-search > input {
+    padding-left: 26px;
+}
+.om-pick-opts {
+    max-height: 18rem;
+    margin: 0;
+    padding: 0;
+    overflow-y: auto;
+    list-style: none;
+    overscroll-behavior: contain;
+}
+.om-pick-opts:focus {
+    outline: none;
+}
+.om-pick .om-pick-opt {
+    display: flex;
+    align-items: baseline;
+    gap: 8px;
+    min-width: 0;
+    padding: 4px 8px 4px 6px;
+    border-radius: .35rem;
+    line-height: 1.4;
+    cursor: pointer;
+}
+.om-pick .om-pick-opt.is-active,
+.om-pick .om-pick-opt.active {
+    background: var(--bs-tertiary-bg);
+    color: inherit;
+}
+.om-pick:focus-within .om-pick-opt.is-active,
+.om-pick:focus-within .om-pick-opt.active {
+    background: color-mix(in srgb, var(--bs-primary) 10%, transparent);
+}
+.om-pick-check {
+    flex: none;
+    width: 14px;
+    font-size: .7rem;
+    text-align: center;
+    color: transparent;
+}
+.om-pick-opt.is-current .om-pick-check,
+.om-pick-opt.selected .om-pick-check {
+    color: var(--bs-primary);
+}
+.om-pick-name {
+    flex: none;
+    max-width: 60%;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    color: var(--bs-emphasis-color);
+}
+.om-pick.is-mono .om-pick-name {
+    font-family: var(--bs-font-monospace);
+    font-size: .93em;
+}
+.om-pick-opt.is-current .om-pick-name,
+.om-pick-opt.selected .om-pick-name {
+    font-weight: 600;
+}
+.om-pick-desc {
+    flex: 1 1 auto;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    font-size: .9em;
+    color: var(--bs-secondary-color);
+}
+.om-pick .om-pick-none {
+    padding: 10px 8px;
+    font-size: .78rem;
+    color: var(--bs-secondary-color);
+    text-align: center;
+}
+.om-pick-foot {
+    display: flex;
+    align-items: baseline;
+    gap: 6px;
+    margin: 6px -6px -6px;
+    padding: 6px 10px;
+    border-top: 1px solid var(--bs-border-color-translucent);
+    border-radius: 0 0 .5rem .5rem;
+    background: var(--bs-tertiary-bg);
+    font-size: .72rem;
+    line-height: 1.35;
+    color: var(--bs-secondary-color);
+}
+.om-pick-foot[hidden] {
+    display: none;
+}
+
+/* The same list as a TomSelect dropdown: TomSelect's own frame, padding and
+   option rows give way. */
+.ts-dropdown.om-pick {
+    margin-top: 4px;
+    border: 1px solid var(--bs-border-color);
+    border-radius: .5rem;
+    font-size: .875rem;
+    line-height: 1.4;
+}
+.ts-dropdown.om-pick .ts-dropdown-content {
+    max-height: 18rem;
+    padding: 0;
+    overscroll-behavior: contain;
+}
+.ts-dropdown.om-pick .om-pick-search > input {
+    display: block;
+    width: 100%;
+}
+/* The filter box moved into the list: the control keeps its prompt while
+   the list is open and nothing is picked yet. */
+.ts-wrapper.dropdown-active:not(.has-items):has(> .ts-dropdown.om-pick) .items-placeholder {
+    display: inline-block !important;
 }
 
 /* `.ov-option-card` (Forms/option_card) is the attribute and tag modals'
@@ -4606,7 +4929,7 @@ tr.evt-extension-row td:first-child { position: relative; }
     box-shadow: none;
 }
 
-/* The user view's identity card: the role's disc beside the field table, one
+/* The user view's identity card: the user's avatar beside the field table, one
    above the other once the page is too narrow for both. Bootstrap ships no
    responsive border utility, so the rule that separates the two has to move
    from the bottom edge to the right edge here rather than in the markup. */
@@ -5621,21 +5944,6 @@ tr.evt-extension-row td:first-child { position: relative; }
    once per render path, and dark mode gets a say.
    ========================================================================== */
 
-.ov-obj-step-badge {
-    background: rgba(var(--bs-object-rgb), .12);
-    color: var(--bs-object);
-}
-
-.ov-obj-step-badge.is-on {
-    background: var(--bs-object);
-    color: #fff;
-}
-
-[data-misp-mode="dark"] .ov-obj-step-badge {
-    background: rgba(var(--bs-object-rgb), .28);
-    color: #e9ecef;
-}
-
 .ov-obj-template-bar {
     background: rgba(var(--bs-object-rgb), .05);
     border: 1px solid var(--bs-border-color);
@@ -5654,19 +5962,861 @@ tr.evt-extension-row td:first-child { position: relative; }
     font-size: .78rem;
 }
 
-/* The step headers are labels, not controls - nothing collapses on click, and
- * an always-open one must not wear Bootstrap's active-accordion blue either. */
-.accordion-button.ov-accordion-static,
-.accordion-button.ov-accordion-static:not(.collapsed) {
-    cursor: default;
-    pointer-events: none;
-    background: var(--bs-tertiary-bg);
-    color: var(--bs-body-color);
-    box-shadow: none;
+/* -- step-by-step modal ----------------------------------------------------
+ * The step bar of the event template editor (event-templates-builder.css), for
+ * a form that is not an Alpine component. In the modal the header, the bar and
+ * the footer stay put and the body scrolls. */
+
+.ov-wiz {
+    --ov-wiz-accent: var(--bs-primary);
 }
 
-.accordion-button.ov-accordion-static::after {
+.ov-wiz.is-object,
+.ov-rel-composer {
+    --ov-wiz-accent: var(--bs-object);
+}
+
+/* The entity colours are too dark to read on a dark background. */
+[data-misp-mode="dark"] .ov-wiz.is-object,
+[data-misp-mode="dark"] .ov-rel-composer {
+    --ov-wiz-accent: color-mix(in srgb, var(--bs-object) 55%, var(--bs-body-color));
+}
+
+.ov-wiz.is-modal {
+    display: flex;
+    flex-direction: column;
+    height: min(900px, calc(100vh - 3.5rem));
+}
+
+.ov-wiz.is-modal > * {
+    flex: none;
+}
+
+.ov-wiz.is-modal > .ov-wiz-body {
+    flex: 1 1 auto;
+    min-height: 0;
+    overflow-y: auto;
+}
+
+.ov-wiz-title-name {
+    margin-left: .4rem;
+    font-size: .8em;
+    font-weight: 600;
+    color: var(--bs-secondary-color);
+}
+
+.ov-wiz-steps {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: .4rem;
+    padding: 0 1.5rem;
+    background: var(--bs-body-bg);
+    border-bottom: 1px solid var(--bs-border-color-translucent);
+}
+
+.ov-wiz-step {
+    display: flex;
+    align-items: center;
+    gap: .6rem;
+    min-width: 0;
+    padding: .6rem .15rem .55rem;
+    border: 0;
+    border-bottom: 3px solid transparent;
+    background: none;
+    text-align: left;
+    color: var(--bs-body-color);
+}
+
+.ov-wiz-step:hover {
+    border-bottom-color: var(--bs-border-color);
+}
+
+.ov-wiz-step-dot {
+    flex: none;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 24px;
+    height: 24px;
+    border: 2px solid var(--bs-border-color);
+    border-radius: 50%;
+    box-sizing: border-box;
+    font-size: .72rem;
+    font-weight: 700;
+    color: var(--bs-secondary-color);
+}
+
+.ov-wiz-step-name {
+    display: block;
+    font-size: .84rem;
+    font-weight: 600;
+    color: var(--bs-secondary-color);
+}
+
+.ov-wiz-step-sub {
+    display: block;
+    overflow: hidden;
+    font-size: .72rem;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+    color: var(--bs-secondary-color);
+}
+
+.ov-wiz-step.is-now {
+    border-bottom-color: var(--ov-wiz-accent);
+}
+
+.ov-wiz-step.is-now .ov-wiz-step-dot {
+    background: var(--ov-wiz-accent);
+    border-color: var(--ov-wiz-accent);
+    color: #fff;
+}
+
+.ov-wiz-step.is-now .ov-wiz-step-name {
+    font-weight: 700;
+    color: var(--bs-emphasis-color);
+}
+
+.ov-wiz-step.is-done {
+    border-bottom-color: color-mix(in srgb, var(--ov-wiz-accent) 35%, transparent);
+}
+
+.ov-wiz-step.is-done .ov-wiz-step-dot {
+    background: color-mix(in srgb, var(--ov-wiz-accent) 10%, var(--bs-body-bg));
+    border-color: color-mix(in srgb, var(--ov-wiz-accent) 45%, transparent);
+    color: var(--ov-wiz-accent);
+}
+
+.ov-wiz-step.is-done .ov-wiz-step-name {
+    color: var(--bs-emphasis-color);
+}
+
+.ov-wiz-step.is-warn .ov-wiz-step-dot {
+    background: var(--bs-warning-bg-subtle);
+    border-color: var(--bs-warning);
+    color: var(--bs-warning-text-emphasis);
+}
+
+.ov-wiz-step:disabled {
+    opacity: .55;
+}
+
+
+.ov-wiz-body {
+    padding: 1.25rem 1.5rem 1.5rem;
+    background: var(--bs-tertiary-bg);
+}
+
+.ov-wiz-body.is-sheet {
+    background: var(--bs-body-bg);
+}
+
+.ov-wiz-pane {
+    display: flex;
+    flex-direction: column;
+    gap: 1.25rem;
+}
+
+.ov-wiz-pane[hidden] {
     display: none;
+}
+
+.ov-wiz-card {
+    padding: .75rem .9rem;
+    background: var(--bs-body-bg);
+    border: 1px solid var(--bs-border-color);
+    border-radius: .65rem;
+}
+
+.ov-wiz-card-title {
+    margin-bottom: .45rem;
+    font-size: .68rem;
+    font-weight: 700;
+    letter-spacing: .06em;
+    text-transform: uppercase;
+    color: var(--bs-secondary-color);
+}
+
+.ov-wiz-empty {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: .6rem;
+    padding: 2rem;
+    text-align: center;
+    color: var(--bs-secondary-color);
+    background: var(--bs-body-bg);
+    border: 1px dashed var(--bs-border-color);
+    border-radius: .65rem;
+}
+
+.ov-wiz-empty > i {
+    font-size: 1.6rem;
+    opacity: .5;
+}
+
+.ov-wiz-note {
+    font-size: .8rem;
+}
+
+.ov-wiz-note:empty {
+    display: none;
+}
+
+.ov-wiz-subtitle {
+    margin: 0;
+    font-size: 1rem;
+    font-weight: 600;
+    color: var(--bs-emphasis-color);
+}
+
+.ov-wiz-warning {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: .6rem;
+    padding: .5rem .75rem;
+    font-size: .82rem;
+    color: var(--bs-warning-text-emphasis);
+    background: var(--bs-warning-bg-subtle);
+    border: 1px solid var(--bs-warning-border-subtle);
+    border-radius: .5rem;
+}
+
+.ov-wiz-warning.d-none {
+    display: none;
+}
+
+@media (max-width: 767.98px) {
+    .ov-wiz-steps {
+        padding: 0 .75rem;
+    }
+
+    .ov-wiz-step-sub {
+        display: none;
+    }
+}
+
+/* -- object wizard: template step ---------------------------------------- */
+
+.ov-tpl-search {
+    position: relative;
+    display: flex;
+    align-items: center;
+}
+
+.ov-tpl-search > .fa-magnifying-glass {
+    position: absolute;
+    left: 1.05rem;
+    font-size: 1rem;
+    color: var(--bs-secondary-color);
+    pointer-events: none;
+}
+
+.ov-tpl-search-input {
+    width: 100%;
+    padding: .85rem 3rem .85rem 2.9rem;
+    font-size: 1.05rem;
+    color: var(--bs-body-color);
+    background: var(--bs-body-bg);
+    border: 1px solid var(--bs-border-color);
+    border-radius: .65rem;
+    transition: border-color .15s ease-in-out, box-shadow .15s ease-in-out;
+}
+
+.ov-tpl-search-input:focus {
+    outline: 0;
+    border-color: color-mix(in srgb, var(--ov-wiz-accent) 60%, transparent);
+    box-shadow: 0 0 0 .25rem color-mix(in srgb, var(--ov-wiz-accent) 15%, transparent);
+}
+
+.ov-tpl-search-kbd {
+    position: absolute;
+    right: .9rem;
+    padding: .05rem .45rem;
+    font: 600 .75rem var(--bs-font-monospace);
+    color: var(--bs-secondary-color);
+    background: var(--bs-tertiary-bg);
+    border: 1px solid var(--bs-border-color);
+    border-radius: .3rem;
+    box-shadow: none;
+    pointer-events: none;
+}
+
+.ov-tpl-search-input:focus ~ .ov-tpl-search-kbd,
+.ov-tpl-search-input:not(:placeholder-shown) ~ .ov-tpl-search-kbd {
+    display: none;
+}
+
+/* Our cross replaces the browser's own. */
+.ov-tpl-search-input::-webkit-search-cancel-button {
+    display: none;
+    -webkit-appearance: none;
+}
+
+.ov-tpl-search-clear {
+    position: absolute;
+    right: .75rem;
+}
+
+.ov-tpl-search-input:placeholder-shown ~ .ov-tpl-search-clear {
+    display: none;
+}
+
+/* -- object wizard: the cross that empties a field ------------------------ */
+
+/* Drawn by makeClearable() around a field, or by TomSelect's clear_button. */
+.ov-clear {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 1.5rem;
+    height: 1.5rem;
+    padding: 0;
+    border: 0;
+    border-radius: var(--bs-border-radius-sm);
+    background: transparent;
+    color: var(--bs-secondary-color);
+    font-size: .8rem;
+    line-height: 1;
+    cursor: pointer;
+}
+
+.ov-clear:hover {
+    background: var(--bs-secondary-bg);
+    color: var(--bs-body-color);
+}
+
+.ov-clearable {
+    position: relative;
+    display: block;
+}
+
+/* A field hidden by its row hides its cross with it. */
+.ov-clearable:has(> .d-none) {
+    display: none;
+}
+
+.ov-clearable > .ov-clear {
+    position: absolute;
+    top: 50%;
+    right: .35rem;
+    display: none;
+    transform: translateY(-50%);
+}
+
+/* At the first line of a text box, which can be made taller. */
+.ov-clearable.is-multiline > .ov-clear {
+    top: .3rem;
+    transform: none;
+}
+
+/* Left of the select's arrow. */
+.ov-clearable.is-select > .ov-clear {
+    right: 2.1rem;
+}
+
+.ov-clearable > :is(input, textarea):not(:placeholder-shown):not([readonly]):not(:disabled) ~ .ov-clear,
+.ov-clearable.has-value > .ov-clear {
+    display: inline-flex;
+}
+
+.ov-wiz .ov-clearable > :is(input, textarea) {
+    padding-right: 2.1rem;
+}
+
+.ov-wiz .ov-clearable.is-select > select {
+    padding-right: 3.9rem;
+}
+
+.ov-wiz .plugin-clear_button {
+    --ts-pr-clear-button: 1.75rem;
+}
+
+.ov-wiz .plugin-clear_button .clear-button.ov-clear {
+    display: inline-flex;
+    opacity: 1;
+    transition: none;
+}
+
+.ov-wiz .plugin-clear_button .clear-button.ov-clear:hover {
+    background: var(--bs-secondary-bg) !important;
+}
+
+.ov-wiz .plugin-clear_button:not(.has-items) .clear-button {
+    display: none;
+}
+
+.ov-tpl-results {
+    max-height: 22rem;
+    scroll-padding-top: 2rem;
+    margin-top: .5rem;
+    overflow-y: auto;
+    background: var(--bs-body-bg);
+    border: 1px solid var(--bs-border-color);
+    border-radius: .65rem;
+}
+
+.ov-tpl-results[hidden] {
+    display: none;
+}
+
+.ov-tpl-results-head {
+    position: sticky;
+    top: 0;
+    z-index: 1;
+    padding: .35rem .9rem;
+    font-size: .72rem;
+    font-weight: 600;
+    color: var(--bs-secondary-color);
+    background: var(--bs-tertiary-bg);
+    border-bottom: 1px solid var(--bs-border-color-translucent);
+}
+
+.ov-tpl-option {
+    display: flex;
+    align-items: center;
+    gap: .75rem;
+    padding: .5rem .9rem;
+    cursor: pointer;
+    border-bottom: 1px solid var(--bs-border-color-translucent);
+}
+
+.ov-tpl-option:last-child {
+    border-bottom: 0;
+}
+
+.ov-tpl-option.is-active {
+    background: color-mix(in srgb, var(--ov-wiz-accent) 9%, transparent);
+}
+
+.ov-tpl-option-main {
+    flex: 1;
+    min-width: 0;
+}
+
+/* A template drawn as an object's header (Objects/object_header), the
+ * version in place of the attribute count; a smaller glyph in the list. */
+.ov-tpl-option .ov-obj-icon {
+    font-size: 1.75rem;
+}
+
+.ov-obj-desc {
+    font-size: .8rem;
+    line-height: 1.35;
+    color: var(--bs-secondary-color);
+}
+
+.ov-tpl-option .ov-obj-desc {
+    overflow: hidden;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+}
+
+.ov-tpl-option .ov-obj-name mark {
+    padding: 0;
+    color: inherit;
+    background: color-mix(in srgb, var(--ov-wiz-accent) 20%, transparent);
+    border-radius: 2px;
+}
+
+.ov-tpl-option-picked {
+    flex: none;
+    color: var(--ov-wiz-accent);
+}
+
+.ov-tpl-empty {
+    padding: 1.25rem;
+    font-size: .85rem;
+    text-align: center;
+    color: var(--bs-secondary-color);
+}
+
+.ov-tpl-popular {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: .4rem;
+    margin-top: .65rem;
+}
+
+.ov-tpl-popular[hidden] {
+    display: none;
+}
+
+.ov-tpl-popular-label {
+    margin-right: .2rem;
+    font-size: .68rem;
+    font-weight: 700;
+    letter-spacing: .06em;
+    text-transform: uppercase;
+    color: var(--bs-secondary-color);
+}
+
+.ov-tpl-chip {
+    display: inline-flex;
+    align-items: center;
+    gap: .4rem;
+    padding: .2rem .65rem;
+    font-size: .8rem;
+    color: var(--bs-body-color);
+    background: var(--bs-body-bg);
+    border: 1px solid var(--bs-border-color);
+    border-radius: 999px;
+    transition: background-color .15s, border-color .15s;
+}
+
+.ov-tpl-chip > i,
+.ov-tpl-chip > .ov-obj-icon {
+    font-size: .7rem;
+    color: var(--ov-wiz-accent);
+}
+
+.ov-tpl-chip > .ov-obj-icon {
+    font-size: 1.15rem;
+}
+
+.ov-tpl-chip:hover {
+    background: color-mix(in srgb, var(--ov-wiz-accent) 6%, var(--bs-body-bg));
+    border-color: color-mix(in srgb, var(--ov-wiz-accent) 50%, transparent);
+}
+
+.ov-tpl-chip.is-on {
+    color: #fff;
+    background: var(--ov-wiz-accent);
+    border-color: var(--ov-wiz-accent);
+}
+
+.ov-tpl-chip.is-on > i,
+.ov-tpl-chip.is-on > .ov-obj-icon {
+    color: inherit;
+}
+
+.ov-obj-template-card {
+    padding: .6rem .8rem;
+    background: rgba(var(--bs-object-rgb), .05);
+    border: 1px solid var(--bs-border-color);
+    border-radius: .5rem;
+}
+
+[data-misp-mode="dark"] .ov-obj-template-card {
+    background: rgba(var(--bs-object-rgb), .18);
+}
+
+/* Above the steps' panes, so it stays put from one step to the next. */
+.ov-wiz-body > .ov-obj-template-card {
+    margin-bottom: 1.25rem;
+}
+
+/* The version pill at the height of the name it follows. */
+.ov-obj-template-card .misp-version,
+.ov-tpl-option .misp-version {
+    padding: .15rem .5rem !important;
+    font-size: .7rem;
+}
+
+/* -- object wizard: relationships step ------------------------------------ */
+
+.ov-rel-intro {
+    margin: -.15rem 0 .9rem;
+    font-size: .8rem;
+    color: var(--bs-secondary-color);
+}
+
+/* Read as a sentence: this object, the relationship, what it points at. */
+.ov-rel-sentence {
+    display: grid;
+    grid-template-columns:
+        minmax(8rem, .65fr) auto minmax(11rem, 1fr) auto minmax(13rem, 1.5fr);
+    align-items: start;
+    gap: .75rem;
+}
+
+.ov-rel-slot {
+    min-width: 0;
+}
+
+.ov-rel-arrow {
+    margin-top: 2.05rem;
+    font-size: 1.05rem;
+    color: var(--ov-wiz-accent);
+}
+
+.ov-rel-source {
+    display: flex;
+    align-items: center;
+    gap: .5rem;
+    min-height: calc(1.5em + .75rem + 2px);
+    padding: .2rem .6rem;
+    font-size: .9rem;
+    font-weight: 600;
+    color: var(--bs-emphasis-color);
+    background: rgba(var(--bs-object-rgb), .05);
+    border: 1px dashed var(--bs-border-color);
+    border-radius: var(--bs-border-radius);
+}
+
+[data-misp-mode="dark"] .ov-rel-source {
+    background: rgba(var(--bs-object-rgb), .18);
+}
+
+.ov-rel-source .ov-obj-icon {
+    font-size: 1.5rem;
+}
+
+.ov-rel-help {
+    min-height: 1.1rem;
+    margin-top: .3rem;
+    font-size: .75rem;
+    color: var(--bs-secondary-color);
+}
+
+.ov-rel-help.is-warn {
+    color: var(--bs-warning-text-emphasis);
+}
+
+/* Highlighted by an administrator, as the relationships index marks it. */
+.ov-rel-hl {
+    font-size: .62rem;
+    color: var(--dk-amber-ink, var(--bs-warning-text-emphasis));
+}
+
+.ov-rel-type-option .ov-rel-hl {
+    margin-right: .35rem;
+}
+
+.ov-rel-suggested .ov-tpl-chip.is-on > .ov-rel-hl {
+    color: inherit;
+}
+
+.ov-rel-foot {
+    display: flex;
+    align-items: center;
+    gap: .5rem;
+    margin-top: .9rem;
+    padding-top: .9rem;
+    border-top: 1px solid var(--bs-border-color);
+}
+
+.ov-rel-foot > input,
+.ov-rel-foot > .ov-clearable {
+    flex: 1 1 auto;
+}
+
+.ov-rel-foot > .btn {
+    flex: none;
+}
+
+.ov-rel-count {
+    min-width: 1.4rem;
+    padding: .05rem .45rem;
+    font-size: .68rem;
+    font-weight: 700;
+    text-align: center;
+    color: var(--ov-wiz-accent);
+    background: color-mix(in srgb, var(--ov-wiz-accent) 12%, transparent);
+    border-radius: 999px;
+}
+
+.ov-rel-count[hidden],
+.ov-rel-list[hidden] {
+    display: none;
+}
+
+.ov-rel-list {
+    display: flex;
+    flex-direction: column;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+    background: var(--bs-body-bg);
+    border: 1px solid var(--bs-border-color);
+    border-radius: .65rem;
+    overflow: hidden;
+}
+
+.ov-rel-row {
+    display: flex;
+    align-items: center;
+    gap: .65rem;
+    padding: .55rem .5rem .55rem .9rem;
+}
+
+.ov-rel-row + .ov-rel-row {
+    border-top: 1px solid var(--bs-border-color-translucent);
+}
+
+.ov-rel-row.is-new {
+    box-shadow: inset 3px 0 0 var(--ov-wiz-accent);
+}
+
+.ov-rel-row.is-flash {
+    animation: ov-rel-flash 1.2s ease-out;
+}
+
+@keyframes ov-rel-flash {
+    from { background: color-mix(in srgb, var(--ov-wiz-accent) 16%, transparent); }
+    to { background: transparent; }
+}
+
+.ov-rel-type {
+    flex: none;
+}
+
+.ov-rel-row-arrow {
+    flex: none;
+    color: var(--bs-tertiary-color);
+}
+
+.ov-rel-kind {
+    flex: none;
+    color: var(--bs-secondary-color);
+}
+
+.ov-rel-target {
+    display: flex;
+    flex: 1 1 auto;
+    flex-direction: column;
+    min-width: 0;
+    line-height: 1.3;
+}
+
+.ov-rel-target.is-inline {
+    flex-direction: row;
+    align-items: baseline;
+    gap: .4rem;
+}
+
+.ov-rel-label,
+.ov-rel-context {
+    overflow: hidden;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+}
+
+.ov-rel-label {
+    min-width: 0;
+}
+
+.ov-rel-label > .ov-obj-first-rel {
+    margin-right: .4rem;
+    color: var(--bs-secondary-color);
+}
+
+.ov-rel-context {
+    font-size: .75rem;
+    color: var(--bs-secondary-color);
+}
+
+.ov-rel-target-item,
+.ov-rel-target-option {
+    display: flex;
+    align-items: center;
+    gap: .5rem;
+    min-width: 0;
+}
+
+/* One line whether the picker has the focus or not: a control that grows
+ * while focused moves the Add button away from under the pointer. */
+.ov-rel-slot .ts-control {
+    flex-wrap: nowrap;
+    overflow: hidden;
+}
+
+.ov-rel-slot .ts-control > .item {
+    min-width: 0;
+}
+
+.ov-rel-row.is-removed > :not(.ov-rel-flag):not(.ov-obj-row-remove) {
+    opacity: .5;
+}
+
+.ov-rel-row.is-removed .ov-rel-label {
+    text-decoration: line-through;
+}
+
+.ov-rel-row.is-removed {
+    box-shadow: inset 3px 0 0 var(--bs-danger);
+}
+
+.ov-rel-flag {
+    flex: none;
+    padding: .1rem .5rem;
+    font-size: .62rem;
+    font-weight: 700;
+    letter-spacing: .05em;
+    text-transform: uppercase;
+    color: var(--ov-wiz-accent);
+    background: color-mix(in srgb, var(--ov-wiz-accent) 12%, transparent);
+    border-radius: 999px;
+}
+
+.ov-rel-row.is-removed .ov-rel-flag {
+    color: var(--bs-danger-text-emphasis);
+    background: var(--bs-danger-bg-subtle);
+}
+
+@media (max-width: 767.98px) {
+    .ov-rel-sentence {
+        grid-template-columns: minmax(0, 1fr);
+    }
+
+    .ov-rel-arrow {
+        margin: -.25rem 0 -.25rem 1rem;
+        transform: rotate(90deg);
+    }
+}
+
+/* -- object wizard: attributes step -------------------------------------- */
+
+.ov-obj-attr-section + .ov-obj-attr-section {
+    margin-top: 1.25rem;
+}
+
+.ov-obj-attr-section-head {
+    display: flex;
+    align-items: center;
+    gap: .45rem;
+    margin-bottom: .6rem;
+    padding-bottom: .35rem;
+    font-size: .72rem;
+    font-weight: 700;
+    letter-spacing: .06em;
+    text-transform: uppercase;
+    color: var(--bs-secondary-color);
+    border-bottom: 1px solid var(--bs-border-color-translucent);
+}
+
+.ov-obj-attr-section-head > i {
+    font-size: .65rem;
+}
+
+/* -- object wizard: review ---------------------------------------------- */
+
+/* Empty until an overlap is found: it must not add a gap to the pane. */
+.ov-obj-similar-slot:empty {
+    display: none;
+}
+
+.ov-obj-review {
+    transition: opacity .15s;
+}
+
+.ov-obj-review.is-busy {
+    opacity: .55;
+}
+
+/* One row: as tall as it is, the wizard body scrolls. */
+.ov-obj-preview .table-scroll {
+    height: auto;
+    overflow-y: visible;
+}
+
+.ov-obj-attr-none {
+    margin-bottom: .6rem;
+    font-size: .8rem;
+    font-style: italic;
+    color: var(--bs-secondary-color);
 }
 
 /* The object accent is dark enough that an outline button drawn in it
@@ -5684,49 +6834,127 @@ tr.evt-extension-row td:first-child { position: relative; }
 
 /* -- one attribute row --------------------------------------------------- */
 
+/* Three tiers on one white card: what the attribute is, its value, then how
+ * it is shared. The header and footer keep Bootstrap's card classes for their
+ * radii, not for their tinted bands. */
 .ov-obj-row {
     border-left: 3px solid var(--bs-object);
+    box-shadow: 0 1px 2px rgba(var(--bs-emphasis-color-rgb), .06);
 }
 
 .ov-obj-row-header {
-    background: rgba(var(--bs-object-rgb), .04);
+    display: flex;
+    align-items: center;
+    gap: .5rem;
+    padding: .5rem .75rem 0;
+    border-bottom: 0;
+    background: transparent;
 }
 
-[data-misp-mode="dark"] .ov-obj-row-header {
-    background: rgba(var(--bs-object-rgb), .22);
-}
-
-.ov-obj-row-footer {
-    background: rgba(var(--bs-emphasis-color-rgb), .015);
-}
-
-.ov-obj-row-name {
-    font-size: .78rem;
-    font-weight: 700;
-    line-height: 1;
-    color: var(--bs-object);
-}
-
-[data-misp-mode="dark"] .ov-obj-row-name {
-    color: var(--bs-body-color);
+.ov-obj-row-title {
+    display: flex;
+    flex: 1 1 auto;
+    align-items: center;
+    gap: .4rem;
+    min-width: 0;
 }
 
 .ov-obj-required {
-    font-size: .5rem;
-    vertical-align: super;
+    align-self: flex-start;
+    margin: -.05rem 0 0 -.3rem;
+    font-size: .45rem;
+    color: var(--bs-danger);
 }
 
-.ov-obj-row-type {
-    font-size: .62rem;
+.ov-obj-row-chips {
+    display: inline-flex;
+    align-items: center;
+    gap: .4rem;
+    min-width: 0;
 }
 
-.ov-obj-row-desc {
+.ov-obj-row-title .ov-obj-pick-multi {
     font-size: .7rem;
+    color: var(--bs-secondary-color);
 }
 
-.ov-obj-row-label {
-    font-size: .65rem;
+.ov-obj-row-title .ov-obj-row-desc {
+    flex: 1 1 auto;
+    min-width: 0;
+    overflow: hidden;
+    font-size: .75rem;
+    color: var(--bs-secondary-color);
+    text-overflow: ellipsis;
     white-space: nowrap;
+}
+
+.ov-obj-row-body {
+    padding: .4rem .75rem .5rem;
+}
+
+.ov-obj-row .Attribute_value {
+    min-height: calc(1.5em + .75rem + 2px);
+    padding: .375rem .65rem;
+    font-family: var(--bs-font-monospace);
+    font-size: .85rem;
+    resize: vertical;
+}
+
+.ov-obj-row .Attribute_value_select,
+.ov-obj-row .Attribute_attachment {
+    font-size: .85rem;
+}
+
+.ov-obj-row-footer {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: .4rem;
+    padding: .45rem .75rem;
+    border-top: 1px solid var(--bs-border-color-translucent);
+    background: rgba(var(--bs-emphasis-color-rgb), .02);
+}
+
+/* A labelled control of the footer: the label sits in the field's own frame,
+ * the way an input group's addon does. */
+.ov-obj-field {
+    display: inline-flex;
+    align-items: stretch;
+    min-width: 0;
+    max-width: 100%;
+    border: 1px solid var(--bs-border-color);
+    border-radius: var(--bs-border-radius);
+    background: var(--bs-body-bg);
+    transition: border-color .15s, box-shadow .15s;
+}
+
+.ov-obj-field:hover {
+    border-color: rgba(var(--bs-object-rgb), .45);
+}
+
+.ov-obj-field:focus-within {
+    border-color: var(--bs-object);
+    box-shadow: 0 0 0 .15rem rgba(var(--bs-object-rgb), .15);
+}
+
+.ov-obj-field-label {
+    display: flex;
+    flex: none;
+    align-items: center;
+    padding: 0 .5rem;
+    border-right: 1px solid var(--bs-border-color);
+    border-radius: var(--bs-border-radius) 0 0 var(--bs-border-radius);
+    background: var(--bs-tertiary-bg);
+    font-size: .6rem;
+    font-weight: 600;
+    letter-spacing: .05em;
+    text-transform: uppercase;
+    white-space: nowrap;
+    color: var(--bs-secondary-color);
+}
+
+.ov-obj-field-dist {
+    margin-left: auto;
 }
 
 .ov-obj-row-select {
@@ -5734,21 +6962,31 @@ tr.evt-extension-row td:first-child { position: relative; }
     font-size: .75rem;
 }
 
-/* TomSelect copies the select's classes onto its wrapper, so the row selects
- * keep their size from .ov-obj-row-select and only need their innards tightened
- * to stop the footer growing a row taller than the native controls were. */
+/* TomSelect copies the select's classes onto its wrapper; inside a field the
+ * frame and the focus ring are the field's. */
 .ov-obj-row .ts-wrapper.form-select-sm {
-    min-width: 12rem;
+    min-width: 11rem;
     padding: 0;
 }
 
+.ov-obj-field .ts-wrapper.form-select-sm {
+    border: 0;
+    border-radius: 0 var(--bs-border-radius) var(--bs-border-radius) 0;
+    background-color: transparent;
+    box-shadow: none;
+}
+
 .ov-obj-row .ts-wrapper .ts-control {
-    min-height: calc(1.5em + .5rem + 2px);
+    min-height: calc(1.5em + .5rem);
     padding: .15rem 1.75rem .15rem .5rem;
     border: 0;
     background: transparent;
     font-size: .75rem;
     line-height: 1.4;
+}
+
+.ov-obj-row .ts-wrapper.focus .ts-control {
+    box-shadow: none;
 }
 
 .ov-obj-row .ts-wrapper.single .ts-control input {
@@ -5761,15 +6999,21 @@ tr.evt-extension-row td:first-child { position: relative; }
 
 /* The sharing-group slot collapses with its wrapper, never with the select. */
 .ov-obj-sg-wrap {
-    display: inline-block;
+    display: inline-flex;
+    border-left: 1px solid var(--bs-border-color);
+}
+
+/* Folded behind its button until it is wanted, or once it holds text. */
+.ov-obj-row-note {
+    flex: 1 0 100%;
+}
+
+.ov-obj-row-note[hidden] {
+    display: none;
 }
 
 .ov-obj-row-comment {
     font-size: .8rem;
-    resize: vertical;
-}
-
-.ov-obj-row .Attribute_value {
     resize: vertical;
 }
 
@@ -5778,16 +7022,27 @@ tr.evt-extension-row td:first-child { position: relative; }
 .ov-obj-toggle {
     display: inline-flex;
     align-items: center;
-    gap: .25rem;
+    gap: .3rem;
     margin-bottom: 0;
-    padding: .25rem .5rem;
+    padding: .25rem .55rem;
     border: 1px solid var(--bs-border-color);
     border-radius: var(--bs-border-radius);
+    background: var(--bs-body-bg);
     font-size: .72rem;
     cursor: pointer;
     user-select: none;
     color: var(--bs-secondary-color);
     transition: border-color .15s, background .15s, color .15s;
+}
+
+.ov-obj-row-footer .ov-obj-toggle {
+    align-self: stretch;
+}
+
+label.ov-obj-toggle:hover,
+.ov-obj-comment-toggle:hover {
+    border-color: rgba(var(--bs-emphasis-color-rgb), .3);
+    color: var(--bs-body-color);
 }
 
 .ov-obj-toggle > i {
@@ -5807,6 +7062,7 @@ tr.evt-extension-row td:first-child { position: relative; }
 .ov-obj-toggle-ids.is-on {
     border-color: var(--bs-warning);
     background: rgba(var(--bs-warning-rgb), .08);
+    color: var(--bs-body-color);
 }
 
 .ov-obj-toggle-ids.is-on > i {
@@ -5816,6 +7072,7 @@ tr.evt-extension-row td:first-child { position: relative; }
 .ov-obj-toggle-corr.is-on {
     border-color: var(--bs-success);
     background: rgba(var(--bs-success-rgb), .08);
+    color: var(--bs-body-color);
 }
 
 .ov-obj-toggle-corr.is-on > i {
@@ -5832,6 +7089,15 @@ tr.evt-extension-row td:first-child { position: relative; }
 }
 
 .ov-obj-toggle.is-on .ov-toggle-off-icon {
+    display: none;
+}
+
+.ov-obj-comment-toggle {
+    border-style: dashed;
+    background: transparent;
+}
+
+.ov-obj-comment-toggle[hidden] {
     display: none;
 }
 
@@ -5962,6 +7228,36 @@ tr.evt-extension-row td:first-child { position: relative; }
     margin-top: .25rem;
     color: var(--bs-danger);
     font-size: .72rem;
+}
+
+/* What a save still needs, once the step has been left: framed in red, with
+ * the reason above. .card takes its border from --bs-card-border-color. */
+.ov-obj-row.is-missing,
+.ov-obj-palette.is-missing {
+    --bs-card-border-color: var(--bs-danger);
+    border-style: solid;
+    box-shadow: 0 0 0 1px var(--bs-danger);
+}
+
+.ov-obj-row.is-missing {
+    border-left-color: var(--bs-danger);
+}
+
+.ov-obj-palette.is-missing .ov-obj-palette-header {
+    background: rgba(var(--bs-danger-rgb), .06);
+}
+
+.ov-obj-missing-note {
+    display: flex;
+    align-items: center;
+    gap: .35rem;
+    margin-bottom: .3rem;
+    font-size: .74rem;
+    color: var(--bs-danger-text-emphasis);
+}
+
+.ov-obj-missing-note > i {
+    font-size: .7rem;
 }
 
 /* The relationship count in an object card's header. It sits outside the

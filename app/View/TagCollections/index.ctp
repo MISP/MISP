@@ -213,7 +213,7 @@ $fields = [
 ];
 
 echo $this->element('genericElements/assetLoader', [
-    'css' => ['events-index-cards', 'events-index-table', 'tag-collections-index'],
+    'css' => ['index-cards', 'events-index-table', 'tag-collections-index'],
     'js' => ['events-index-cards', 'events-index-table'],
 ]);
 printf(
@@ -230,7 +230,6 @@ echo $this->element('genericElementsBS5/IndexTable/scaffold', [
     'scaffold_data' => [
         'data' => [
             'data' => $list,
-            'cards_per_row' => 1,
             'card_element' => 'TagCollections/index_card',
             'card_params' => ['markingFilter' => $filterState],
             'empty_message' => __('No tag collection matches these filters.'),

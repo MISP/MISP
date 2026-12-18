@@ -22,6 +22,9 @@ class Correlation extends AppModel
     const CACHE_NAME = 'misp:top_correlations',
         CACHE_AGE = 'misp:top_correlations_age';
 
+    /** More values matching a top correlations search than this is an overflow */
+    const TOP_SEARCH_LIMIT = 10000;
+
     const IP_TYPES = ['ip-src', 'ip-dst', 'ip-src|port', 'ip-dst|port'];
 
     // The types whose CIDR correlates with the addresses it holds
@@ -1117,6 +1120,7 @@ class Correlation extends AppModel
 
             $results[] = [
                 'Correlation' => [
+                    'value_id' => (int)$row['value_id'],
                     'value'    => (string)$v,
                     'count'    => $cnt,
                     'excluded' => $this->isExcludedValue((string)$v, (int)$row['value_id']),
@@ -1153,6 +1157,7 @@ class Correlation extends AppModel
             $value = $realValues[$valueId] ?? null;
             $results[] = [
                 'Correlation' => [
+                    'value_id' => (int)$valueId,
                     'value' => $value,
                     'count' => $count,
                     'excluded' => $this->isExcludedValue($value, (int)$valueId),
@@ -1160,6 +1165,142 @@ class Correlation extends AppModel
             ];
         }
         return $results;
+    }
+
+    /**
+     * How many values the top correlations rank.
+     *
+     * @return int
+     */
+    public function countTop()
+    {
+        if ($this->onDemandEngine()) {
+            $row = $this->query('SELECT COUNT(*) AS n FROM attr_value_counts WHERE (cnt_v1 + cnt_v2) > 0');
+            return (int)($row[0][0]['n'] ?? 0);
+        }
+        try {
+            return (int)RedisTool::init()->zCard(self::CACHE_NAME);
+        } catch (Exception $e) {
+            return 0;
+        }
+    }
+
+    /**
+     * The ranked values a search text occurs in (value_search), in ranking
+     * order.
+     *
+     * @param string $text
+     * @param array $query limit, page
+     * @return array ['rows' => as findTop(), each with its rank (null when the
+     *   on-demand engine cannot tell it cheaply), 'total' => int,
+     *   'overflow' => bool: too many values match, nothing is listed]
+     */
+    public function searchTop($text, array $query)
+    {
+        $limit = max(1, (int)($query['limit'] ?? 50));
+        $page = max(1, (int)($query['page'] ?? 1));
+        $AttributeValue = ClassRegistry::init('AttributeValue');
+        $found = $AttributeValue->resolveSearch($text, self::TOP_SEARCH_LIMIT);
+        if ($found['overflow']) {
+            return ['rows' => [], 'total' => 0, 'overflow' => true];
+        }
+        // A value is ranked under its group's id, which matches the search as every spelling does
+        $counts = $this->topCounts($found['ids']);
+        $ranks = $this->topRanks(array_keys($counts));
+        if (empty($ranks)) {
+            arsort($counts);
+            $order = array_keys($counts);
+        } else {
+            asort($ranks);
+            $order = array_keys($ranks);
+        }
+        $slice = array_slice($order, ($page - 1) * $limit, $limit);
+        $values = $AttributeValue->fetchValues($slice);
+        $rows = [];
+        foreach ($slice as $valueId) {
+            $value = (string)($values[$valueId] ?? '');
+            $rows[] = [
+                'Correlation' => [
+                    'value_id' => $valueId,
+                    'value' => $value,
+                    'count' => $counts[$valueId],
+                    'excluded' => $this->isExcludedValue($value, $valueId),
+                    'rank' => $ranks[$valueId] ?? null,
+                ]
+            ];
+        }
+        return ['rows' => $rows, 'total' => count($order), 'overflow' => false];
+    }
+
+    /**
+     * Where these values stand in the ranking, 1 for the first. The
+     * on-demand engine would read its whole table for each, so it tells none.
+     *
+     * @param int[] $valueIds
+     * @return array value id => rank
+     */
+    private function topRanks(array $valueIds)
+    {
+        if (empty($valueIds) || $this->onDemandEngine()) {
+            return [];
+        }
+        try {
+            $redis = RedisTool::init();
+        } catch (Exception $e) {
+            return [];
+        }
+        $pipeline = $redis->pipeline();
+        foreach ($valueIds as $valueId) {
+            $pipeline->zRevRank(self::CACHE_NAME, $valueId);
+        }
+        $ranks = [];
+        foreach ($pipeline->exec() as $i => $rank) {
+            if ($rank !== false) {
+                $ranks[$valueIds[$i]] = $rank + 1;
+            }
+        }
+        return $ranks;
+    }
+
+    /**
+     * The counts the top correlations rank these values by.
+     *
+     * @param int[] $valueIds
+     * @return array value id => count, for the ranked ones
+     */
+    public function topCounts(array $valueIds)
+    {
+        $valueIds = array_values(array_unique(array_map('intval', $valueIds)));
+        if (empty($valueIds)) {
+            return [];
+        }
+        $counts = [];
+        if ($this->onDemandEngine()) {
+            $rows = $this->query(sprintf(
+                'SELECT value_id, (cnt_v1 + cnt_v2) AS cnt FROM attr_value_counts WHERE value_id IN (%s)',
+                implode(',', $valueIds)
+            ));
+            foreach ($rows as $row) {
+                $row = array_merge(...array_values($row));
+                $counts[(int)$row['value_id']] = (int)$row['cnt'];
+            }
+            return $counts;
+        }
+        try {
+            $redis = RedisTool::init();
+        } catch (Exception $e) {
+            return [];
+        }
+        $pipeline = $redis->pipeline();
+        foreach ($valueIds as $valueId) {
+            $pipeline->zScore(self::CACHE_NAME, $valueId);
+        }
+        foreach ($pipeline->exec() as $i => $score) {
+            if ($score !== false) {
+                $counts[$valueIds[$i]] = (int)$score;
+            }
+        }
+        return $counts;
     }
 
     public function getTopTime()

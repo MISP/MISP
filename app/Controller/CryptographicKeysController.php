@@ -27,21 +27,17 @@ class CryptographicKeysController extends AppController
         if ($type !== 'Event') {
             throw new MethodNotAllowedException(__('Unsupported parent type.'));
         }
-        $existingEvent = $this->CryptographicKey->Event->fetchSimpleEvent(
-            $this->Auth->user(),
-            $parent_id,
-            [
-                'conditions' => [
-                    'Event.orgc_id' => $this->Auth->user('org_id')
-                ]
-            ]
-        );
+        $existingEvent = $this->CryptographicKey->Event->fetchSimpleEvent($this->Auth->user(), $parent_id);
         if (empty($existingEvent)) {
             throw new MethodNotAllowedException(__('Invalid Event.'));
         }
-        $parent_id = (int)$existingEvent['Event']['id'];
         // A sync user's own key on a protected event would let it sign edits.
+        // Ahead of canModifyEvent(), which refuses the same users without saying why.
         $this->CryptographicKey->Event->assertNotProtectedFromSyncUser($this->Auth->user(), $existingEvent);
+        if (!$this->__canModifyEvent($existingEvent)) {
+            throw new MethodNotAllowedException(__('Invalid Event.'));
+        }
+        $parent_id = (int)$existingEvent['Event']['id'];
         $params = [
             'beforeSave' => function ($data) use($type, $parent_id) {
                 $data['CryptographicKey']['parent_type'] = $type;
@@ -101,10 +97,10 @@ class CryptographicKeysController extends AppController
                     ],
                     'recursive' => -1
                 ]);
-                if (!$user['Role']['perm_site_admin'] && $existingData['Event']['orgc_id'] !== $user['org_id']) {
-                    return false;
+                if (empty($existingData)) {
+                    return $user['Role']['perm_site_admin'] ? $data : false;
                 }
-                if ($tempModel->isProtectedFromSyncUser($user, $existingData)) {
+                if (!$this->ACL->canModifyEvent($user, $existingData)) {
                     return false;
                 }
                 return $data;

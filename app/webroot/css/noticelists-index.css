@@ -1,0 +1,104 @@
+/* Noticelists index (Overmind): the card view
+   (Elements/Noticelists/index_card) on the events index's card
+   (index-cards.css) and grid, then the table, whose cells draw the
+   same pieces (NoticelistProfile helper). */
+
+.dk-index.nlk-index .idx-card-grid { grid-template-columns: repeat(auto-fill, minmax(340px, 1fr)); }
+
+/* index-cards.css may load again further down the page, hence the
+   doubled class. */
+.dk-card.nlk-card { height: 100%; }
+.nlk-card .dk-lead > i { color: var(--bs-primary-text-emphasis); font-size: .78rem; }
+
+/* ---------- shared ---------- */
+
+.nlk-state {
+    position: relative; z-index: 2; flex: none;
+    display: inline-flex; align-items: center; gap: 4px; padding: 0 7px; border-radius: 999px;
+    font-size: .68rem; font-weight: 600; line-height: 18px; cursor: default; white-space: nowrap;
+}
+.nlk-state i { font-size: .6rem; }
+.nlk-state.is-on { color: var(--bs-success-text-emphasis); background: var(--bs-success-bg-subtle); }
+.nlk-state.is-off { color: var(--dk-ink3); background: transparent; box-shadow: inset 0 0 0 1px var(--dk-line); }
+
+.nlk-tile {
+    flex: none; width: 40px; height: 40px; border-radius: 8px;
+    display: grid; place-items: center; font-size: 1rem;
+    color: var(--bs-primary-text-emphasis); background: var(--bs-primary-bg-subtle);
+}
+.nlk-card.is-off .nlk-tile { opacity: .6; }
+
+.nlk-areas { display: inline-flex; align-items: center; gap: 8px; min-width: 0; }
+.nlk-area { display: inline-flex; align-items: center; gap: 5px; cursor: default; white-space: nowrap; font-weight: 600; }
+.nlk-area img { flex: none; height: 12px !important; border-radius: 2px; }
+.nlk-area > i { font-size: .8rem; color: var(--dk-ink3); }
+.nlk-area.is-any { font-weight: 400; color: var(--dk-ink2); }
+
+a.dk-chip.nlk-ref { text-decoration: none; color: var(--dk-ink2); }
+a.dk-chip.nlk-ref:hover { color: var(--dk-accent); border-color: var(--dk-accent); }
+.dk-chip.nlk-ref i { font-size: .6rem; }
+
+/* the popover lives outside the index */
+.nlk-pop { width: 340px; }
+.nlk-pop-chips { display: flex; flex-wrap: wrap; gap: 4px; padding: 0 12px 10px; }
+.nlk-pop-chips .dk-chip { max-width: 100%; }
+
+/* ---------- card view ---------- */
+
+.nlk-head { display: flex; align-items: center; gap: 10px; margin-top: 8px; min-width: 0; }
+.nlk-name { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.nlk-card .dk-title { margin: 0; height: auto; }
+.nlk-card .dk-title a { -webkit-line-clamp: 1; }
+.nlk-sub {
+    min-height: 1.2em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+    font-size: .78rem; color: var(--dk-ink2); cursor: default;
+}
+
+.dk-rows.nlk-rows { grid-template-columns: 6.4rem minmax(0, 1fr); margin: 10px 0; }
+.nlk-rows dd { margin: 0; }
+.nlk-rows .nlk-area { font-size: .78rem; }
+/* the mask makes a stacking context: the lane, not its chips, sits above the card's link */
+.nlk-lane {
+    position: relative; z-index: 2; flex: 1 1 auto; display: flex; gap: 4px; min-width: 0; overflow: hidden;
+    -webkit-mask-image: linear-gradient(to right, #000 85%, transparent);
+    mask-image: linear-gradient(to right, #000 85%, transparent);
+}
+.nlk-lane .dk-chip { flex: none; max-width: 14rem; }
+
+.nlk-rules > i { color: var(--bs-primary-text-emphasis); }
+a.nlk-rules:hover b { color: var(--dk-accent); text-decoration: underline; }
+.nlk-card .dk-xtra { align-items: center; }
+
+/* ---------- table view ---------- */
+.nlk-index td.idx-col-custom { white-space: nowrap; }
+.nlk-id { display: inline-flex; flex-direction: column; min-width: 0; max-width: 100%; vertical-align: middle; line-height: 1.25; }
+.nlk-id-line { display: inline-flex; align-items: center; gap: 8px; min-width: 0; }
+.nlk-id-name {
+    max-width: 14rem; overflow: hidden; text-overflow: ellipsis;
+    font-weight: 600; text-decoration: none; color: var(--bs-link-color);
+}
+.nlk-id-name:hover { color: var(--bs-link-hover-color); text-decoration: underline; }
+.nlk-id-ref {
+    display: inline-flex; align-items: center; gap: 4px; max-width: 9rem;
+    font-size: .72rem; color: var(--bs-secondary-color); text-decoration: none;
+}
+.nlk-id-ref span { overflow: hidden; text-overflow: ellipsis; }
+.nlk-id-ref i { flex: none; font-size: .58rem; }
+.nlk-id-ref:hover { color: var(--bs-link-hover-color); text-decoration: underline; }
+.nlk-id-desc {
+    max-width: 18rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+    font-size: .75rem; color: var(--bs-secondary-color);
+}
+.nlk-index td .nlk-area { font-size: .82rem; }
+.nlk-ctx { display: flex; flex-direction: column; gap: 2px; }
+.nlk-fl { display: flex; align-items: center; gap: 6px; }
+.nlk-fl > i { flex: none; width: 13px; font-size: .72rem; text-align: center; color: var(--dk-ink3); }
+.nlk-index td .te-ctx { display: flex; align-items: center; gap: 4px; width: 14rem; max-width: 14rem; height: 22px; overflow: hidden; min-width: 0; }
+.nlk-index td .te-ctx .dk-chip { height: 20px; max-width: 100%; }
+/* the rule count, as the events index draws its counts */
+.nlk-hicon { display: inline-flex; align-items: center; color: var(--bs-primary-text-emphasis); }
+.nlk-index th.nlk-num, .nlk-index td.nlk-num { text-align: right; }
+.nlk-index td.nlk-num { font-weight: 600; font-variant-numeric: tabular-nums; }
+.nlk-zero { color: var(--bs-tertiary-color); font-weight: 400; opacity: .7; }
+.nlk-count, .nlk-count:hover { color: inherit; text-decoration: none; }
+.nlk-count:focus-visible { outline: 2px solid var(--dk-accent); outline-offset: 1px; border-radius: 2px; }

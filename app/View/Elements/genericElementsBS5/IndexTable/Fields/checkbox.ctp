@@ -125,6 +125,16 @@ if ($field['data_path'] === 'GalaxyCluster.id') {
     $checkboxAttrs['data-can-delete'] = ($mayModify) ? '1' : '0';
 }
 
+if ($field['data_path'] === 'GalaxyClusterRelation.id') {
+    // As GalaxyCluster::fetchIfAuthorized() rules on editing the source cluster
+    $mayEditSource = !empty($isSiteAdmin) || (
+        !empty($me['Role']['perm_galaxy_editor'])
+        && (int)($row['SourceCluster']['orgc_id'] ?? 0) === (int)$me['org_id']
+    );
+    $checkboxAttrs['data-item-id'] = $id;
+    $checkboxAttrs['data-can-delete'] = $mayEditSource ? '1' : '0';
+}
+
 if ($field['data_path'] === 'Noticelist.id') {
     if (!isset($mayModify)){
         $mayModify = $isSiteAdmin;
@@ -360,6 +370,11 @@ if ($field['data_path'] === 'Task.id') {
     }
     $checkboxAttrs['data-item-id'] = $id;
     $checkboxAttrs['data-can-delete'] = ($mayModify) ? '1' : '0';
+}
+
+if (in_array($field['data_path'], ['CorrelationRule.id', 'OverCorrelatingValue.id', 'Correlation.value_id'], true)) {
+    $checkboxAttrs['data-item-id'] = $id;
+    $checkboxAttrs['data-can-delete'] = !empty($isSiteAdmin) ? '1' : '0';
 }
 
 if ($field['data_path'] === 'UserSetting.id') {

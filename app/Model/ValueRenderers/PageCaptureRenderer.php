@@ -23,6 +23,12 @@ class PageCaptureRenderer extends ValueRendererBase
         'page-capture',
     );
 
+    public $modules = array(
+        'bingraph', 'import_external_reference', 'lookyloo', 'lookyloo_capture',
+        'rst_screenshot', 'sourcecache', 'urlscan', 'webarchive',
+        'webarchive_save',
+    );
+
     public $compact = 'Values/Renderers/page_capture_compact';
 
     public $full = 'Values/Renderers/page_capture_full';

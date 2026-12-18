@@ -13,7 +13,10 @@
  *
  * @var array $comparison One headline per value
  * @var array $pinned The values in the set
+ * @var array|null $sides What to call the two columns, `was` and `now`
  */
+$sides = isset($sides) ? $sides
+    : array('was' => __('in force'), 'now' => __('candidate'));
 App::uses('ValueUrlTool', 'Tools/ValueIntelligence');
 
 $arrow = array('up' => '▲', 'down' => '▼', 'sideways' => '↔', 'none' => '—');
@@ -56,8 +59,8 @@ $tone = array('up' => 'd-up', 'down' => 'd-dn', 'sideways' => 'd-0',
         <thead>
             <tr>
                 <th><?= h(__('Value')) ?></th>
-                <th class="r ap-was"><?= h(__('In force')) ?></th>
-                <th class="r ap-now"><?= h(__('Candidate')) ?></th>
+                <th class="r ap-was"><?= h(ucfirst($sides['was'])) ?></th>
+                <th class="r ap-now"><?= h(ucfirst($sides['now'])) ?></th>
                 <th class="wb-wide-only"><?= h(__('Band')) ?></th>
                 <th class="r" style="width:2.5rem"></th>
             </tr>

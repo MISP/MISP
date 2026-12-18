@@ -200,18 +200,17 @@ $fields[] = [
 
 <?php
 echo $this->element('genericElements/assetLoader', [
-    'css' => ['events-index-cards', 'analyst-data-index'],
+    'css' => ['index-cards', 'analyst-data-index'],
     'js' => ['events-index-cards'],
 ]);
 echo $this->OrgGrade->config($orgGrading ?? null);
-// The events index's cards and grid (events-index-cards.css) hang off .dk-index
+// The events index's cards and grid (index-cards.css) hang off .dk-index
 echo '<div class="dk-index adk-index">';
 echo $this->element('genericElementsBS5/IndexTable/scaffold', [
     'scaffold_data' => [
         'data' => [
             'data' => $data,
             'primary_id_path' => $m . '.id',
-            'cards_per_row' => 1,
             'card_element' => 'AnalystData/index_card',
             'row_dblclick_url' => $viewUrl,
             'filter_bar' => [

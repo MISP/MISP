@@ -14,28 +14,8 @@ $this->set('headerTitle', __('Scheduled Tasks'));
 $this->set('headerDescription', __('Pre-defined tasks (Server pull/push/cache, Feed fetch/cache, Workflow, TAXII push, periodic summary or admin update) executed in the background every X seconds/minutes/hours/days.'));
 $this->set('headerActions', $headerActions);
 
-// Human-friendly interval string ("every 5 minutes") from a seconds count.
-$formatFrequency = function ($seconds) {
-    $seconds = (int)$seconds;
-    if ($seconds <= 0) {
-        return null;
-    }
-    $units = [
-        86400 => 'day',
-        3600  => 'hour',
-        60    => 'minute',
-        1     => 'second',
-    ];
-    $parts = [];
-    foreach ($units as $unitSeconds => $unitName) {
-        if ($seconds >= $unitSeconds) {
-            $value = intdiv($seconds, $unitSeconds);
-            $seconds %= $unitSeconds;
-            $parts[] = $value . ' ' . $unitName . ($value > 1 ? 's' : '');
-        }
-    }
-    return 'every ' . implode(' ', $parts);
-};
+$tp = $this->TaskProfile;
+$taskNames = $taskActionData ?? [];
 
 $fields = [
     [
@@ -48,137 +28,88 @@ $fields = [
         'sort' => 'Task.id',
         'data_path' => 'Task.id',
         'element' => 'id',
-        'url' => '#',
-        'card_section' => 'top',
-        'display_in' => ['table', 'card'],
+        'display_in' => ['table'],
     ],
     [
-        'name' => __('Type'),
-        'sort' => 'Task.type',
-        'data_path' => 'Task.type',
-        'element' => 'type',
-        'card_section' => 'attribute',
-        'display_in' => ['table', 'card'],
-    ],
-    [
-        'name' => __('Action'),
+        'name' => __('Task'),
         'sort' => 'Task.action',
-        'data_path' => 'Task.action',
-        'element' => 'task_action',
-        'card_section' => 'title',
-        'display_in' => ['table', 'card'],
+        'element' => 'custom',
+        'function' => function (array $row) use ($tp) {
+            return $this->element('genericElementsBS5/IndexTable/Fields/name_description', [
+                'row' => ['Task' => ['title' => $tp->title($row['Task']), 'description' => $row['Task']['description'] ?? '']],
+                'field' => ['data_path' => 'Task.title, Task.description', 'after_name' => $tp->typeBadge($row['Task'])],
+            ]);
+        },
+        'class' => 'tsk-c-task',
+        'display_in' => ['table'],
+    ],
+    [
+        'name' => __('Works on'),
+        'sort' => 'Task.params',
+        'element' => 'custom',
+        'function' => function (array $row) use ($tp, $taskNames, $baseurl) {
+            return $tp->target($row['Task'], $taskNames, $baseurl);
+        },
+        'display_in' => ['table'],
+    ],
+    [
+        'name' => __('Interval'),
+        'sort' => 'Task.timer',
+        'element' => 'custom',
+        'function' => function (array $row) use ($tp) {
+            return $tp->interval($row['Task']['timer'] ?? 0);
+        },
+        'display_in' => ['table'],
+    ],
+    [
+        'name' => __('Runs as'),
+        'sort' => 'User.email',
+        'element' => 'custom',
+        'function' => function (array $row) {
+            if (empty($row['User']['email'])) {
+                return '<span class="dk-none">' . h(__('No user')) . '</span>';
+            }
+            return $this->element('genericElementsBS5/IndexTable/Fields/user_identity', [
+                'row' => $row,
+                'field' => ['data_path' => 'User', 'states' => false],
+            ]);
+        },
+        'display_in' => ['table'],
+    ],
+    [
+        'name' => __('Last run'),
+        'sort' => 'Task.last_run_at',
+        'element' => 'custom',
+        'function' => function (array $row) use ($tp) {
+            $problem = $tp->problem($row['Task']);
+            return '<span class="dk-stack">' . $tp->lastRun($row) . $problem . '</span>';
+        },
+        'class' => 'tsk-c-last',
+        'display_in' => ['table'],
+    ],
+    [
+        'name' => __('Next run'),
+        'sort' => 'Task.next_execution_time',
+        'element' => 'custom',
+        'function' => function (array $row) use ($tp) {
+            return $tp->nextRun($row['Task']);
+        },
+        'display_in' => ['table'],
     ],
     [
         'name' => __('Enabled'),
         'sort' => 'Task.enabled',
         'data_path' => 'Task.enabled',
         'element' => 'enabled',
-        'card_section' => 'top',
-        'display_in' => ['table', 'card'],
-    ],
-    [
-        'name' => __('User'),
-        'sort' => 'User.email',
-        'element' => 'custom',
-        'function' => function (array $row) use ($baseurl) {
-            $label = '<span class="text-muted small"><i class="fas fa-user me-1"></i>' . h(__('User')) . '</span>';
-            if (empty($row['User']['email'])) {
-                return '<div class="d-flex flex-column gap-1">' . $label
-                    . '<span class="text-muted">' . h(__('N/A')) . '</span></div>';
-            }
-            return sprintf(
-                '<div class="d-flex flex-column gap-1">%s<a class="fw-semibold text-decoration-none" href="%s/users/view/%s">%s</a></div>',
-                $label,
-                h($baseurl),
-                h($row['User']['id']),
-                h($row['User']['email'])
-            );
-        },
-        'card_section' => 'meta',
-        'display_in' => ['card'],
-    ],
-    [
-        'name' => __('Frequency'),
-        'sort' => 'Task.timer',
-        'data_path' => 'Task.timer',
-        'element' => 'custom',
-        'function' => function (array $row) use ($formatFrequency) {
-            $label = $formatFrequency($row['Task']['timer'] ?? 0);
-            if ($label === null) {
-                return '<span class="badge rounded-pill text-bg-danger">'
-                    . '<i class="fas fa-triangle-exclamation me-1"></i>'
-                    . h(__('invalid interval')) . '</span>';
-            }
-            return '<span class="badge rounded-pill text-bg-light border border-secondary-subtle text-body d-inline-flex align-items-center">'
-                . '<i class="fas fa-clock me-1 text-accent"></i>'
-                . h($label) . '</span>';
-        },
-        'card_section' => 'top',
-        'display_in' => ['table', 'card'],
-    ],
-    [
-        'name' => __('Last run at'),
-        'sort' => 'Task.last_run_at',
-        'data_path' => 'Task.last_run_at',
-        'element' => 'datetime',
-        'card_section' => 'meta',
-        'display_in' => ['table','card'],
-    ],
-    [
-        'name' => __('Next execution'),
-        'sort' => 'Task.next_execution_time',
-        'data_path' => 'Task.next_execution_time',
-        'element' => 'datetime',
-        'card_section' => 'meta',
-        'display_in' => ['table', 'card'],
-    ],
-    [
-        // Consolidated status: last-job-status badge + the task message beneath.
-        'name' => __('Status'),
-        'sort' => 'Task.message',
-        'data_path' => 'Task.message',
-        'element' => 'custom',
-        'function' => function (array $row) {
-            $message = trim((string)($row['Task']['message'] ?? ''));
-            // A task with no last_job_id still comes back with a null-filled Job
-            // array (belongsTo left-join), so gate on the real Job id.
-            if (empty($row['Job']['id'])) {
-                $badge = '<span class="badge rounded-pill text-bg-secondary d-inline-flex align-items-center">'
-                    . '<i class="fas fa-circle-minus me-1"></i>' . h(__('No run yet')) . '</span>';
-            } else {
-                switch ($row['Job']['status']) {
-                    case Job::STATUS_COMPLETED:
-                        $badge = '<span class="badge rounded-pill text-bg-success d-inline-flex align-items-center">'
-                            . '<i class="fas fa-circle-check me-1"></i>' . h(__('Completed')) . '</span>';
-                        break;
-                    case Job::STATUS_FAILED:
-                        $badge = '<span class="badge rounded-pill text-bg-danger d-inline-flex align-items-center">'
-                            . '<i class="fas fa-circle-xmark me-1"></i>' . h(__('Failed')) . '</span>';
-                        break;
-                    case Job::STATUS_RUNNING:
-                        $badge = '<span class="badge rounded-pill text-bg-info d-inline-flex align-items-center">'
-                            . '<span class="spinner-border spinner-border-sm me-1" style="width:.7em;height:.7em;" role="status"></span>'
-                            . h(__('Running')) . '</span>';
-                        break;
-                    default:
-                        $badge = '<span class="badge rounded-pill text-bg-secondary d-inline-flex align-items-center">'
-                            . '<i class="fas fa-circle-question me-1"></i>' . h(__('Unknown')) . '</span>';
-                }
-            }
-            $html = '<div class="d-flex flex-column gap-1">' . $badge;
-            if ($message !== '') {
-                $html .= '<span class="text-body-secondary small text-break">' . h($message) . '</span>';
-            }
-            $html .= '</div>';
-            return $html;
-        },
-        'card_section' => 'meta',
-        'display_in' => ['table', 'card'],
+        'class' => 'dk-c-flag',
+        'header_class' => 'dk-c-flag',
+        'display_in' => ['table'],
     ],
     [
         'name' => __('Actions'),
         'element' => 'row_actions',
         'data_path' => 'Task.id',
+        'card_section' => 'extra',
         'actions' => [
             [
                 'type' => 'modal',
@@ -291,15 +222,23 @@ if (!$schedulerEnabled) {
     echo '</div></div>';
 }
 
+echo $this->element('genericElements/assetLoader', [
+    'css' => ['index-cards', 'user-identity', 'tasks-index'],
+    'js' => ['events-index-cards'],
+]);
+echo '<div class="dk-index tsk-index">';
 echo $this->element('genericElementsBS5/IndexTable/scaffold', [
     'scaffold_data' => [
         'data' => [
             'data' => $data,
             'primary_id_path' => 'Task.id',
-            'cards_per_row' => ['' => 1, 'lg' => 2, 'xxxxl' => 3],
+            'card_element' => 'Tasks/index_card',
+            'card_params' => ['taskActionData' => $taskNames],
+            'cards_per_row' => 3,
             'filter_bar' => $scaffoldFilterBar,
             'fields' => $fields,
         ],
     ],
     'item_url' => '/tasks',
 ]);
+echo '</div>';

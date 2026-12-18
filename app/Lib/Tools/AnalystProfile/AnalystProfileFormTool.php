@@ -9,7 +9,10 @@ App::uses('ValueTrustTool', 'Tools/ValueIntelligence');
 App::uses('ValueVerdictTool', 'Tools/ValueIntelligence');
 App::uses('ValueLeanTool', 'Tools/ValueIntelligence');
 App::uses('ValueLabelPriority', 'Tools/ValueIntelligence');
+App::uses('ValueEnrichmentBreakdownTool', 'Tools/ValueIntelligence');
 App::uses('WarninglistCategory', 'Tools');
+App::uses('ModuleRole', 'Tools');
+App::uses('ModuleTopics', 'Tools');
 
 /**
  * The editor's mechanics: what each section of a profile looks like as a
@@ -219,32 +222,125 @@ class AnalystProfileFormTool
      * totals for the band strip, and the lean the direction pair follows.
      *
      * @param array|null $detail The bench's `detail`
-     * @return array `ledger`, `runway`, `marks`, `lean`
+     * @return array `ledger` (signal id => parts, `contributionParts()`),
+     *               `runway`, `marks`, `lean`
      */
     public static function benchReadings($detail)
     {
-        $ledger = array();
         if ($detail === null) {
-            return array('ledger' => $ledger, 'runway' => null,
+            return array('ledger' => array(), 'runway' => null,
                 'marks' => array(), 'lean' => null);
         }
-        foreach ($detail['rows'] as $row) {
-            if ($row['after'] !== null) {
-                $ledger[$row['id']] = $row['after'];
-            }
-        }
+        $lean = isset($detail['axes']['lean']['after'])
+            ? $detail['axes']['lean']['after']
+            : null;
+        $was = $detail['totals']['before'];
+        $now = $detail['totals']['after'];
         return array(
-            'ledger' => $ledger,
+            'ledger' => self::contributionParts($detail['rows'], $lean),
             'runway' => isset($detail['axes']['relevance']['runway'])
                 ? $detail['axes']['relevance']['runway']
                 : null,
+            // The ghost mark only where the other side lands elsewhere.
             'marks' => array(
-                'was' => $detail['totals']['before'],
-                'now' => $detail['totals']['after'],
+                'was' => $was === $now ? null : $was,
+                'now' => $now,
             ),
-            'lean' => isset($detail['axes']['lean']['after'])
-                ? $detail['axes']['lean']['after']
-                : null,
+            'lean' => $lean,
+        );
+    }
+
+    /**
+     * What each signal added on the value tried, as the parts its cell
+     * draws: one per axis it scored on. An argument about the value is
+     * red or green for the side it argues; a signal-strength point takes
+     * the carries/lacks ink whatever pill the signal wears. A signal
+     * with two rows on one axis (`id#2`) is summed into its own cell.
+     *
+     * @param array $rows The bench detail's rows, each with `id`,
+     *                    `axis`, `before` and `after`
+     * @param string|null $lean The lean the value reads as on that side
+     * @param string $side `after`, or `before` for the other profile
+     * @return array signal id => list of `points`, `axis` (`lean` or
+     *               `strength`), `argues` (`threat`, `harmless`, or null),
+     *               `caption` and `title`
+     */
+    public static function contributionParts(array $rows, $lean,
+        $side = 'after'
+    ) {
+        $catalogue = ValueSignalLoader::catalogue(
+            ValueSignalLoader::SUBJECT_SIGNAL
+        );
+        $sums = array();
+        foreach ($rows as $row) {
+            if (!isset($row[$side]) || $row[$side] === null) {
+                continue;
+            }
+            $id = preg_replace('/#\d+$/', '', (string)$row['id']);
+            $axis = ($row['axis'] ?? null) === ValueVerdictTool::AXIS_LEAN
+                ? 'lean'
+                : 'strength';
+            $sums[$id][$axis] = ($sums[$id][$axis] ?? 0) + (int)$row[$side];
+        }
+        $out = array();
+        foreach ($sums as $id => $axes) {
+            $argues = ($catalogue[$id]['axis'] ?? null)
+                === ValueVerdictTool::AXIS_LEAN;
+            $parts = array();
+            if (isset($axes['lean'])) {
+                $parts[] = self::contributionPart('lean', $axes['lean'],
+                    $lean, true);
+            }
+            if (isset($axes['strength'])) {
+                $parts[] = self::contributionPart('strength',
+                    $axes['strength'], $lean, $argues);
+            }
+            $out[$id] = $parts;
+        }
+        return $out;
+    }
+
+    /**
+     * One part of a contribution (`contributionParts()`).
+     *
+     * @param string $axis `lean` or `strength`
+     * @param int $points
+     * @param string|null $lean The lean the value reads as
+     * @param bool $captioned Whether a strength part says it is one
+     * @return array
+     */
+    public static function contributionPart($axis, $points, $lean, $captioned)
+    {
+        $points = (int)$points;
+        if ($axis === 'lean') {
+            $threat = ($points >= 0) !== ($lean === 'benign');
+            return array(
+                'points' => $points,
+                'axis' => 'lean',
+                'argues' => $threat ? 'threat' : 'harmless',
+                'caption' => $threat
+                    ? __('argues threat')
+                    : __('argues harmless'),
+                'title' => $threat
+                    ? __('Red: this argues the value is a threat. It is'
+                        . ' not a penalty; the number is how strongly it'
+                        . ' argues, and it stays out of the signal'
+                        . ' strength.')
+                    : __('Green: this argues the value is harmless. The'
+                        . ' number is how strongly it argues, and it'
+                        . ' stays out of the signal strength.'),
+            );
+        }
+        return array(
+            'points' => $points,
+            'axis' => 'strength',
+            'argues' => null,
+            'caption' => $captioned ? __('signal strength') : null,
+            'title' => $points < 0
+                ? sprintf(__('Takes %s off the signal strength: the record'
+                    . ' lacks this.'), abs($points))
+                : sprintf(__('Adds %s to the signal strength: the record'
+                    . ' carries this.'), $points),
         );
     }
 
@@ -411,10 +507,11 @@ class AnalystProfileFormTool
                 . ' Most signals score the record itself: a plus means'
                 . ' it carries something — widely reported, published,'
                 . ' attributed — and a minus that it lacks it, whichever'
-                . ' way the lean came out. The two marked "reads the'
-                . ' value", a warninglist hit and a false-positive'
-                . ' sighting, argue for or against the lean instead and'
-                . ' are kept apart from the signal strength.'
+                . ' way the lean came out. Those marked "argues harmful'
+                . ' or harmless", such as a warninglist hit or an'
+                . ' outside verdict, say what the value is instead: they'
+                . ' push the reading toward threat or harmless and are'
+                . ' kept apart from the signal strength.'
             ),
             'primer' => $this->signalPrimer($parameters),
             'blocks' => array(
@@ -456,12 +553,16 @@ class AnalystProfileFormTool
         $notCounted = isset($sources['not_counted'])
             ? $sources['not_counted']
             : array();
+        $modules = isset($sources['modules']['catalogue'])
+            && is_array($sources['modules']['catalogue'])
+            ? $sources['modules']['catalogue']
+            : array();
 
         $items = array();
         foreach ($catalogue as $id => $config) {
             $items[$id] = $this->signalItem($id, $config,
                 isset($entries[$id]) ? $entries[$id] : null,
-                $ledger, $notCounted);
+                $ledger, $notCounted, $modules);
         }
         foreach ($entries as $id => $entry) {
             if (isset($items[$id])) {
@@ -469,6 +570,18 @@ class AnalystProfileFormTool
             }
             $items[$id] = $this->signalItem($id, null, $entry,
                 $ledger, $notCounted);
+        }
+        // With a value tried, the row tabling answers by kind opens how they counted.
+        $verdict = $sources['verdict'] ?? null;
+        if (is_array($verdict)) {
+            foreach ($items as $id => $item) {
+                if (!empty($item['by_kind'])) {
+                    $items[$id]['breakdown'] = array(
+                        'counted' => ValueEnrichmentBreakdownTool::countedIn(
+                            $verdict),
+                    );
+                }
+            }
         }
         return $this->orderByGroup($items);
     }
@@ -519,10 +632,11 @@ class AnalystProfileFormTool
      *                          does not carry it
      * @param array $ledger id => contribution
      * @param array $notCounted id => note
+     * @param array $modules The enrichment module catalogue, name => facts
      * @return array
      */
     private function signalItem($id, $config, $entry, array $ledger,
-        array $notCounted
+        array $notCounted, array $modules = array()
     ) {
         $inProfile = $entry !== null;
         $enabled = $inProfile
@@ -551,15 +665,18 @@ class AnalystProfileFormTool
         ) {
             $badges[] = array(
                 'id' => 'lean',
-                'label' => __('reads the value'),
+                'label' => __('argues harmful or harmless'),
                 'title' => __(
-                    'This signal says what the value is, not how well'
-                    . ' documented it is, so its points are scored'
-                    . ' against the verdict — a plus supports the'
-                    . ' reading, a minus argues with it — and they sum'
-                    . ' beside the signal strength rather than into it.'
-                    . ' A big'
-                    . ' enough minus turns the verdict contested.'
+                    'Most signals score the record: how widely reported,'
+                    . ' published and attributed it is. This one weighs in'
+                    . ' on the value itself, saying it looks harmful or'
+                    . ' harmless, the way a warninglist hit or an'
+                    . ' antivirus verdict does. Its points are not added'
+                    . ' to the signal strength; the value page lists them'
+                    . ' under "What else argued the reading", in red when'
+                    . ' they argue threat and in green when they argue'
+                    . ' harmless. Enough of them against the reading makes'
+                    . ' the assessment contested.'
                 ),
             );
         }
@@ -680,11 +797,16 @@ class AnalystProfileFormTool
                 $item['fields'][] = $field;
             }
         }
+        if ($config !== null && !empty($config['tuning_by_kind'])) {
+            $item['by_kind'] = $this->tuningByKind($config['tuning_by_kind'],
+                $item['fields'], $entry, $id, $modules);
+        }
         if ($config !== null) {
             $readsValue = isset($config['axis'])
                 && $config['axis'] === ValueVerdictTool::AXIS_LEAN;
             $tags = array($readsValue
-                ? array('style' => 'pill', 'label' => __('reads the value'))
+                ? array('style' => 'pill',
+                    'label' => __('argues harmful or harmless'))
                 : array('style' => 'tag', 'label' => __('signal strength')));
             $lands = $readsValue
                 ? __('It argues whether the value is harmful or harmless,'
@@ -708,6 +830,149 @@ class AnalystProfileFormTool
                 ));
         }
         return $item;
+    }
+
+    /**
+     * A signal's tuning as a table by kind of answer
+     * (tuning_by_kind.ctp): who answers in each kind, its sentence split
+     * around the settings it names, and the hours its window resolves to.
+     *
+     * @param array $layout The signal's `tuning_by_kind`
+     * @param array $fields The signal row's fields
+     * @param array|null $entry The profile's entry for the signal
+     * @param string $id
+     * @param array $modules name => facts, offered as exceptions
+     * @return array `rows`, `keys` (the settings the table draws),
+     *               `exceptions`, and `sorting`: which objects land in
+     *               which kind
+     */
+    private function tuningByKind(array $layout, array $fields, $entry, $id,
+        array $modules
+    ) {
+        $byKey = array();
+        foreach ($fields as $field) {
+            if (($field['map'] ?? null) === 'config') {
+                $byKey[$field['key']] = $field;
+            }
+        }
+        $renderers = ValueRendererTool::renderers();
+        $rendererOf = function ($id) use ($renderers) {
+            return $id !== null && isset($renderers[$id])
+                ? $renderers[$id]
+                : null;
+        };
+        $rows = array();
+        $used = array();
+        $sorting = array();
+        foreach ($layout['kinds'] ?? array() as $kind) {
+            $window = $kind['window'] ?? null;
+            if ($window === null || !isset($byKey[$window])) {
+                continue;
+            }
+            $renderer = $rendererOf($kind['renderer'] ?? null);
+            $also = $kind['also'] ?? null;
+            $alsoRenderer = $rendererOf($also['renderer'] ?? null);
+            $vendors = $renderer !== null
+                ? implode(', ', $renderer->vendors)
+                : (string)($kind['vendors_note'] ?? '');
+            if (!empty($kind['about'])) {
+                $vendors .= ' · ' . $kind['about'];
+            }
+            if ($alsoRenderer !== null && !empty($also['vendors'])) {
+                $vendors .= ', ' . $also['vendors'];
+            }
+            if ($renderer !== null) {
+                $sorting[] = array(
+                    'objects' => $renderer->templates,
+                    'about' => $kind['about'] ?? null,
+                    'lands' => $kind['label'],
+                );
+            }
+            if ($alsoRenderer !== null) {
+                $sorting[] = array(
+                    'objects' => $alsoRenderer->templates,
+                    'about' => $also['about'] ?? null,
+                    'lands' => $also['lands'] ?? $kind['label'],
+                );
+            }
+            $reads = array();
+            $parts = preg_split(
+                '/(\{[a-z0-9_]+\})/',
+                (string)($kind['reads'] ?? ''),
+                -1,
+                PREG_SPLIT_DELIM_CAPTURE | PREG_SPLIT_NO_EMPTY
+            );
+            foreach ($parts as $part) {
+                if (preg_match('/^\{([a-z0-9_]+)\}$/', $part, $named)
+                    && isset($byKey[$named[1]])
+                ) {
+                    $reads[] = array('key' => $named[1]);
+                    $used[] = $named[1];
+                    continue;
+                }
+                $reads[] = array('text' => $part);
+            }
+            $field = $byKey[$window];
+            $follows = $field['value'] === null && isset($field['follows']);
+            $hours = $field['value'] !== null
+                ? $field['value']
+                : ($follows ? ($field['resolved'] ?? null) : $field['default']);
+            $used[] = $window;
+            $rows[] = array(
+                'id' => $kind['id'],
+                'label' => $kind['label'],
+                'vendors' => $vendors,
+                'reads' => $reads,
+                'reads_note' => $kind['reads_note'] ?? null,
+                'window' => $window,
+                'hours' => is_numeric($hours) ? (int)$hours : null,
+                'follows' => $follows,
+            );
+        }
+        $exceptions = null;
+        $key = $layout['exceptions'] ?? null;
+        if ($key !== null) {
+            $stored = isset($entry['config'][$key])
+                && is_array($entry['config'][$key])
+                ? $entry['config'][$key]
+                : array();
+            $entries = array();
+            foreach ($stored as $module => $hours) {
+                if (is_numeric($hours)) {
+                    $entries[] = array('module' => (string)$module,
+                        'hours' => (int)$hours);
+                }
+            }
+            $offer = array();
+            $scored = ValueTrustTool::scoringModules($id,
+                ValueRendererTool::declaredIn($modules));
+            foreach ($modules as $name => $facts) {
+                if (!isset($stored[$name]) && isset($scored[$name])) {
+                    $offer[(string)$name] = is_array($facts)
+                        ? (string)($facts['description'] ?? '')
+                        : '';
+                }
+            }
+            ksort($offer);
+            $exceptions = array(
+                'path' => array('signals', $id, 'config', $key),
+                'entries' => $entries,
+                'offer' => $offer,
+            );
+        }
+        if (!empty($layout['unscored'])) {
+            $sorting[] = array(
+                'objects' => array(),
+                'about' => $layout['unscored'],
+                'lands' => null,
+            );
+        }
+        return array(
+            'rows' => $rows,
+            'keys' => array_values(array_unique($used)),
+            'exceptions' => $exceptions,
+            'sorting' => $sorting,
+        );
     }
 
     /**
@@ -2843,6 +3108,17 @@ class AnalystProfileFormTool
             array('enrichment' => $section)
         );
         $byModule = $this->modulesByName($plan['auto_run']);
+        foreach ($catalogue as $name => $facts) {
+            $catalogue[$name]['lookup'] =
+                ModuleRole::isEnrichment($name, $plan['roles']);
+        }
+        $offered = $this->unusedKeys(
+            $this->usableModules($catalogue),
+            $byModule
+        );
+        $topics = array_map(function ($facts) {
+            return $facts['topics'] ?? array();
+        }, $catalogue);
         $autoEntries = array();
         foreach ($byModule as $name => $states) {
             $autoEntries[] = $this->moduleEntry(
@@ -2932,8 +3208,9 @@ class AnalystProfileFormTool
                         'source' => 'modules',
                         /*
                          * Only modules this reader could actually use:
-                         * present in the build, enabled here, and not
-                         * reserved for another organisation. A module
+                         * present in the build, enabled here, not
+                         * reserved for another organisation, and a
+                         * lookup the Enrichment tab offers. A module
                          * the instance has turned off is still drawn
                          * as a row when the profile already names it —
                          * see `moduleEntry()` — but offering it as a
@@ -2950,13 +3227,14 @@ class AnalystProfileFormTool
                         'pick_head' => __('Not declared yet — pick one to'
                             . ' declare it'),
                         'pick_none' => __('No other module matches'),
-                        'options' => $this->unusedKeys(
-                            $this->usableModules($catalogue),
-                            $byModule
-                        ),
+                        'options' => $offered,
                         'subs' => array_map(function ($facts) {
                             return (string)($facts['description'] ?? '');
                         }, $catalogue),
+                        'topics' => $topics,
+                        'topic_options' => ModuleTopics::narrowing(
+                            array_intersect_key($topics, array_flip($offered))
+                        ),
                     ),
                 ),
                 /*
@@ -3036,11 +3314,14 @@ class AnalystProfileFormTool
             && is_array($source['catalogue'])
             ? $source['catalogue']
             : array();
+        $scoring = ValueTrustTool::scoringModules(null,
+            ValueRendererTool::declaredIn($catalogue));
         $entries = array();
         foreach ($grades as $module => $grade) {
             $facts = isset($catalogue[(string)$module])
                 ? $catalogue[(string)$module]
                 : null;
+            $scored = isset($scoring[(string)$module]);
             $entries[] = array(
                 'key' => (string)$module,
                 'label' => (string)$module,
@@ -3053,10 +3334,16 @@ class AnalystProfileFormTool
                  * rather than dropped, the same way a graded
                  * organisation this instance does not have is: the
                  * grade is the analyst's judgement about a source and
-                 * survives the source being turned off here.
+                 * survives the source being turned off here. So is
+                 * one whose answers are never scored, saying so.
                  */
-                'missing' => !empty($catalogue)
-                    && !isset($catalogue[(string)$module]),
+                'missing' => !$scored || (!empty($catalogue)
+                    && !isset($catalogue[(string)$module])),
+                'missing_note' => $scored ? null : __(
+                    'Changes nothing: this module answers with nothing'
+                    . ' the assessment scores, so its grade weighs no'
+                    . ' answer.'
+                ),
                 'value' => $grade,
                 'type' => 'select',
                 'options' => $this->gradeOptions(),
@@ -3070,16 +3357,17 @@ class AnalystProfileFormTool
             'title' => __('Enrichment module reputation'),
             'blurb' => __(
                 'The same Admiralty grade, for the outside services'
-                . ' your modules ask. It multiplies what a verdict from'
-                . ' that module contributes to the assessment — and'
-                . ' unlike an organisation, a module you have not'
-                . ' graded is worth nothing rather than worth one. Its'
-                . ' answers still appear in the ledger, marked as not'
-                . ' counted, so you can see what was said before you'
-                . ' decide whether it should count. Only verdicts are'
-                . ' scored at all: where an address is, who announces'
-                . ' it and when it was registered are drawn and never'
-                . ' counted.'
+                . ' your modules ask. It multiplies what that module\'s'
+                . ' answer contributes to the assessment — and unlike'
+                . ' an organisation, a module you have not graded is'
+                . ' worth nothing rather than worth one. Its answers'
+                . ' still appear in the ledger, marked as not counted,'
+                . ' so you can see what was said before you decide'
+                . ' whether it should count. Only two kinds of answer'
+                . ' are scored: a verdict (known good or bad, an'
+                . ' antivirus scan, a reputation) and the date a domain'
+                . ' was registered. Where an address is or who'
+                . ' announces it is drawn and never counted.'
             ),
             'key_label' => __('Module'),
             'value_label' => __('Grade'),
@@ -3098,29 +3386,67 @@ class AnalystProfileFormTool
             'add' => array(
                 'title' => __('Grade modules'),
                 'help' => __('Pick one, then choose its grade. It waits'
-                    . ' below until you save.'),
+                    . ' below until you save. Only modules whose answers'
+                    . ' are scored are offered: the others, such as'
+                    . ' passive DNS or geolocation, answer with nothing'
+                    . ' the assessment counts, so a grade on them would'
+                    . ' change nothing.'),
                 'pick_head' => __('Not graded yet — pick one to grade it'),
-                'pick_none' => __('No other module matches'),
-                'subs' => array_map(function ($facts) {
-                    return (string)($facts['description'] ?? '');
-                }, $catalogue),
+                'pick_none' => __('No other scored module matches'),
+                'subs' => $this->scoredModuleSubs($scoring, $catalogue),
                 'label' => __('Grade a module'),
                 'source' => 'modules',
                 'search' => true,
                 'placeholder' => __('Search a module that is not graded'
                     . ' yet…'),
                 /*
-                 * Every module the build offers rather than only the
-                 * enabled ones: a grade is knowledge about a source, and an analyst
-                 * recording what they think of a service is right to
-                 * do it before it is turned on rather than after.
+                 * Every scored module the build offers rather than only
+                 * the enabled ones: a grade is knowledge about a source,
+                 * and an analyst recording what they think of a service
+                 * is right to do it before it is turned on rather than
+                 * after. With the modules service unreachable, the
+                 * scored roster alone.
                  */
                 'options' => $this->unusedKeys(
-                    array_keys($catalogue),
+                    empty($catalogue)
+                        ? array_keys($scoring)
+                        : array_values(array_intersect(
+                            array_keys($catalogue),
+                            array_keys($scoring)
+                        )),
                     $grades
                 ),
             ),
         );
+    }
+
+    /**
+     * Each scored module's line in the grade picker: what it is scored
+     * as, then its own description.
+     *
+     * @param array $scoring module => shapes, `scoringModules()`
+     * @param array $catalogue name => facts
+     * @return array module => text
+     */
+    private function scoredModuleSubs(array $scoring, array $catalogue)
+    {
+        $words = array(
+            'known-good' => __('known good or bad'),
+            'file-verdict' => __('antivirus scan'),
+            'reputation' => __('reputation'),
+            'registration' => __('registration date'),
+        );
+        $subs = array();
+        foreach ($scoring as $module => $shapes) {
+            $as = array();
+            foreach ($shapes as $shape) {
+                $as[] = $words[$shape] ?? $shape;
+            }
+            $line = sprintf(__('scored as %s'), implode(', ', $as));
+            $about = (string)($catalogue[$module]['description'] ?? '');
+            $subs[$module] = $about === '' ? $line : $line . ' · ' . $about;
+        }
+        return $subs;
     }
 
     /**
@@ -3452,6 +3778,13 @@ class AnalystProfileFormTool
                 . ' organisation on this instance.'
             );
         }
+        if (isset($facts['lookup']) && $facts['lookup'] === false) {
+            return __(
+                'Defined in the profile, and not a lookup: it submits,'
+                . ' converts or checks what it is given, so the'
+                . ' Enrichment tab does not offer it.'
+            );
+        }
         return null;
     }
 
@@ -3476,6 +3809,9 @@ class AnalystProfileFormTool
         }
         if (!empty($facts['restricted'])) {
             return 'reserved';
+        }
+        if (isset($facts['lookup']) && $facts['lookup'] === false) {
+            return 'not_lookup';
         }
         return 'ready';
     }
@@ -3508,6 +3844,14 @@ class AnalystProfileFormTool
                 'tone' => 'off',
                 'note' => __('Kept in the profile, and not offered to you'
                     . ' on this instance.'),
+            ),
+            'not_lookup' => array(
+                'label' => __('Not offered: these are not lookups'),
+                'icon' => 'ban',
+                'tone' => 'off',
+                'note' => __('Kept in the profile. They submit, convert or'
+                    . ' check what they are given, so the Enrichment tab'
+                    . ' leaves them out.'),
             ),
             'unknown' => array(
                 'label' => __('Unknown on this instance'),
@@ -3544,10 +3888,8 @@ class AnalystProfileFormTool
     private function acceptedTypes(array $catalogue)
     {
         $out = array();
-        foreach ($catalogue as $name => $facts) {
-            if (empty($facts['enabled']) || !empty($facts['restricted'])) {
-                continue;
-            }
+        $usable = array_flip($this->usableModules($catalogue));
+        foreach (array_intersect_key($catalogue, $usable) as $name => $facts) {
             $out[$name] = $facts['accepts'];
         }
         return $out;
@@ -3555,7 +3897,7 @@ class AnalystProfileFormTool
 
     /**
      * The modules a reader could pick today: offered, enabled here,
-     * and not reserved elsewhere.
+     * not reserved elsewhere, and a lookup.
      *
      * @param array $catalogue
      * @return array
@@ -3564,7 +3906,9 @@ class AnalystProfileFormTool
     {
         $out = array();
         foreach ($catalogue as $name => $facts) {
-            if (!empty($facts['enabled']) && empty($facts['restricted'])) {
+            if (!empty($facts['enabled']) && empty($facts['restricted'])
+                && ($facts['lookup'] ?? true)
+            ) {
                 $out[] = $name;
             }
         }
@@ -3738,24 +4082,33 @@ class AnalystProfileFormTool
      * `lean_supermajority`'s validity rule here would be a placeholder
      * that lies the day somebody stores `0.4`.
      *
-     * One setting is followed and one resolver answers for it, so the
-     * spec names the word rather than a path: a second `follows` field
-     * would want a resolver named beside it, and inventing that slot
-     * before there is a second one is a guess about what it needs.
+     * A spec naming a `key` follows that sibling in the same map, the
+     * stored value or else its schema default; one naming none follows
+     * the lean supermajority.
      *
      * @param array $field
-     * @param array $follows The `name` the fallback is written as
+     * @param array $follows The `name` the fallback is written as, and
+     *                       optionally the sibling `key`
      * @param array $parameters
+     * @param array $schema The map's schema, for a sibling's default
+     * @param array $stored The map as the profile carries it
      * @return array
      */
     private function following(array $field, array $follows,
-        array $parameters
+        array $parameters, array $schema = array(), array $stored = array()
     ) {
         if ($field['value'] !== null && !is_numeric($field['value'])) {
             $field['value'] = null;
         }
-        $resolved = ValueLeanTool::supermajority(
-            array('parameters' => $parameters));
+        if (isset($follows['key'])) {
+            $key = $follows['key'];
+            $resolved = isset($stored[$key]) && is_numeric($stored[$key])
+                ? $stored[$key]
+                : ($schema[$key]['default'] ?? null);
+        } else {
+            $resolved = ValueLeanTool::supermajority(
+                array('parameters' => $parameters));
+        }
         $field['placeholder'] = sprintf(
             '%s · %s',
             $follows['name'],
@@ -3812,7 +4165,7 @@ class AnalystProfileFormTool
             }
             if (isset($spec['follows'])) {
                 $field = $this->following($field, $spec['follows'],
-                    $parameters);
+                    $parameters, $schema, $stored);
             }
             $fields[] = $field;
         }

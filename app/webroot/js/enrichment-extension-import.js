@@ -471,7 +471,7 @@
             var group = nf.querySelector('[data-nf="' + (name === 'sharing_group_id' ? 'distribution' : name) + '"]');
             if (!group) { return; }
             var mark = name === 'date' ? group.querySelector('.ov-date-box')
-                : name === 'info' ? group.querySelector('.ov-form-line')
+                : name === 'info' ? group.querySelector('.ov-title-field')
                     : name === 'distribution' ? group.querySelector('.eei-dface') : null;
             if (mark) { mark.classList.add(name === 'date' ? 'is-invalid' : 'is-invalid-field'); }
             var msg = el('div', 'ov-field-error eei-nf-err', '<i class="fas fa-circle-exclamation"></i><span></span>');

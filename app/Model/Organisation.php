@@ -660,6 +660,37 @@ class Organisation extends AppModel
     }
 
     /**
+     * The organisations of this instance a free-text owner field names
+     * (TAXII servers, SightingDBs), matched by name, case aside.
+     *
+     * @param string[] $names
+     * @return array lowercase name => Organisation id, uuid, name
+     */
+    public function namedOrgs(array $names)
+    {
+        $wanted = [];
+        foreach ($names as $name) {
+            $name = trim((string)$name);
+            if ($name !== '') {
+                $wanted[mb_strtolower($name)] = $name;
+            }
+        }
+        if (empty($wanted)) {
+            return [];
+        }
+        $orgs = $this->find('all', [
+            'recursive' => -1,
+            'fields' => ['Organisation.id', 'Organisation.uuid', 'Organisation.name'],
+            'conditions' => ['Organisation.name' => array_values($wanted)],
+        ]);
+        $found = [];
+        foreach ($orgs as $org) {
+            $found[mb_strtolower($org['Organisation']['name'])] = $org['Organisation'];
+        }
+        return $found;
+    }
+
+    /**
      * @param string $countryName
      * @return string|null
      */

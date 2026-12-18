@@ -7,21 +7,10 @@ $labelClass = 'text-body-secondary text-uppercase fw-bold';
 $labelStyle = 'font-size:.7rem;';
 $tileStyle = 'width:1.75rem;height:1.75rem;';
 
-// How Warninglist::checkValue() compares an attribute value with this list.
-$matching = [
-    'string' => ['fas fa-equals', __('Exact match'), __('The value must equal an entry')],
-    'substring' => ['fas fa-magnifying-glass', __('Substring'), __('The value must contain an entry')],
-    'hostname' => ['fas fa-sitemap', __('Hostname'), __('The host or one of its parent domains must be an entry')],
-    'cidr' => ['fas fa-network-wired', __('CIDR'), __('The address must fall in one of the ranges')],
-    'regex' => ['fas fa-code', __('Regular expression'), __('The value must match one of the patterns')],
-];
-$match = $matching[$warninglist['type'] ?? ''] ?? ['fas fa-question', (string)($warninglist['type'] ?? ''), ''];
-
-// What a hit on this list tells the analyst about the attribute.
-$categoryGlosses = [
-    'false_positive' => ['fas fa-shield-halved', __('A hit flags the value as a likely false positive')],
-    'known' => ['fas fa-fingerprint', __('A hit names the value as a known identifier')],
-];
+// How Warninglist::checkValue() compares an attribute value with this list,
+// and what a hit on it tells the analyst about the attribute.
+$match = $this->WarninglistProfile->matchingInfo($warninglist['type'] ?? '');
+$categoryGlosses = $this->WarninglistProfile->categoryGlosses();
 $categoryKey = (string)($warninglist['category'] ?? '');
 $category = [
     $categoryGlosses[$categoryKey][0] ?? 'fas fa-tag',
@@ -56,7 +45,7 @@ $flags = [
                 'icon' => 'fas fa-triangle-exclamation',
                 'iconStyle' => 'color:var(--warninglist);',
                 'tint' => 'var(--warninglist)',
-                'end' => '<span class="badge rounded-pill bg-primary-subtle text-primary-emphasis border border-primary-subtle">v' . h((int)($warninglist['version'] ?? 0)) . '</span>',
+                'end' => $this->element('genericElementsBS5/Badges/version', ['version' => (int)($warninglist['version'] ?? 0)]),
                 'editUrl' => empty($warninglist['default']) && $this->Acl->canModifyWarninglist($data)
                     ? $baseurl . '/warninglists/edit/' . (int)($warninglist['id'] ?? 0)
                     : null,

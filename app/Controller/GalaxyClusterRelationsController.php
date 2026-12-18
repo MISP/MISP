@@ -16,25 +16,17 @@ class GalaxyClusterRelationsController extends AppController
 
     public function index()
     {
-        $filters = $this->IndexFilter->harvestParameters(array('context', 'searchall'));
-        $aclConditions = $this->GalaxyClusterRelation->buildConditions($this->Auth->user());
-        $contextConditions = array();
-        if (empty($filters['context'])) {
-            $filters['context'] = 'all';
-        } else {
-            $contextConditions = array();
-            if ($filters['context'] == 'default') {
-                $contextConditions = array(
-                    'GalaxyClusterRelation.default' => true
-                );
-            } elseif ($filters['context'] == 'custom') {
-                $contextConditions = array(
-                    'GalaxyClusterRelation.default' => false
-                );
-            }
-        }
-        $this->set('passedArgsArray', array('context' => $filters['context'], 'searchall' => isset($filters['searchall']) ? $filters['searchall'] : ''));
-        $this->set('context', $filters['context']);
+        App::uses('GalaxyClusterRelationFilters', 'Tools');
+        $filters = $this->IndexFilter->harvestParameters(array('context', 'searchall', 'type'));
+        $user = $this->Auth->user();
+        $aclConditions = $this->GalaxyClusterRelation->buildConditions($user);
+        $panelFilters = GalaxyClusterRelationFilters::fromParams($filters);
+        $facetConditions = GalaxyClusterRelationFilters::conditions($panelFilters);
+        $this->set('passedArgsArray', array(
+            'context' => $panelFilters['context'] ?? 'all',
+            'searchall' => isset($filters['searchall']) ? $filters['searchall'] : '',
+            'type' => $panelFilters['type'] ?? '',
+        ));
         $searchConditions = array();
         if (empty($filters['searchall'])) {
             $filters['searchall'] = '';
@@ -52,7 +44,6 @@ class GalaxyClusterRelationsController extends AppController
             );
         }
 
-        $user = $this->Auth->user();
         $sourceContain = ['Org', 'Orgc'];
         $targetContain = [];
         if (!$this->_isRest()) {
@@ -61,7 +52,7 @@ class GalaxyClusterRelationsController extends AppController
         }
         $this->CRUD->index([
             'conditions' => array(
-                'AND' => array($contextConditions, $searchConditions, $aclConditions)
+                'AND' => array_merge(array_values($facetConditions), array($searchConditions, $aclConditions))
             ),
             'contain' => array(
                 'SharingGroup',
@@ -76,6 +67,23 @@ class GalaxyClusterRelationsController extends AppController
         if ($this->_isRest()) {
             return $this->restResponsePayload;
         }
+
+        // Each facet counts beside the other filters, not its own
+        $beside = function ($facet) use ($facetConditions, $searchConditions, $aclConditions) {
+            $others = $facetConditions;
+            unset($others[$facet]);
+            return array('AND' => array_merge(array_values($others), array($searchConditions, $aclConditions)));
+        };
+        $context = array();
+        foreach ($this->GalaxyClusterRelation->indexCounts($user, $beside('context'), 'default') as $default => $n) {
+            $key = empty($default) ? 'custom' : 'default';
+            $context[$key] = ($context[$key] ?? 0) + $n;
+        }
+        $this->set('panelFilters', $panelFilters);
+        $this->set('panelCounts', array(
+            'context' => $context,
+            'type' => $this->GalaxyClusterRelation->indexCounts($user, $beside('type'), 'referenced_galaxy_cluster_type', 200),
+        ));
         $this->loadModel('MispAttribute');
         $distributionLevels = $this->MispAttribute->distributionLevels;
         unset($distributionLevels[5]);
@@ -387,17 +395,16 @@ class GalaxyClusterRelationsController extends AppController
         if (!$this->_isRest()
             && !$this->request->is('post') && !$this->request->is('delete')
         ) {
-            $relation = $this->GalaxyClusterRelation->fetchRelations($this->Auth->user(), array(
-                'conditions' => array('GalaxyClusterRelation.id' => $id),
-                'contain' => array('SourceCluster', 'TargetCluster'),
-            ));
-            if (empty($relation)) {
+            $relations = $this->__deletionList($this->Auth->user(), [$id]);
+            if (empty($relations)) {
                 throw new NotFoundException(__('Relation not found.'));
             }
             // NB: do NOT seed request->data[...]['id'] here — FormHelper would
             // switch the confirm form to _method=PUT, which CRUD->delete ignores
             // (it only accepts POST/DELETE). The id travels in the URL.
-            $this->set('relation', $relation[0]);
+            $this->set('relations', $relations);
+            $this->set('url', '/galaxy_cluster_relations/delete/' . (int)$id);
+            $this->set('hiddenField', false);
             $this->layout = false;
             return $this->render('ajax/galaxyClusterRelationDeleteConfirmationForm');
         }
@@ -426,5 +433,89 @@ class GalaxyClusterRelationsController extends AppController
         if ($this->IndexFilter->isRest()) {
             return $this->restResponsePayload;
         }
+    }
+
+    public function deleteSelection($id = null)
+    {
+        $user = $this->Auth->user();
+        if (!$this->request->is(['post', 'put', 'delete'])) {
+            $ids = is_numeric($id) ? [$id] : json_decode((string)$id, true);
+            $ids = is_array($ids) ? array_values(array_filter($ids, 'is_numeric')) : [];
+            $this->set('relations', $this->__deletionList($user, $ids));
+            $this->set('url', '/galaxy_cluster_relations/deleteSelection');
+        }
+        $authorized = [];
+        $touched = [];
+        $clusters = $this->GalaxyClusterRelation->SourceCluster;
+        return $this->CRUD->deleteSelection($id, [
+            'restName' => 'GalaxyClusterRelations',
+            'itemName' => 'galaxy cluster relationship',
+            'view' => 'ajax/galaxyClusterRelationDeleteConfirmationForm',
+            'checkModifyCallback' => function ($itemId, array $relation) use ($user, &$authorized) {
+                return $this->__mayDelete($user, $relation, $authorized);
+            },
+            'afterDelete' => function (array $relation) use ($clusters, &$touched) {
+                $clusterId = $relation['GalaxyClusterRelation']['galaxy_cluster_id'];
+                if (!isset($touched[$clusterId])) {
+                    $touched[$clusterId] = true;
+                    $clusters->touchTimestamp($clusterId);
+                    $clusters->unpublish($clusterId);
+                }
+            },
+            'multiSuccessMessageCallback' => function ($count) {
+                return __n('%s relationship deleted.', '%s relationships deleted.', $count, $count);
+            },
+        ]);
+    }
+
+    /**
+     * The relationships a delete modal lists, among those the user sees, each
+     * flagged _canDelete.
+     */
+    private function __deletionList(array $user, array $ids)
+    {
+        if (empty($ids)) {
+            return [];
+        }
+        $relations = $this->GalaxyClusterRelation->find('all', [
+            'recursive' => -1,
+            'conditions' => ['AND' => [
+                ['GalaxyClusterRelation.id' => $ids],
+                $this->GalaxyClusterRelation->buildConditions($user),
+            ]],
+            'contain' => [
+                'SourceCluster' => ['Galaxy'],
+                'TargetCluster' => $this->GalaxyClusterRelation->targetClusterContain($user, ['Galaxy']),
+            ],
+            'order' => ['GalaxyClusterRelation.id'],
+        ]);
+        $authorized = [];
+        foreach ($relations as &$relation) {
+            $relation['GalaxyClusterRelation']['_canDelete'] = $this->__mayDelete($user, $relation, $authorized);
+        }
+        unset($relation);
+        return $relations;
+    }
+
+    /**
+     * Whether the user may delete a relationship: whether they may edit and
+     * publish its source cluster, as delete() demands.
+     *
+     * @param array $authorized source cluster uuid => verdict, filled as it goes
+     */
+    private function __mayDelete(array $user, array $relation, array &$authorized)
+    {
+        $uuid = $relation['GalaxyClusterRelation']['galaxy_cluster_uuid'];
+        if (!isset($authorized[$uuid])) {
+            $cluster = $this->GalaxyClusterRelation->SourceCluster->fetchIfAuthorized(
+                $user,
+                $uuid,
+                ['edit', 'publish'],
+                false,
+                false
+            );
+            $authorized[$uuid] = !empty($cluster) && !isset($cluster['authorized']);
+        }
+        return $authorized[$uuid];
     }
 }

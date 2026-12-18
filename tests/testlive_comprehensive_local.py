@@ -1275,11 +1275,20 @@ class TestLastPwChange(unittest.TestCase):
         # check if new last_pw_change timestamp looks okay, starting with fact that it should be newer than previous one
         # self.assertGreater(self.updated_test_usr.last_pw_change, old_last_pw_change)
 
+        values = (
+            f"old last_pw_change {old_last_pw_change}, "
+            f"last_pw_change {self.updated_test_usr.last_pw_change}, "
+            f"date_modified {self.updated_test_usr.date_modified}, "
+            f"date_created {self.updated_test_usr.date_created}, "
+            f"update sent {time_just_before_update.timestamp():.3f}, "
+            f"answered {time_just_after_update.timestamp():.3f}"
+        )
+
         # last pw change should be set to timestamp sometime between time_just_before_update and time_just_after_update
-        self.assertTrue(self.last_pw_change_time_is_in_expected_range(time_just_before_update, time_just_after_update))
+        self.assertTrue(self.last_pw_change_time_is_in_expected_range(time_just_before_update, time_just_after_update), values)
 
         # last_pw_change should be relatively close to date_modified
-        self.assertTrue(self.last_pw_change_almost_equal_to_date_modified())
+        self.assertTrue(self.last_pw_change_almost_equal_to_date_modified(), values)
 
 
 def gen_random_id() -> str:

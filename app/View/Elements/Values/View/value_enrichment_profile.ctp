@@ -99,6 +99,7 @@ if ($part === 'pill'):
         'module.disabled' => 'fa-toggle-off',
         'module.not_offered' => 'fa-circle-question',
         'module.restricted' => 'fa-building-lock',
+        'module.not_lookup' => 'fa-ban',
         'module.type_mismatch' => 'fa-shuffle',
         'module.unresolved' => 'fa-circle-question',
         'type.unused' => 'fa-filter-circle-xmark',

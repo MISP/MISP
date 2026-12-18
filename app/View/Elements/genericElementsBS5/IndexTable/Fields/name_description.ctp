@@ -25,6 +25,7 @@ $isCard = isset($viewMode) && $viewMode === 'card';
                 ]
             );
         endif; ?>
+        <?= $field['before_name'] ?? '' ?>
         <p class="mb-0 fw-semibold">
             <?php if (!empty($viewUrl)): ?>
                 <a href="<?= h($viewUrl) ?>" class="link-body-emphasis link-underline-opacity-0 link-underline-opacity-100-hover"><?= h($name) ?></a>
@@ -32,6 +33,7 @@ $isCard = isset($viewMode) && $viewMode === 'card';
                 <?= h($name); ?>
             <?php endif; ?>
         </p>
+        <?= $field['after_name'] ?? '' ?>
     </div>
 
     <?= $this->element('genericElementsBS5/Badges/comment', ['comment' => $description ?? '']) ?>

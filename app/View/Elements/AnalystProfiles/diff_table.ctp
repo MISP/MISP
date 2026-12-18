@@ -16,7 +16,10 @@
  * than asserting it.
  *
  * @var array $detail The diff
+ * @var array|null $sides What to call the two columns, `was` and `now`
  */
+$sides = isset($sides) ? $sides
+    : array('was' => __('in force'), 'now' => __('candidate'));
 $moved = array();
 $still = array();
 $scale = 1;
@@ -55,12 +58,12 @@ $bars = function (array $row) use ($scale) {
     }
     return '<div class="ap-dbar">' . $out . '</div>';
 };
-$head = function () {
+$head = function () use ($sides) {
     return '<thead><tr>'
         . '<th style="width:30%">' . h(__('Signal')) . '</th>'
         . '<th class="wb-wide-only">' . h(__('What it read on this value')) . '</th>'
-        . '<th class="r ap-was" style="width:8%">' . h(__('In force')) . '</th>'
-        . '<th class="r ap-now" style="width:8%">' . h(__('Candidate')) . '</th>'
+        . '<th class="r ap-was" style="width:8%">' . h(ucfirst($sides['was'])) . '</th>'
+        . '<th class="r ap-now" style="width:8%">' . h(ucfirst($sides['now'])) . '</th>'
         . '<th style="width:14%"></th>'
         . '<th class="r" style="width:9%">' . h(__('Change')) . '</th>'
         . '</tr></thead>';
@@ -101,10 +104,10 @@ $totals = $detail['totals'];
         <div class="ap-cmp-calm">
             <b><?= h(__('No row moves.')) ?></b>
             <?= h(sprintf(__n(
-                'The candidate scores this value exactly as the profile'
-                    . ' in force does: %s row, same contribution.',
-                'The candidate scores this value exactly as the profile'
-                    . ' in force does: %s rows, same contributions.',
+                'Both score this value exactly the same: %s row, same'
+                    . ' contribution.',
+                'Both score this value exactly the same: %s rows, same'
+                    . ' contributions.',
                 count($detail['rows'])
             ), count($detail['rows']))) ?>
         </div>
@@ -142,14 +145,16 @@ $totals = $detail['totals'];
         <div class="wb-note bad mt-2">
             <b><?= h(__('A column does not add up.')) ?></b>
             <?= h(sprintf(
-                __('The rows in force sum to %1$s against a signal'
-                    . ' strength of %2$s, and the candidate\'s to %3$s against'
+                __('The %5$s rows sum to %1$s against a signal'
+                    . ' strength of %2$s, and the %6$s rows to %3$s against'
                     . ' %4$s. These should match — the comparison above'
                     . ' is unreliable until they do.'),
                 $detail['sums']['before']['ledger'],
                 $detail['sums']['before']['signal_strength'],
                 $detail['sums']['after']['ledger'],
-                $detail['sums']['after']['signal_strength']
+                $detail['sums']['after']['signal_strength'],
+                $sides['was'],
+                $sides['now']
             )) ?>
         </div>
     <?php endif; ?>

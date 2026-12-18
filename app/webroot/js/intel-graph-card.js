@@ -58,6 +58,12 @@
         var noun = config.targetName;
         var last = null;
 
+        // On its event's own page, a graph opens in the Pivot Explorer tab.
+        function inTab() {
+            var tab = window.MispEventPivot;
+            return target.type === 'Event' && !!tab && tab.eventUuid === lower(target.uuid);
+        }
+
         function getJson(path) {
             return fetch(config.baseurl + path, {
                 credentials: 'same-origin',
@@ -141,6 +147,11 @@
             var a = el('a', 'fw-semibold text-truncate', g.name);
             a.href = config.baseurl + '/analyst_graphs/view/' + encodeURIComponent(g.uuid);
             if (g.description) a.title = g.description;
+            a.addEventListener('click', function (e) {
+                if (!inTab() || e.button !== 0 || e.ctrlKey || e.metaKey || e.shiftKey || e.altKey) return;
+                e.preventDefault();
+                window.MispEventPivot.open(g.uuid);
+            });
             top.appendChild(a);
             if (active) top.appendChild(workspacePill('It lays out your workspace'));
             main.appendChild(top);
@@ -190,6 +201,11 @@
                 tools.appendChild(tool('fas fa-code-fork', 'Fork it onto this ' + noun, function (b) {
                     b.disabled = true;
                     window.IntelGraph.fork(g.uuid, { target: { type: target.type, uuid: target.uuid } }).then(function (fork) {
+                        if (inTab()) {
+                            b.disabled = false;
+                            window.MispEventPivot.open(fork.uuid);
+                            return;
+                        }
                         window.location.href = config.baseurl + '/analyst_graphs/view/' + encodeURIComponent(fork.uuid);
                     }, function (err) {
                         b.disabled = false;

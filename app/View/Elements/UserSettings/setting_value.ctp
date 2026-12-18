@@ -4,38 +4,11 @@
  *
  * @var mixed $value Decoded value (UserSetting::afterFind json_decodes it)
  */
-$value = $value ?? null;
-$flags = JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE;
-$isList = is_array($value) && array_is_list($value);
-
-if ($value === null || $value === '' || $value === []) {
-    $kind = 'empty';
-    $kindLabel = __('Empty');
-    $preview = '';
-    $copy = '';
-} elseif (is_bool($value)) {
-    $kind = 'bool';
-    $kindLabel = __('Boolean');
-    $preview = $value ? 'true' : 'false';
-    $copy = $preview;
-} elseif (is_int($value) || is_float($value)) {
-    $kind = 'number';
-    $kindLabel = __('Number');
-    $preview = (string)$value;
-    $copy = $preview;
-} elseif (is_string($value)) {
-    $kind = 'text';
-    $kindLabel = __('Text');
-    $preview = $value;
-    $copy = $value;
-} else {
-    $kind = $isList ? 'list' : 'object';
-    $kindLabel = $isList
-        ? __n('%s item', '%s items', count($value), count($value))
-        : __n('%s key', '%s keys', count($value), count($value));
-    $preview = json_encode($value, $flags);
-    $copy = json_encode($value, $flags | JSON_PRETTY_PRINT);
-}
+$read = $this->UserSettingProfile->readValue($value ?? null);
+$kind = $read['kind'];
+$kindLabel = $read['label'];
+$preview = $read['preview'];
+$copy = $read['copy'];
 $expandable = in_array($kind, ['list', 'object'], true) && mb_strlen($preview) > 48;
 $prettyId = 'ov-sv-' . uniqid();
 $chipClass = 'btn btn-sm d-inline-flex align-items-center gap-2 mw-100 text-start'

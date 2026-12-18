@@ -1,15 +1,17 @@
 <?php
-/*
- * Over-correlating values index.
- *
- */
+$canExclude = $this->Acl->canAccess('correlation_exclusions', 'add')
+    && $this->Acl->canAccess('correlations', 'excludeOverCorrelations');
+$limit = (int)($correlationLimit ?? 0);
+$op = $this->OverCorrelationProfile;
+$cv = $this->CorrelationValue;
+$panelCounts = $panelCounts ?? [];
+$panelFilters = $panelFilters ?? [];
 
-$canExclude = $this->Acl->canAccess('correlation_exclusions', 'add');
-
-// Header section
 $this->set('headerTitle', __('Over-correlating values'));
-$this->set('headerDescription', __('Values that correlate so often they are blocked from generating further correlations.'));
-
+$this->set('headerDescriptionHtml', $cv->headerLine(
+    [$op->limitPill($limit)],
+    __('Values that correlate so often they are blocked from generating further correlations.')
+));
 $this->set('headerActions', [
     [
         'type' => 'action',
@@ -27,95 +29,84 @@ $fields = [
     ],
     [
         'name' => __('Value'),
-        'data_path' => 'OverCorrelatingValue.value',
         'element' => 'custom',
-        'card_section' => 'title',
-        'display_in' => ['table', 'card'],
-        'function' => function (array $row) use ($baseurl) {
-            $value = Hash::get($row, 'OverCorrelatingValue.value');
-            if ($value === null || $value === '') {
-                return '<span class="text-muted">&mdash;</span>';
-            }
-            return sprintf(
-                '<a href="%s/attributes/index?value=%s" class="text-decoration-none font-monospace" title="%s">%s</a>',
-                $baseurl,
-                rawurlencode('"' . $value . '"'),
-                h(__('Search for attributes with this value')),
-                h($value)
-            );
+        'function' => function (array $row) use ($cv, $baseurl) {
+            return $cv->valueLink($row['OverCorrelatingValue']['value'], $baseurl);
         },
-    ],
-    [
-        'name' => __('Blocked by threshold'),
-        'data_path' => 'OverCorrelatingValue.over_correlation',
-        'element' => 'custom',
-        'class' => 'shortish',
-        'card_section' => 'top',
-        'display_in' => ['table', 'card'],
-        'function' => function (array $row) {
-            $blocked = !empty(Hash::get($row, 'OverCorrelatingValue.over_correlation'));
-            if ($blocked) {
-                return '<span class="badge text-bg-warning">'
-                    . '<i class="fas fa-triangle-exclamation me-1"></i>' . h(__('Blocked')) . '</span>';
-            }
-            return '<span class="text-muted">&mdash;</span>';
-        },
-    ],
-    [
-        'name' => __('Excluded by exclusion list'),
-        'data_path' => 'OverCorrelatingValue.excluded',
-        'element' => 'custom',
-        'card_section' => 'top',
-        'display_in' => ['table', 'card'],
-        'function' => function (array $row) {
-            $excluded = !empty(Hash::get($row, 'OverCorrelatingValue.excluded'));
-            if ($excluded) {
-                return '<span class="badge text-bg-danger">'
-                    . '<i class="fas fa-ban me-1"></i>' . h(__('Excluded')) . '</span>';
-            }
-            return '<span class="text-muted">&mdash;</span>';
-        },
+        'display_in' => ['table'],
     ],
     [
         'name' => __('Occurrences'),
-        'data_path' => 'OverCorrelatingValue.occurrence',
-        'element' => 'count',
-        'card_section' => 'top',
-        'display_in' => ['table', 'card'],
+        'element' => 'custom',
+        'function' => function (array $row) use ($op) {
+            return $op->occurrences($row['OverCorrelatingValue']);
+        },
+        'class' => 'crv-num',
+        'header_class' => 'crv-num',
+        'display_in' => ['table'],
+    ],
+    [
+        'name' => __('Status'),
+        'element' => 'custom',
+        'function' => function (array $row) use ($op, $limit) {
+            return $op->status($row['OverCorrelatingValue'], $limit);
+        },
+        'display_in' => ['table'],
     ],
     [
         'name' => __('Actions'),
-        'data_path' => 'OverCorrelatingValue.value',
-        'element' => 'custom',
+        'element' => 'row_actions',
+        'data_path' => 'OverCorrelatingValue.id',
         'card_section' => 'extra',
-        'display_in' => ['table', 'card'],
-        'function' => function (array $row) use ($baseurl, $canExclude) {
-            $value = Hash::get($row, 'OverCorrelatingValue.value');
-            $excluded = !empty(Hash::get($row, 'OverCorrelatingValue.excluded'));
-            if (!$canExclude || $excluded || $value === null || $value === '') {
-                return '';
-            }
-            $url = sprintf('%s/correlation_exclusions/add/value:%s', $baseurl, urlencode($value));
-            return sprintf(
-                '<button type="button" class="btn btn-sm btn-outline-danger" '
-                    . 'title="%s" onclick="openModal(\'%s\')">'
-                    . '<i class="fas fa-ban me-1"></i>%s</button>',
-                h(__('Add exclusion entry for value')),
-                h($url),
-                h(__('Exclude'))
-            );
-        },
+        'actions' => [
+            [
+                'type' => 'navigate',
+                'label' => __('Find the attributes'),
+                'icon' => 'magnifying-glass',
+                'url' => function (array $row) use ($cv, $baseurl) {
+                    return $cv->searchUrl($row['OverCorrelatingValue']['value'], $baseurl);
+                },
+            ],
+            [
+                'type' => 'modal',
+                'label' => __('Exclude from correlation'),
+                'icon' => 'ban',
+                'url' => function (array $row) use ($baseurl) {
+                    return $baseurl . '/correlation_exclusions/add/value:' . urlencode((string)$row['OverCorrelatingValue']['value']);
+                },
+                'requirement' => function (array $row) use ($canExclude) {
+                    return $canExclude && empty($row['OverCorrelatingValue']['excluded'])
+                        && (string)($row['OverCorrelatingValue']['value'] ?? '') !== '';
+                },
+            ],
+        ],
     ],
 ];
 
+echo $this->element('genericElements/assetLoader', [
+    'css' => ['index-cards', 'correlation-values'],
+    'js' => ['events-index-cards'],
+]);
+echo '<div class="dk-index crv-index">';
 echo $this->element('genericElementsBS5/IndexTable/scaffold', [
     'scaffold_data' => [
         'data' => [
             'data' => $data,
-            'skip_pagination' => true,
+            'primary_id_path' => 'OverCorrelatingValue.id',
+            'card_element' => 'Correlations/over_correlation_card',
+            'card_params' => ['correlationLimit' => $limit],
+            'cards_per_row' => 4,
             'filter_bar' => [
                 // Drive the bar against overCorrelations instead of /index.
                 'action' => 'overCorrelations',
+                'custom_actions' => !$canExclude ? [] : [
+                    [
+                        'id' => 'mass-exclude-button',
+                        'label' => __('Exclude'),
+                        'icon' => 'ban',
+                        'onclick' => sprintf("multiSelectItems('%s/correlations/excludeOverCorrelations', '', 'lg')", $baseurl),
+                    ],
+                ],
                 'children' => [
                     [
                         'type' => 'search',
@@ -126,18 +117,9 @@ echo $this->element('genericElementsBS5/IndexTable/scaffold', [
                     [
                         'type' => 'more_filters',
                         'label' => __('More filters'),
-                        'children' => [
-                            [
-                                'type' => 'dropdown',
-                                'name' => 'scope',
-                                'label' => __('Correlation status'),
-                                'options' => [
-                                    '' => __('All'),
-                                    'over_correlating' => __('Over-correlating'),
-                                    'not_over_correlating' => __('Not over-correlating'),
-                                ],
-                            ],
-                        ],
+                        'children' => array_values(array_filter([
+                            $op->scopeList($panelCounts['scope'] ?? [], $panelFilters['scope'] ?? null),
+                        ])),
                     ],
                 ],
             ],
@@ -146,3 +128,4 @@ echo $this->element('genericElementsBS5/IndexTable/scaffold', [
     ],
     'item_url' => '/correlations'
 ]);
+echo '</div>';

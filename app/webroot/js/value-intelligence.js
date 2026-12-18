@@ -6112,8 +6112,142 @@
             : [];
         panels.forEach(function (panel) {
             initEnrichDrawer(panel);
+            initEnrichAsk(panel);
             enrichPanelFire(panel);
         });
+    }
+
+    /**
+     * An empty slot's Ask button. Bound on the panel, because the strip
+     * is replaced whenever it is redrawn.
+     *
+     * @param {Element} panel
+     */
+    function initEnrichAsk(panel) {
+        if (panel.vpEbAsk) {
+            return;
+        }
+        panel.vpEbAsk = true;
+        panel.addEventListener('click', function (event) {
+            var button = event.target.closest('[data-vp-eb-ask]');
+            if (!button || button.disabled || !panel.contains(button)) {
+                return;
+            }
+            event.preventDefault();
+            enrichSlotAsk(panel, button);
+        });
+    }
+
+    /**
+     * @param {Element} button
+     * @return {Array} `{module, type}` pairs
+     */
+    function enrichSlotPlan(button) {
+        try {
+            var plan = JSON.parse(button.dataset.vpEbAsk || '[]');
+            return Array.isArray(plan) ? plan : [];
+        } catch (e) {
+            return [];
+        }
+    }
+
+    /**
+     * Ask the modules an empty slot offers, then redraw the strip.
+     *
+     * Each module gets a row while it answers, as one that fired on
+     * arrival does, so an answer the strip does not draw still lands
+     * somewhere and a failure joins the trailing line.
+     *
+     * @param {Element} panel
+     * @param {Element} button
+     */
+    function enrichSlotAsk(panel, button) {
+        var plan = enrichSlotPlan(button);
+        if (!plan.length) {
+            return;
+        }
+        var names = plan.map(function (one) {
+            return one.module;
+        });
+        // A module can answer in several shapes: one press asks it once.
+        panel.querySelectorAll('[data-vp-eb-ask]').forEach(function (other) {
+            var overlaps = enrichSlotPlan(other).some(function (one) {
+                return names.indexOf(one.module) !== -1;
+            });
+            if (overlaps) {
+                other.disabled = true;
+            }
+        });
+        var none = button.closest('[data-vp-eb-none]');
+        if (none) {
+            none.textContent = '';
+            var wait = document.createElement('span');
+            wait.className = 'vp-eb-cell-none-w vp-eb-cell-asking';
+            var spin = document.createElement('i');
+            spin.className = 'fas fa-circle-notch fa-spin';
+            spin.setAttribute('aria-hidden', 'true');
+            wait.appendChild(spin);
+            wait.appendChild(document.createTextNode(
+                ' ' + (panel.dataset.vpEbAsking || 'asking')
+            ));
+            var who = document.createElement('span');
+            who.className = 'vp-eb-cell-mods font-monospace';
+            who.textContent = names.join(', ');
+            who.title = names.join(', ');
+            none.appendChild(wait);
+            none.appendChild(who);
+        }
+        var asks = plan.map(function (one) {
+            enrichPanelRow(panel, one.module);
+            return enrichBadgeAsk(panel, one.module, one.type, true);
+        });
+        enrichPanelCount(panel);
+        Promise.all(asks).then(function () {
+            enrichStripRedraw(panel);
+        });
+    }
+
+    /**
+     * A row for a module being asked from the strip, built the way the
+     * server builds one for a module firing on arrival.
+     *
+     * @param {Element} panel
+     * @param {string} name
+     */
+    function enrichPanelRow(panel, name) {
+        var body = panel.querySelector('[data-vp-eb-body]');
+        if (!body) {
+            return;
+        }
+        var row = body.querySelector(
+            '[data-vp-eb-row="' + cssEscape(name) + '"]'
+        );
+        if (!row) {
+            row = document.createElement('div');
+            row.className = 'vp-eb-row';
+            row.dataset.vpEbRow = name;
+            var label = document.createElement('span');
+            label.className = 'vp-eb-name font-monospace';
+            label.textContent = name;
+            var slot = document.createElement('span');
+            slot.className = 'vp-eb-slot';
+            slot.setAttribute('data-vp-eb-slot', '');
+            row.appendChild(label);
+            row.appendChild(slot);
+            body.appendChild(row);
+        }
+        var target = row.querySelector('[data-vp-eb-slot]');
+        var quiet = document.createElement('span');
+        quiet.className = 'vp-eb-quiet';
+        var spin = document.createElement('i');
+        spin.className = 'fas fa-circle-notch fa-spin';
+        spin.setAttribute('aria-hidden', 'true');
+        quiet.appendChild(spin);
+        quiet.appendChild(document.createTextNode(
+            ' ' + (panel.dataset.vpEbAsking || 'asking')
+        ));
+        target.textContent = '';
+        target.appendChild(quiet);
     }
 
     /**
@@ -6324,9 +6458,11 @@
      * @param {Element} panel
      * @param {string} name
      * @param {string} type
+     * @param {boolean} press A reader's press, which always asks again,
+     *     rather than an `auto` run
      * @return {Promise}
      */
-    function enrichBadgeAsk(panel, name, type) {
+    function enrichBadgeAsk(panel, name, type, press) {
         var row = panel.querySelector(
             '[data-vp-eb-row="' + cssEscape(name) + '"]'
         );
@@ -6339,7 +6475,9 @@
         body.set('data[_Token][key]', panel.dataset.vpEbToken || '');
         body.set('data[module]', name);
         body.set('data[type]', type || '');
-        body.set('data[mode]', 'auto');
+        if (!press) {
+            body.set('data[mode]', 'auto');
+        }
 
         return fetch(panel.dataset.vpEbUrl, {
             method: 'POST',

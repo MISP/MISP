@@ -22,6 +22,13 @@ class CertificateSetRenderer extends ValueRendererBase
 
     public $templates = array('x509');
 
+    public $modules = array(
+        'apivoid', 'censys_enrich', 'censys_enrichmentapis', 'circl_passivessl',
+        'domaintools_iris_pivot', 'microsoft_threat_intelligence', 'modat',
+        'netlas', 'onyphe', 'onyphe_full', 'otilabs', 'rst_ssl', 'shodan',
+        'ssllabs', 'tls_certificate_check', 'urlscan', 'validin',
+    );
+
     public $compact = 'Values/Renderers/certificate_set_compact';
 
     public $full = 'Values/Renderers/certificate_set_full';

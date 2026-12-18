@@ -2,7 +2,7 @@
     "uuid": "578259b3-1511-4ed9-ab0c-cd82cb29845f",
     "name": "Disinformation & Influence",
     "description": "For a researcher tracking narratives and campaigns rather than infrastructure, whose output is published. It keeps the shipped default's numbers and changes what the page shows first, with the longest shelf life of the five.",
-    "version": 10,
+    "version": 11,
     "extends": "default-v1",
     "parameters": {
         "relevance": {
@@ -13,10 +13,7 @@
         },
         "reference": {
             "module_trust": {
-                "socialscan": "B",
-                "sourcecache": "A",
-                "urlscan": "B",
-                "hibp": "B"
+                "urlscan": "B"
             }
         },
         "enrichment": {

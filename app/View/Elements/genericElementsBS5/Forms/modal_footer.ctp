@@ -144,7 +144,7 @@ $barClasses = sprintf(
 ?>
 <div class="<?= $barClasses ?>"<?= $border ? ' style="border-top:1px solid var(--bs-border-color, #dee2e6);"' : '' ?>>
 <?php if ($isSplit): ?>
-    <div class="text-muted d-flex align-items-center gap-1 flex-wrap" style="font-size:.75rem;"<?= empty($metaId) ? '' : ' id="' . h($metaId) . '"' ?>><?php
+    <div class="text-muted d-flex align-items-center gap-1 flex-wrap" style="font-size:.75rem;flex:1 1 12rem;min-width:0;"<?= empty($metaId) ? '' : ' id="' . h($metaId) . '"' ?>><?php
         if (!empty($metaHtml)) {
             echo $metaHtml;
         } elseif (!empty($meta)) {
@@ -155,6 +155,6 @@ $barClasses = sprintf(
     ?></div>
 <?php endif; ?>
 <?php if (!empty($bar)): ?>
-    <div class="d-flex gap-2"><?= implode('', array_map($renderButton, $bar)) ?></div>
+    <div class="d-flex gap-2 ms-auto"><?= implode('', array_map($renderButton, $bar)) ?></div>
 <?php endif; ?>
 </div>

@@ -254,7 +254,7 @@ $tableConfig = [
 ];
 
 echo $this->element('genericElements/assetLoader', [
-    'css' => ['events-index-cards', 'events-index-table'],
+    'css' => ['index-cards', 'events-index-table'],
     'js' => ['events-index-cards', 'events-index-table', 'preview-index-counts'],
 ]);
 

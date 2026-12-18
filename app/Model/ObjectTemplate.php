@@ -573,6 +573,86 @@ class ObjectTemplate extends AppModel
         return 1;
     }
 
+    /**
+     * What the index shows of each template beyond its own row: how many
+     * attributes it defines and of how many types, how many are optional
+     * (in no requirement) and the first of those by UI priority, and the
+     * version the misp-objects library ships (null when the library does
+     * not ship this template).
+     *
+     * @param array $templates ObjectTemplate rows, one page of the index
+     * @param int $sampleSize
+     * @return array keyed by template id
+     */
+    public function indexFacts(array $templates, $sampleSize = 8)
+    {
+        $facts = $needed = [];
+        foreach ($templates as $template) {
+            $t = $template['ObjectTemplate'];
+            $requirements = is_array($t['requirements'] ?? null) ? $t['requirements'] : [];
+            $needed[(int)$t['id']] = array_flip(array_merge(
+                (array)($requirements['required'] ?? []),
+                (array)($requirements['requiredOneOf'] ?? [])
+            ));
+            $facts[(int)$t['id']] = [
+                'count' => 0,
+                'types' => [],
+                'optional' => 0,
+                'sample' => [],
+                'shipped' => $this->shippedVersion($t['name'], $t['uuid']),
+            ];
+        }
+        if (empty($facts)) {
+            return [];
+        }
+        $elements = $this->ObjectTemplateElement->find('all', [
+            'recursive' => -1,
+            'conditions' => ['ObjectTemplateElement.object_template_id' => array_keys($facts)],
+            'fields' => [
+                'ObjectTemplateElement.object_template_id', 'ObjectTemplateElement.object_relation',
+                'ObjectTemplateElement.type',
+            ],
+            'order' => ['ObjectTemplateElement.ui-priority DESC', 'ObjectTemplateElement.object_relation'],
+        ]);
+        foreach ($elements as $element) {
+            $e = $element['ObjectTemplateElement'];
+            $id = (int)$e['object_template_id'];
+            $fact = &$facts[$id];
+            $fact['count']++;
+            $fact['types'][$e['type']] = true;
+            if (!isset($needed[$id][$e['object_relation']])) {
+                $fact['optional']++;
+                if (count($fact['sample']) < $sampleSize) {
+                    $fact['sample'][] = ['relation' => $e['object_relation'], 'type' => $e['type']];
+                }
+            }
+            unset($fact);
+        }
+        foreach ($facts as $id => $fact) {
+            $facts[$id]['types'] = count($fact['types']);
+        }
+        return $facts;
+    }
+
+    /**
+     * @param string $name
+     * @param string $uuid
+     * @return int|null
+     */
+    public function shippedVersion($name, $uuid)
+    {
+        $path = $this->getFullPathFromTemplateName(basename((string)$name));
+        if (!is_readable($path)) {
+            return null;
+        }
+        try {
+            $template = FileAccessTool::readJsonFromFile($path);
+        } catch (Exception $e) {
+            return null;
+        }
+        return ($template['uuid'] ?? null) === $uuid ? (int)($template['version'] ?? 0) : null;
+    }
+
     public function getRawFromDisk($uuidOrName)
     {
         if (Validation::uuid($uuidOrName)) {

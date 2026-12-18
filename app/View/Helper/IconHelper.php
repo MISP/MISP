@@ -20,6 +20,17 @@ class IconHelper extends AppHelper
      */
     public function objectGlyph($name)
     {
+        return $this->objectGlyphs()[strtolower((string)$name)] ?? null;
+    }
+
+    /**
+     * Every object template's glyph, as objectGlyph() gives one, for a
+     * client that draws them (the workspace's object popover).
+     *
+     * @return array<string, string> template name => codepoint (hex)
+     */
+    public function objectGlyphs()
+    {
         if (self::$objectGlyphs === null) {
             self::$objectGlyphs = [];
             $css = @file_get_contents(WWW_ROOT . 'css' . DS . 'misp-iconify-font.css');
@@ -34,7 +45,7 @@ class IconHelper extends AppHelper
                 }
             }
         }
-        return self::$objectGlyphs[strtolower((string)$name)] ?? null;
+        return self::$objectGlyphs;
     }
 
     /**

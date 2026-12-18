@@ -1,6 +1,7 @@
 <?php
 App::uses('MispAttribute', 'Model');
 App::uses('ValueSignalLoader', 'Tools/ValueIntelligence');
+App::uses('ValueEnrichmentTool', 'Tools/ValueIntelligence');
 
 /**
  * Which widget draws which answer, and which widgets get a slot.
@@ -147,6 +148,195 @@ class ValueRendererTool
             }
         }
         return $map;
+    }
+
+    /**
+     * What a `/modules` entry says it returns: `objects` and
+     * `objects_dynamic`, or null where it does not say.
+     *
+     * @param array $module One module, as `/modules` serves it
+     * @return array|null
+     */
+    public static function declares(array $module)
+    {
+        $attributes = $module['mispattributes'] ?? null;
+        if (!is_array($attributes) || !isset($attributes['objects'])
+            || !is_array($attributes['objects'])
+        ) {
+            return null;
+        }
+        return array(
+            'objects' => array_values($attributes['objects']),
+            'objects_dynamic' => !empty($attributes['objects_dynamic']),
+        );
+    }
+
+    /**
+     * Module => `declares()`, from catalogue facts that carry it: a
+     * list of rows with `name`, or a map keyed by name.
+     *
+     * @param array $facts
+     * @return array
+     */
+    public static function declaredIn(array $facts)
+    {
+        $out = array();
+        foreach ($facts as $key => $row) {
+            if (!is_array($row) || empty($row['declares'])) {
+                continue;
+            }
+            $out[(string)($row['name'] ?? $key)] = $row['declares'];
+        }
+        return $out;
+    }
+
+    /**
+     * Shape id => the modules known to answer in it.
+     *
+     * A module that declares `objects` is placed by them; one that
+     * declares none keeps the renderers' lists, and so does one whose
+     * `objects_dynamic` says the list is open.
+     *
+     * @param array $declared module => its `mispattributes`, as
+     *     `/modules` serves them
+     * @return array
+     */
+    public static function answering(array $declared = array())
+    {
+        $byTemplate = self::byTemplate();
+        $map = array();
+        foreach (self::renderers() as $id => $renderer) {
+            $map[$id] = array();
+            foreach ((array)$renderer->modules as $module) {
+                $module = (string)$module;
+                $attributes = $declared[$module] ?? null;
+                if (is_array($attributes)
+                    && isset($attributes['objects'])
+                    && is_array($attributes['objects'])
+                    && empty($attributes['objects_dynamic'])
+                ) {
+                    continue;
+                }
+                $map[$id][$module] = true;
+            }
+        }
+        foreach ($declared as $module => $attributes) {
+            if (!is_array($attributes)
+                || !isset($attributes['objects'])
+                || !is_array($attributes['objects'])
+            ) {
+                continue;
+            }
+            foreach ($attributes['objects'] as $template) {
+                if (is_string($template) && isset($byTemplate[$template])) {
+                    $map[$byTemplate[$template]][(string)$module] = true;
+                }
+            }
+        }
+        foreach ($map as $id => $modules) {
+            $map[$id] = array_keys($modules);
+        }
+        return $map;
+    }
+
+    /**
+     * Whether a profile ranks a shape that a module it declares for one
+     * of these types answers in, so that an empty slot would have
+     * something to ask. Read from the declaration alone: whether those
+     * modules are enabled here is the panel's question.
+     *
+     * @param array $plan From `ValueEnrichmentTool::planFor`
+     * @param array $types `typesFor` output
+     * @return bool
+     */
+    public static function ranksAskable(array $plan, array $types)
+    {
+        if (empty($plan['shapes'])) {
+            return false;
+        }
+        $answering = self::answering();
+        $known = array();
+        foreach ($plan['shapes'] as $shape) {
+            foreach ($answering[$shape] ?? array() as $module) {
+                $known[$module] = true;
+            }
+        }
+        $declared = ValueEnrichmentTool::declaredFor($plan, $types);
+        foreach ($declared as $name => $declaredTypes) {
+            if (!isset($known[$name])) {
+                continue;
+            }
+            foreach ($declaredTypes as $type) {
+                if (ValueEnrichmentTool::stateFor($plan, $name, $type)
+                    !== ValueEnrichmentTool::STATE_NEVER
+                ) {
+                    return true;
+                }
+            }
+        }
+        return false;
+    }
+
+    /**
+     * What each empty slot can do about being empty.
+     *
+     * The profile decides which modules may be sent the value — its
+     * selection: the ticked ones and the `auto` ones the page did not
+     * fire — and the renderer decides which slot each would fill. A slot
+     * asks the modules in both that have not been asked about this
+     * value and are not being asked now.
+     *
+     * Adds to every slot `ask` (`module`, `type` pairs), `asked`
+     * (modules answering in this shape that were asked and drew
+     * nothing) and `unticked` (modules answer in this shape, the profile
+     * selects none of them).
+     *
+     * @param array $slots `shape`, `widget` (null when empty)
+     * @param array $selected The resolved selection, `name` and `type`
+     * @param array $stored module => true, asked about this value
+     * @param array $busy module => true, being asked now
+     * @param bool $canRun
+     * @param array|null $answering From `answering()`, read when null
+     * @return array
+     */
+    public static function slotAsks(array $slots, array $selected,
+        array $stored, array $busy, $canRun, $answering = null
+    ) {
+        if ($answering === null) {
+            $answering = self::answering();
+        }
+        foreach ($slots as &$slot) {
+            $slot['ask'] = array();
+            $slot['asked'] = array();
+            $slot['unticked'] = false;
+            if ($slot['widget'] !== null) {
+                continue;
+            }
+            $known = $answering[$slot['shape']] ?? array();
+            foreach ($known as $module) {
+                if (isset($stored[$module]) && !isset($busy[$module])) {
+                    $slot['asked'][] = $module;
+                }
+            }
+            $ticked = false;
+            foreach ($selected as $entry) {
+                if (!in_array($entry['name'], $known, true)) {
+                    continue;
+                }
+                $ticked = true;
+                if ($canRun && !isset($stored[$entry['name']])
+                    && !isset($busy[$entry['name']])
+                ) {
+                    $slot['ask'][] = array(
+                        'module' => $entry['name'],
+                        'type' => $entry['type'],
+                    );
+                }
+            }
+            $slot['unticked'] = $canRun && !empty($known) && !$ticked;
+        }
+        unset($slot);
+        return $slots;
     }
 
     /**

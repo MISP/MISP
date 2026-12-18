@@ -13,27 +13,34 @@ if (!empty($currentController)) {
         }
     }
     $controllerUrl = $this->Html->url('/' . $currentController);
+    $controllerAction = 'index';
     // No index at these roots: lead to the page the navbar opens first.
     $controllerRoots = [
-        'correlations' => '/correlations/top',
-        'api' => '/api/openapi',
+        'correlations' => 'top',
+        'api' => 'openapi',
     ];
     if (isset($controllerRoots[$currentController])) {
-        $controllerUrl = $this->Html->url($controllerRoots[$currentController]);
+        $controllerAction = $controllerRoots[$currentController];
+        $controllerUrl = $this->Html->url('/' . $currentController . '/' . $controllerAction);
     }
     if ($currentController === 'users') {
-        if (!empty($me['Role']['perm_site_admin'])) {
-            $controllerUrl = $this->Html->url('/admin/' . $currentController);
-        } else {
-            $controllerUrl = $this->Html->url('#');
+        $controllerAction = 'admin_index';
+        $controllerUrl = $this->Html->url('/admin/users');
+    }
+    $controllerLinked = !in_array($currentController, $unclickableControllers);
+    if ($controllerLinked) {
+        try {
+            $controllerLinked = $this->Acl->canAccess($currentController, $controllerAction);
+        } catch (RuntimeException | InvalidArgumentException $e) {
+            // no user or no ACL entry to check against: keep the link
         }
     }
-    if (in_array($currentController, $unclickableControllers)) {
-        $controllerUrl = '#';
+    $breadcrumb = ucfirst(h($currentController));
+    if ($controllerLinked) {
+        $breadcrumb = '<a href="' . $controllerUrl . '" '
+            . 'class="text-muted text-decoration-none breadcrumb-controller-link">'
+            . $breadcrumb . '</a>';
     }
-    $breadcrumb = '<a href="' . $controllerUrl . '" '
-        . 'class="text-muted text-decoration-none breadcrumb-controller-link">'
-        . ucfirst(h($currentController)) . '</a>';
     if (!empty($currentAction)) {
         if (empty($middle)) {
             $breadcrumb .= ' > ' . ucfirst(h($currentAction));

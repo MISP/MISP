@@ -364,16 +364,15 @@ $fields = [
 
 <?php
 echo $this->element('genericElements/assetLoader', [
-    'css' => ['events-index-table', 'events-index-cards', 'galaxies-index', 'galaxy-clusters-index'],
+    'css' => ['events-index-table', 'index-cards', 'galaxies-index', 'galaxy-clusters-index'],
     'js' => ['events-index-cards'],
 ]);
-// The events index's cards and grid (events-index-cards.css) hang off .dk-index
+// The events index's cards and grid (index-cards.css) hang off .dk-index
 echo '<div class="dk-index gci-index">';
 echo $this->element('genericElementsBS5/IndexTable/scaffold', [
     'scaffold_data' => [
         'data' => [
             'data' => $list,
-            'cards_per_row' => 1,
             'card_element' => 'GalaxyClusters/index_card',
             'filter_bar' => [
                 'base_url' => $clustersUrl,

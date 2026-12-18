@@ -424,15 +424,28 @@ class ClusterMatrixTool
             $latest[$eventId]['t'] = (int)$row['Event']['timestamp'];
             $latest[$eventId]['tags'][(int)$row['EventTag']['tag_id']] = true;
         }
+        // Joined, not contained: contain adds Event.id and Object.id to the
+        // grouped selects below, which PostgreSQL refuses
+        $eventJoin = [
+            'table' => 'events',
+            'alias' => 'Event',
+            'type' => 'LEFT',
+            'conditions' => ['Attribute.event_id = Event.id'],
+        ];
+        $aclJoins = empty($attributeAcl) ? [] : [$eventJoin, [
+            'table' => 'objects',
+            'alias' => 'Object',
+            'type' => 'LEFT',
+            'conditions' => ['Attribute.object_id = Object.id'],
+        ]];
         $rows = $Attribute->find('all', [
             'recursive' => -1,
-            'contain' => empty($attributeAcl) ? ['Event'] : ['Event', 'Object'],
-            'joins' => [[
+            'joins' => array_merge(empty($aclJoins) ? [$eventJoin] : $aclJoins, [[
                 'table' => 'attribute_tags',
                 'alias' => 'ScopeTag',
                 'type' => 'INNER',
                 'conditions' => ['ScopeTag.attribute_id = Attribute.id', 'ScopeTag.tag_id' => $scopeTagIds],
-            ]],
+            ]]),
             'fields' => ['Attribute.event_id', 'ScopeTag.tag_id', 'MAX(Event.timestamp) AS t'],
             'conditions' => ['AND' => [['Attribute.deleted' => 0], $attributeAcl]],
             'group' => ['Attribute.event_id', 'ScopeTag.tag_id'],
@@ -470,18 +483,18 @@ class ClusterMatrixTool
         }
         $rows = $Attribute->find('all', [
             'recursive' => -1,
-            'contain' => empty($attributeAcl) ? [] : ['Event', 'Object'],
-            'joins' => [[
+            'joins' => array_merge($aclJoins, [[
                 'table' => 'attribute_tags',
                 'alias' => 'MatrixTag',
                 'type' => 'INNER',
                 'conditions' => ['MatrixTag.attribute_id = Attribute.id', 'MatrixTag.tag_id' => array_keys($matrixTags)],
-            ]],
+            ]]),
             // On attribute_tags.event_id, so the planner can take (event_id, tag_id) for a
             // small window and the tag_id index when the window outweighs the tags
             'fields' => ['MatrixTag.event_id', 'MatrixTag.tag_id'],
             'conditions' => ['AND' => [['MatrixTag.event_id' => $eventIds, 'Attribute.deleted' => 0], $attributeAcl]],
             'group' => ['MatrixTag.event_id', 'MatrixTag.tag_id'],
+            'order' => ['MatrixTag.event_id' => 'DESC'],
         ]);
         foreach ($rows as $row) {
             $pairs[(int)$row['MatrixTag']['tag_id']][(int)$row['MatrixTag']['event_id']] = true;

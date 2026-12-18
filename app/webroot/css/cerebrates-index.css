@@ -1,0 +1,22 @@
+/* Linked Cerebrates index (Overmind): what is its own, the card
+   (Elements/Cerebrates/index_card) and the table otherwise drawing the
+   shared parts of index-cards.css (CerebrateProfile helper). */
+
+/* what it pulls: the organisations, the sharing groups */
+.cbk-pull {
+    --cbk-c: var(--dk-ink2);
+    position: relative; z-index: 2; flex: none; cursor: default;
+    display: inline-flex; align-items: center; gap: 5px; height: 20px; padding: 0 7px 0 6px; border-radius: 5px;
+    font-size: .72rem; font-weight: 600; color: var(--dk-ink);
+    background: color-mix(in srgb, var(--cbk-c) 9%, transparent);
+    border: 1px solid color-mix(in srgb, var(--cbk-c) 30%, var(--dk-line));
+}
+.cbk-pull > i { flex: none; font-size: .66rem; color: var(--cbk-c); }
+.cbk-pull > .misp-icon { width: 12px; height: 12px; }
+.cbk-pull.is-orgs { --cbk-c: var(--misp-tone-cyan-solid, #1892B1); }
+.cbk-pull.is-sgs { --cbk-c: var(--misp-tone-blue-solid, #0d6efd); }
+
+/* ---------- table ---------- */
+
+.cbk-index td.cbk-c-name { min-width: 20rem; }
+.cbk-index td.cbk-c-url { max-width: 18rem; }

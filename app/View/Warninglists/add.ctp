@@ -72,28 +72,14 @@ echo $this->Form->create('Warninglist', [
 
         <!-- ── NAME ────────────────────────────────────────────── -->
         <div class="w-100 px-2">
-            <div class="d-flex align-items-center justify-content-between mb-2">
-                <div class="d-flex align-items-center gap-2 fw-bold text-uppercase"
-                     style="font-size:.65rem; letter-spacing:.1em;
-                            color:var(--warninglist);">
-                    <?= __('Name') ?>
-                    <span class="badge text-white"
-                          style="font-size:.55rem; opacity:.8; font-weight:700;
-                                 background:var(--warninglist);">
-                        <?= __('REQUIRED') ?>
-                    </span>
-                </div>
-                <span class="text-muted" id="warninglistNameCounter"
-                      style="font-size:.7rem;">0/60</span>
-            </div>
-            <?= $this->Form->text('name', [
+            <?= $this->element('genericElementsBS5/Forms/title_field', [
+                'field' => 'name',
                 'id' => 'WarninglistName',
-                'class' => 'w-100 border-0 bg-transparent fs-5 py-1',
-                'style' => 'border-bottom:1px solid var(--misp-field-line, #d8dde3) !important;'
-                    . ' outline:none;',
-                'maxlength' => 60,
+                'label' => __('Name'),
+                'accent' => 'warninglist',
                 'placeholder' => __('e.g. Known public DNS resolvers'),
-                'autocomplete' => 'off',
+                'inputAttrs' => ['maxlength' => 60],
+                'aside' => '<span class="text-muted" id="warninglistNameCounter" style="font-size:.7rem;">0/60</span>',
             ]) ?>
             <?= $this->element('genericElementsBS5/Forms/field_hint', [
                 'text' => __('Keep it short but descriptive — 60 characters at most.'),
@@ -352,21 +338,16 @@ echo $this->Form->create('Warninglist', [
         function fieldError(el, show, message) {
             var errorId = el.id + 'Error';
             var existing = document.getElementById(errorId);
-            var underlined = el.tagName === 'INPUT';
+            if (el === nameEl) {
+                if (show) { markFieldInvalid(el, message); } else { markFieldValid(el); }
+                return;
+            }
             if (!show) {
-                if (underlined) {
-                    el.style.setProperty('border-bottom-color', 'var(--misp-field-line, #d8dde3)', 'important');
-                } else {
-                    el.style.setProperty('border-color', 'var(--misp-field-line, #d8dde3)', 'important');
-                }
+                el.style.setProperty('border-color', 'var(--misp-field-line, #d8dde3)', 'important');
                 if (existing) { existing.remove(); }
                 return;
             }
-            if (underlined) {
-                el.style.setProperty('border-bottom-color', 'var(--misp-tone-red-solid, #dc3545)', 'important');
-            } else {
-                el.style.setProperty('border-color', 'var(--misp-tone-red-solid, #dc3545)', 'important');
-            }
+            el.style.setProperty('border-color', 'var(--misp-tone-red-solid, #dc3545)', 'important');
             if (existing) { return; }
             var msg = document.createElement('div');
             msg.id = errorId;

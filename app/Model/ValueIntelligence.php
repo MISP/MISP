@@ -20,6 +20,7 @@ App::uses('ValueFindingsTool', 'Tools/ValueIntelligence');
 App::uses('ValueEnrichmentTimelineTool', 'Tools/ValueIntelligence');
 App::uses('ValueEnrichmentReadoutTool', 'Tools/ValueIntelligence');
 App::uses('ValueEnrichmentKnownTool', 'Tools/ValueIntelligence');
+App::uses('ValueEnrichmentBreakdownTool', 'Tools/ValueIntelligence');
 App::uses('FontAwesomeHelper', 'View/Helper');
 App::uses('ValueNewEventTool', 'Tools/ValueIntelligence');
 App::uses('Validation', 'Utility');
@@ -33,6 +34,7 @@ App::uses('ValueContextTool', 'Tools/ValueIntelligence');
 App::uses('EventContextTool', 'Tools/EventOverview');
 App::uses('EventReportDigestTool', 'Tools');
 App::uses('ModuleRole', 'Tools');
+App::uses('ModuleTopics', 'Tools');
 App::uses('WarninglistCategory', 'Tools');
 App::uses('GalaxyCategory', 'Tools');
 App::uses('ValueLabelPriority', 'Tools/ValueIntelligence');
@@ -1660,6 +1662,12 @@ class ValueIntelligence extends AppModel
                 Configure::read('Plugin.ValueIntelligence_enrichment_auto_run'),
                 !empty($user['Role']['perm_site_admin'])
             )
+        ) {
+            return true;
+        }
+        // A ranked slot the reader could fill with one press.
+        if (!empty($user['Role']['perm_add'])
+            && ValueRendererTool::ranksAskable($plan, $types)
         ) {
             return true;
         }
@@ -3795,6 +3803,7 @@ class ValueIntelligence extends AppModel
                 ),
                 'conditions' => $conditions,
                 'group' => array('ShadowAttribute.old_id'),
+                'order' => false,
                 'recursive' => -1,
             ));
             foreach ($counts as $count) {
@@ -6541,16 +6550,16 @@ class ValueIntelligence extends AppModel
         $conditions['AND'][] = $this->model('Value')
             ->conditionsFor($value, $options);
         $conditions['AND'][] = array('Attribute.object_id >' => 0);
-        $rows = $attributes->find('all', array(
+        $params = $this->model('Value')->occurrenceQuery(array(
             'fields' => array(
                 'Object.name',
                 'COUNT(DISTINCT Attribute.object_id) AS objects',
             ),
             'conditions' => $conditions,
             'recursive' => -1,
-            'contain' => array('Event', 'Object'),
             'group' => array('Object.name'),
         ));
+        $rows = $attributes->find('all', $params);
         $templates = array();
         $total = 0;
         foreach ($rows as $row) {
@@ -15514,6 +15523,7 @@ class ValueIntelligence extends AppModel
                 'description' => isset($module['meta']['description'])
                     ? $module['meta']['description']
                     : null,
+                'topics' => ModuleTopics::of($module),
             );
             $inputs = isset($module['mispattributes']['input'])
                 ? (array)$module['mispattributes']['input']
@@ -16096,6 +16106,19 @@ class ValueIntelligence extends AppModel
             );
         }
         unset($entry);
+        $strip['slots'] = $this->enrichmentSlotAsks(
+            $strip['slots'],
+            $catalogue,
+            $modules,
+            $canRun
+        );
+        $askable = false;
+        foreach ($strip['slots'] as $slot) {
+            if (!empty($slot['ask'])) {
+                $askable = true;
+                break;
+            }
+        }
 
         return array(
             /*
@@ -16105,9 +16128,10 @@ class ValueIntelligence extends AppModel
              * and no card — the alternative is a permanently empty
              * first row on every Overview, which is the outcome the
              * two phases that measured this tab's height would be
-             * most hostile to.
+             * most hostile to. A slot the reader can ask from is
+             * something to show too.
              */
-            'present' => !empty($modules),
+            'present' => !empty($modules) || $askable,
             'can_run' => $canRun,
             'modules' => $modules,
             'fire' => $fire,
@@ -16220,6 +16244,49 @@ class ValueIntelligence extends AppModel
             }
         }
         return null;
+    }
+
+    /**
+     * What each empty slot can do about being empty: the store and the
+     * roster say what has been asked, `ValueRendererTool::slotAsks`
+     * decides.
+     *
+     * @param array $slots From `enrichmentStrip`
+     * @param array $catalogue From `enrichmentCatalogue`
+     * @param array $modules The panel's roster
+     * @param bool $canRun
+     * @return array
+     */
+    private function enrichmentSlotAsks(array $slots, array $catalogue,
+        array $modules, $canRun
+    ) {
+        $stored = array();
+        $busy = array();
+        foreach ($catalogue['modules'] as $row) {
+            if (empty($row['stored'])) {
+                continue;
+            }
+            if (empty($row['stored']['held'])) {
+                $busy[$row['name']] = true;
+            } else {
+                $stored[$row['name']] = true;
+            }
+        }
+        foreach ($modules as $entry) {
+            if ($entry['pending'] !== null) {
+                $busy[$entry['module']] = true;
+            }
+        }
+        return ValueRendererTool::slotAsks(
+            $slots,
+            $catalogue['profile']['selected'] ?? array(),
+            $stored,
+            $busy,
+            $canRun,
+            ValueRendererTool::answering(
+                ValueRendererTool::declaredIn($catalogue['modules'])
+            )
+        );
     }
 
     /**
@@ -16345,7 +16412,7 @@ class ValueIntelligence extends AppModel
         if (!empty($missing) && !empty($service['reachable'])) {
             $facts = array_merge(
                 $facts,
-                $this->enrichmentModuleFacts($user, $missing)
+                $this->enrichmentModuleFacts($user, $missing, $plan['roles'])
             );
         }
         $resolved = ValueEnrichmentTool::resolve($plan, $facts);
@@ -16388,8 +16455,8 @@ class ValueIntelligence extends AppModel
     }
 
     /**
-     * The three settings and the one declaration that say why a module
-     * this reader cannot see is not there.
+     * The three settings, the declaration and the role that say why a
+     * module this reader cannot see is not there.
      *
      * `canUse()` rather than a second reading of `_restrict`, because
      * the rule is not *"a restriction exists"* — a site admin passes
@@ -16402,10 +16469,12 @@ class ValueIntelligence extends AppModel
      *
      * @param array $user
      * @param array $names The declared names needing an explanation
+     * @param array $roles The profile's `enrichment.roles` map
      * @return array `offered` and `modules`, or empty
      */
-    private function enrichmentModuleFacts(array $user, array $names)
-    {
+    private function enrichmentModuleFacts(array $user, array $names,
+        array $roles = array()
+    ) {
         $moduleModel = $this->model('Module');
         $all = $moduleModel->getModules('Enrichment');
         if (!is_array($all)) {
@@ -16447,6 +16516,7 @@ class ValueIntelligence extends AppModel
                     $module
                 ),
                 'restrict_org' => empty($restrict) ? null : $restrict,
+                'lookup' => ModuleRole::isEnrichment($name, $roles),
                 'accepts' => empty($module['mispattributes']['input'])
                     ? array()
                     : array_values($module['mispattributes']['input']),
@@ -16532,6 +16602,8 @@ class ValueIntelligence extends AppModel
                 'config' => empty($module['meta']['config'])
                     ? array()
                     : array_values($module['meta']['config']),
+                'declares' => ValueRendererTool::declares($module),
+                'topics' => ModuleTopics::of($module),
             );
         }
         usort($rows, function ($a, $b) {
@@ -17541,9 +17613,61 @@ class ValueIntelligence extends AppModel
                 $verdict,
                 $this->verdictPanels($verdict, $context, $profile,
                     $standing),
-                array('profile_is_instance_default' => $isInstanceDefault)
+                array(
+                    'profile_is_instance_default' => $isInstanceDefault,
+                    'enrichment_counted'
+                        => ValueEnrichmentBreakdownTool::countedIn($verdict),
+                )
             ),
         );
+    }
+
+    /**
+     * How each enrichment answer held for the value counted, module by
+     * module (`ValueEnrichmentBreakdownTool`). Asked for when the reader
+     * opens it, not with the assessment: it reads the module catalogue.
+     *
+     * @param array $user
+     * @param string $value
+     * @param array|null $profile The profile to score under; the
+     *                            reader's when null
+     * @return array
+     */
+    public function forEnrichmentBreakdown(array $user, $value,
+        $profile = null
+    ) {
+        if ($profile === null) {
+            $profile = ClassRegistry::init('AnalystProfile')
+                ->resolveFor($user);
+        }
+        $now = time();
+        $context = $this->verdictContextFor($user, $value, $profile,
+            array('now' => $now));
+        $engine = new ValueVerdictTool($this);
+        $verdict = $engine->verdictFor($user, $value, array(
+            'profile' => $profile,
+            'context' => $context,
+        ));
+        $catalogue = $this->enrichmentCatalogue($user, $value,
+            array('profile' => $profile));
+        $eligible = array();
+        foreach ((array)($catalogue['modules'] ?? array()) as $module) {
+            if (!empty($module['name'])) {
+                $eligible[] = (string)$module['name'];
+            }
+        }
+        return ValueEnrichmentBreakdownTool::build(array(
+            'verdict' => $verdict,
+            'context' => $context,
+            'stored' => array_values($this->model('ValueEnrichmentRun')
+                ->forValue($user, $value)),
+            'profile' => $profile,
+            'eligible' => $eligible,
+            'declared' => ValueRendererTool::declaredIn(
+                (array)($catalogue['modules'] ?? array())
+            ),
+            'now' => $now,
+        ));
     }
 
     /**
@@ -19414,12 +19538,14 @@ class ValueIntelligence extends AppModel
             return $empty;
         }
         $flaggedIds = array_map('intval', $flaggedIds);
+        $EventTag = ClassRegistry::init('EventTag');
+        $eventId = $EventTag->getDataSource()->name('EventTag.event_id');
         $flaggedCount = empty($flaggedIds)
             ? 'SUM(0) AS flagged'
-            : 'COUNT(DISTINCT CASE WHEN EventTag.event_id IN ('
+            : 'COUNT(DISTINCT CASE WHEN ' . $eventId . ' IN ('
                 . implode(',', $flaggedIds)
-                . ') THEN EventTag.event_id END) AS flagged';
-        $rows = ClassRegistry::init('EventTag')->find('all', array(
+                . ') THEN ' . $eventId . ' END) AS flagged';
+        $rows = $EventTag->find('all', array(
             'fields' => array(
                 'Tag.name',
                 'COUNT(DISTINCT EventTag.event_id) AS events',

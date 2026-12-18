@@ -150,7 +150,7 @@ class SqlDialect
     public function unixTimestamp($expr)
     {
         if ($this->isMysql()) {
-            return sprintf('UNIX_TIMESTAMP(%s)', $expr);
+            return $this->recorded(sprintf('UNIX_TIMESTAMP(%s)', $expr));
         }
         return sprintf('EXTRACT(EPOCH FROM %s)::bigint', $expr);
     }
@@ -164,7 +164,7 @@ class SqlDialect
     public function fromUnixtime($expr)
     {
         if ($this->isMysql()) {
-            return sprintf('FROM_UNIXTIME(%s)', $expr);
+            return $this->recorded(sprintf('FROM_UNIXTIME(%s)', $expr));
         }
         return sprintf('to_timestamp(%s)', $expr);
     }
@@ -182,9 +182,86 @@ class SqlDialect
     public function formatYearMonth($expr)
     {
         if ($this->isMysql()) {
-            return sprintf("DATE_FORMAT(%s, '%%Y-%%m')", $expr);
+            return $this->recorded(
+                sprintf("DATE_FORMAT(%s, '%%Y-%%m')", $expr)
+            );
         }
         return sprintf("to_char(%s, 'YYYY-MM')", $expr);
+    }
+
+    /**
+     * The calendar year of a datetime expression, as a number.
+     *
+     * @param string $expr An SQL expression, already quoted by the caller.
+     * @return string
+     */
+    public function yearOf($expr)
+    {
+        if ($this->isMysql()) {
+            return $this->recorded(sprintf('YEAR(%s)', $expr));
+        }
+        return sprintf('EXTRACT(YEAR FROM %s)', $expr);
+    }
+
+    /**
+     * What comes before the first `$delimiter` in a string expression, or the
+     * whole string when it holds none.
+     *
+     * @param string $expr An SQL expression, already quoted by the caller.
+     * @param string $delimiter A plain string, quoted here.
+     * @return string
+     */
+    public function beforeFirst($expr, $delimiter)
+    {
+        $quoted = $this->db->value($delimiter, 'string');
+        if ($this->isMysql()) {
+            return $this->recorded(sprintf('SUBSTRING_INDEX(%s, %s, 1)', $expr, $quoted));
+        }
+        return sprintf('SPLIT_PART(%s, %s, 1)', $expr, $quoted);
+    }
+
+    /**
+     * Aggregate: `$value` from the group's row with the greatest `$order`.
+     *
+     * Ties resolve arbitrarily on both engines.
+     *
+     * @param string $value An SQL expression, already quoted by the caller.
+     * @param string $order An SQL expression, already quoted by the caller.
+     * @return string
+     */
+    public function latestBy($value, $order)
+    {
+        if ($this->isMysql()) {
+            return $this->recorded(sprintf(
+                "SUBSTRING_INDEX(GROUP_CONCAT(%s ORDER BY %s DESC), ',', 1)",
+                $value,
+                $order
+            ));
+        }
+        return sprintf('(ARRAY_AGG(%s ORDER BY %s DESC))[1]', $value, $order);
+    }
+
+    /**
+     * Aggregate: how many distinct `($a, $b)` pairs the group holds,
+     * skipping a row where either is NULL, as MySQL's two-argument
+     * `COUNT(DISTINCT a, b)` does. PostgreSQL counts a row value with a
+     * NULL member, hence the CASE.
+     *
+     * @param string $a An SQL expression, already quoted by the caller.
+     * @param string $b An SQL expression, already quoted by the caller.
+     * @return string
+     */
+    public function countDistinctPair($a, $b)
+    {
+        if ($this->isMysql()) {
+            return $this->recorded(sprintf('COUNT(DISTINCT %s, %s)', $a, $b));
+        }
+        return sprintf(
+            'COUNT(DISTINCT CASE WHEN %1$s IS NOT NULL AND %2$s IS NOT NULL'
+                . ' THEN ROW(%1$s, %2$s) END)',
+            $a,
+            $b
+        );
     }
 
     /**
@@ -262,7 +339,11 @@ class SqlDialect
             throw new InvalidArgumentException('A SHA-256 prefix is 1 to 32 bytes long.');
         }
         if ($this->isMysql()) {
-            return sprintf('UNHEX(LEFT(SHA2(%s, 256), %d))', $expr, $length * 2);
+            return $this->recorded(sprintf(
+                'UNHEX(LEFT(SHA2(%s, 256), %d))',
+                $expr,
+                $length * 2
+            ));
         }
         return sprintf('substring(sha256(%s) from 1 for %d)', $this->bytesOf($expr), $length);
     }
@@ -452,6 +533,22 @@ class SqlDialect
             $name,
             $this->db->name($table)
         );
+    }
+
+    /**
+     * A MySQL spelling the SQL portability check refuses as written by hand,
+     * handed to the connection so that the check leaves it alone (debug mode
+     * only). Every MySQL branch returning such a spelling goes through here.
+     *
+     * @param string $sql
+     * @return string The same SQL
+     */
+    private function recorded($sql)
+    {
+        if (method_exists($this->db, 'recordDialectFragment')) {
+            $this->db->recordDialectFragment($sql);
+        }
+        return $sql;
     }
 
     /**

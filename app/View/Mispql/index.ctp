@@ -32,7 +32,7 @@ $this->set('headerActions', [
 
 // A tag cell is an events index lane: its chips, +N and popover
 echo $this->element('genericElements/assetLoader', [
-    'css' => ['events-index-cards', 'events-index-table', 'mispql-console'],
+    'css' => ['index-cards', 'events-index-table', 'mispql-console'],
     'js' => ['events-index-cards'],
 ]);
 

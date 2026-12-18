@@ -21,6 +21,28 @@ $this->set('headerDescription', $headerDescription);
 $this->set('headerActions', $headerActions);
 
 
+$np = $this->NoticelistProfile;
+$facts = $noticelistFacts ?? [];
+$factOf = function (array $row) use ($facts) {
+    return $facts[(int)$row['Noticelist']['id']] ?? ['rules' => 0, 'fields' => [], 'tags' => []];
+};
+$viewUrl = function (array $row) use ($baseurl) {
+    return $baseurl . '/noticelists/view/' . (int)$row['Noticelist']['id'];
+};
+// A lane's +N opens the row's popover, which every lane cell carries
+$laneCell = function (array $row, $lanes) use ($np, $factOf) {
+    if ($lanes === '') {
+        return '<span class="text-muted">&mdash;</span>';
+    }
+    $n = $row['Noticelist'];
+    return sprintf(
+        '<div class="nlk-ctx" data-dk-root="1" data-dk-label="%s">%s%s</div>',
+        h(__('Rules of %s', $n['name'])),
+        $lanes,
+        $np->contextPopover($n, $factOf($row))
+    );
+};
+
 $fields = [
     [
         'element' => 'checkbox',
@@ -34,61 +56,65 @@ $fields = [
         'data_path' => 'Noticelist.id',
         'element' => 'id',
         'url' => $baseurl . '/noticelists/view/%id%',
-        'card_section' => 'top',
-        'display_in' => ['table', 'card']
+        'display_in' => ['table'],
     ],
     [
         'name' => __('Name'),
         'sort' => 'Noticelist.name',
-        'data_path' => 'Noticelist.name',
-        'card_section' => 'title',
-        'display_in' => ['table', 'card']
+        'element' => 'custom',
+        'function' => function (array $row) use ($np, $viewUrl) {
+            return $np->identity($row['Noticelist'], $viewUrl($row));
+        },
+        'display_in' => ['table'],
     ],
     [
-        'name' => __('Expanded Name'),
-        'sort' => 'Noticelist.expanded_name',
-        'data_path' => 'Noticelist.expanded_name',
-        'card_section' => 'title',
-        'link_to_view' => false,
-        'display_in' => ['table', 'card']
+        'name' => __('Applies in'),
+        'element' => 'custom',
+        'function' => function (array $row) use ($np) {
+            return $np->areas($row['Noticelist']);
+        },
+        'display_in' => ['table'],
     ],
     [
-        'name' => __('Ref'),
-        'data_path' => 'Noticelist.ref',
-        'element' => 'links',
-        'card_section' => 'links',
-        'display_in' => ['table', 'card']
+        'name' => __('Fires on'),
+        'element' => 'custom',
+        'function' => function (array $row) use ($np, $factOf, $laneCell) {
+            return $laneCell($row, $np->fieldLanes($factOf($row)));
+        },
+        'display_in' => ['table'],
     ],
     [
-        'name' => __('Geographical area'),
-        'data_path' => 'Noticelist.geographical_area',
-        'element' => 'country',
-        'card_section' => 'top',
-        'display_in' => ['table', 'card']
+        'name' => __('Suggested tags'),
+        'element' => 'custom',
+        'function' => function (array $row) use ($np, $factOf, $laneCell) {
+            return $laneCell($row, $np->tagsLane($factOf($row)));
+        },
+        'display_in' => ['table'],
     ],
     [
         'name' => __('Version'),
+        'sort' => 'Noticelist.version',
         'data_path' => 'Noticelist.version',
         'element' => 'version',
-        'card_section' => 'top',
-        'display_in' => ['table', 'card']
+        'display_in' => ['table'],
     ],
     [
         'name' => __('Enabled'),
+        'sort' => 'Noticelist.enabled',
         'data_path' => 'Noticelist.enabled',
         'element' => 'enabled',
-        'card_section' => 'top',
-        'requirement' => $isSiteAdmin,
-        'display_in' => ['table', 'card']
+        'display_in' => ['table'],
     ],
     [
-        'name' => __('Default'),
-        'data_path' => 'Noticelist.enabled',
-        'element' => 'default',
-        'card_section' => 'top',
-        'colors' => true,
-        'requirement' => !$isSiteAdmin,
-        'display_in' => ['table', 'card']
+        'header_html' => '<span class="nlk-hicon"><i class="fas fa-bell"></i></span>',
+        'header_title' => __('Rules'),
+        'element' => 'custom',
+        'function' => function (array $row) use ($np, $factOf, $viewUrl) {
+            return $np->ruleCount($factOf($row), $viewUrl($row));
+        },
+        'class' => 'nlk-num',
+        'header_class' => 'nlk-num',
+        'display_in' => ['table'],
     ],
     [
         'name' => __('Actions'),
@@ -127,12 +153,19 @@ $fields = [
     ]
 ];
 
-
+echo $this->element('genericElements/assetLoader', [
+    'css' => ['index-cards', 'noticelists-index'],
+    'js' => ['events-index-cards'],
+]);
+// The events index's cards and grid (index-cards.css) hang off .dk-index;
+// .dk-lanes has events-index-cards.js fit the table's lanes
+echo '<div class="dk-index dk-lanes nlk-index">';
 echo $this->element('genericElementsBS5/IndexTable/scaffold', [
     'scaffold_data' => [
         'data' => [
             'data' => $data,
-            'cards_per_row' => ['' => 1, 'lg' => 2, 'xxxxl' => 3],
+            'card_element' => 'Noticelists/index_card',
+            'card_params' => ['noticelistFacts' => $facts],
             'filter_bar' => [
                 'pull' => 'right',
                 'children' => [
@@ -152,3 +185,4 @@ echo $this->element('genericElementsBS5/IndexTable/scaffold', [
     ],
     'item_url' => '/noticelists'
 ]);
+echo '</div>';

@@ -56,6 +56,11 @@ class AccountPresenceRenderer extends ValueRendererBase
 
     public $templates = array('user-account', 'breach');
 
+    public $modules = array(
+        'hibp', 'osint_industries', 'ransomlook', 'sherlock', 'socialscan',
+        'sophos_alert', 'sophos_audit', 'xposedornot',
+    );
+
     public $compact = 'Values/Renderers/account_presence_compact';
 
     public $full = 'Values/Renderers/account_presence_full';

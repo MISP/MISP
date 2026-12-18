@@ -615,6 +615,12 @@
                 var id = r.id || r.kind;
                 if (typeof rules[id] === 'boolean') r.enabled = rules[id];
             });
+            // A collection's working view is named after the collection, whichever
+            // saved graph lays it out.
+            opts.exportName = function () {
+                var c = state.payload.Collection;
+                return c ? 'collection-' + c.id : state.payload.Graph.name || 'graph-' + state.uuid;
+            };
             opts.UI.extraPanels = [kit.sharedPanel()];
             if (!canEditGraph() && opts.UI.editors) {
                 opts.UI.editors.edgeCreator = { enabled: false };
@@ -784,6 +790,8 @@
             },
             load: load,
             graphUuid: function () { return state.uuid; },
+            graphSwitch: config.graphSwitch ? function () { return config.graphSwitch; } : null,
+            openGraph: config.openGraph || null,
             copyOf: config.copyOf ? function () { return config.copyOf; } : null,
             graphTarget: function () {
                 var g = state.payload && state.payload.Graph;

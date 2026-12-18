@@ -27,23 +27,14 @@ echo $this->Form->create('Regexp', [
 
         <!-- ── REGEXP ──────────────────────────────────────────── -->
         <div class="w-100 px-2">
-            <div class="d-flex align-items-center gap-2 text-accent fw-bold
-                        text-uppercase mb-2"
-                 style="font-size:.65rem; letter-spacing:.1em;">
-                <?= __('Expression') ?>
-                <span class="badge bg-primary"
-                      style="font-size:.55rem; opacity:.8; font-weight:700;">
-                    <?= __('REQUIRED') ?>
-                </span>
-            </div>
-            <?= $this->Form->text('regexp', [
+            <?= $this->element('genericElementsBS5/Forms/title_field', [
+                'field' => 'regexp',
                 'id' => 'RegexpRegexp',
-                'class' => 'w-100 border-0 bg-transparent fs-5 py-1 font-monospace',
-                'style' => 'border-bottom:1px solid var(--misp-field-line, #d8dde3) !important;'
-                    . ' outline:none;',
-                'maxlength' => 255,
+                'label' => __('Expression'),
                 'placeholder' => '/^127\.0\.0\.1$/',
-                'autocomplete' => 'off',
+                'requiredMsg' => __('Please provide an expression.'),
+                'mono' => true,
+                'inputAttrs' => ['maxlength' => 255],
             ]) ?>
             <?= $this->element('genericElementsBS5/Forms/field_hint', [
                 'text' => __('A PHP pattern, delimiters included — e.g. /^10\.0\.0\.\d+$/i.'),
@@ -130,7 +121,6 @@ echo $this->Form->create('Regexp', [
 
 <script>
 (function () {
-    var REGEXP_REQUIRED = <?= json_encode(__('Please provide an expression.')) ?>;
     var TYPES_REQUIRED = <?= json_encode(__('Pick at least one type, or apply the expression to every type.')) ?>;
 
     var allBox = document.getElementById('RegexpAll');
@@ -160,10 +150,7 @@ echo $this->Form->create('Regexp', [
         if (msg) { msg.remove(); }
     }
 
-    function showError(id, anchor, message, underlined) {
-        if (underlined) {
-            anchor.style.setProperty('border-bottom-color', 'var(--misp-tone-red-solid, #dc3545)', 'important');
-        }
+    function showError(id, anchor, message) {
         if (document.getElementById(id)) { return; }
         var msg = document.createElement('div');
         msg.id = id;
@@ -184,10 +171,10 @@ echo $this->Form->create('Regexp', [
                 && (!typesEl || typesEl.selectedOptions.length === 0);
 
             if (noRegexp) {
-                showError('RegexpRegexpError', regexpEl, REGEXP_REQUIRED, true);
+                markFieldInvalid(regexpEl);
             }
             if (noTypes) {
-                showError('RegexpTypesError', typesWrap, TYPES_REQUIRED, false);
+                showError('RegexpTypesError', typesWrap, TYPES_REQUIRED);
             }
             if (noRegexp || noTypes) {
                 e.preventDefault();
@@ -196,11 +183,6 @@ echo $this->Form->create('Regexp', [
             }
         });
 
-        regexpEl.addEventListener('input', function () {
-            if (!regexpEl.value.trim()) { return; }
-            regexpEl.style.setProperty('border-bottom-color', 'var(--misp-field-line, #d8dde3)', 'important');
-            clearError('RegexpRegexpError');
-        });
         if (typesEl) {
             typesEl.addEventListener('change', function () {
                 if (typesEl.selectedOptions.length) { clearError('RegexpTypesError'); }

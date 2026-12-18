@@ -6,9 +6,9 @@ name: misp
 # events but only for the 2.4 and develop branches
 on:
   push:
-    branches: [ '2.5', '3.0', '2.4', '2.4-develop', misp-stix, taxii, ondemandcorr, attribute_filter_pipeline, crud_refactor, templating, mps-ldapauth-revamp]
+    branches: [ '2.5', '3.0', develop, '2.4', '2.4-develop', misp-stix, taxii, ondemandcorr, attribute_filter_pipeline, crud_refactor, templating, mps-ldapauth-revamp]
   pull_request:
-    branches: [ '2.5', '3.0', '2.4', '2.4-develop', misp-stix]
+    branches: [ '2.5', '3.0', develop, '2.4', '2.4-develop', misp-stix]
 
 # A newer push to the same branch or PR cancels the run still going
 concurrency:
@@ -27,17 +27,13 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        # Each job runs its Ubuntu's own PHP: 8.3 (the floor) on noble, 8.5
-        # on resolute. A PHP newer than the distribution's takes mod_php from
-        # the ondrej PPA (see "Install system deps")
+        # PHP 8.3 (the floor) on noble, 8.5 on resolute, from setup-php;
+        # Apache runs the same build (see "Install system deps")
         include:
           - os: ubuntu-24.04
             php: '8.3'
-          # newest Ubuntu LTS with its own PHP: does not fail the run until
-          # it has passed once
           - os: ubuntu-26.04
             php: '8.5'
-            experimental: true
 
     # Run MariaDB as a service container (avoids docker client API mismatch in getong/mariadb-action)
     services:
@@ -171,15 +167,30 @@ jobs:
         env:
           php_version: ${{ matrix.php }}
         run: |
+          # No man page index rebuild, and (below) no needrestart restarting
+          # a dozen system services after the install
+          sudo rm -f /var/lib/man-db/auto-update
           sudo apt-get -y update --allow-releaseinfo-change
-          # setup-php brings its own PHP builds; mod_php for a PHP newer than
-          # noble's comes from the ondrej PPA
+          # setup-php brings its own PHP builds, mod_php included where it ships
+          # one: keep it, as another build's mod_php cannot load its extensions
+          # (dom, xmlreader). Otherwise the distribution's mod_php, or the
+          # ondrej PPA's for a PHP newer than noble's
           from_ppa=false
-          if ! apt-cache show libapache2-mod-php$php_version >/dev/null 2>&1; then
+          apache_php=libapache2-mod-php$php_version
+          php_module=$(awk '$1 == "LoadModule" {print $3}' /etc/apache2/mods-available/php$php_version.load 2>/dev/null || true)
+          if [ -n "$php_module" ] && [ -f "$php_module" ]; then
+            echo "Apache keeps the PHP module in place: $php_module"
+            apache_php=
+          elif ! apt-cache show $apache_php >/dev/null 2>&1; then
             sudo add-apt-repository -y ppa:ondrej/php
             from_ppa=true
           fi
-          sudo apt-get -y install curl python3 python3-pip python3-dev python3-virtualenv libfuzzy-dev apache2 libapache2-mod-php$php_version
+          sudo NEEDRESTART_SUSPEND=1 apt-get -y install curl python3 python3-pip python3-dev python3-virtualenv libfuzzy-dev apache2 $apache_php
+          if [ -z "$apache_php" ]; then
+            sudo a2dismod -q mpm_event mpm_worker || true
+            sudo a2enmod -q mpm_prefork php$php_version
+            [ -f /etc/php/$php_version/apache2/php.ini ] || sudo cp /etc/php/$php_version/cli/php.ini /etc/php/$php_version/apache2/php.ini
+          fi
           if [ "$from_ppa" = true ]; then
             # setup-php enabled its extensions before the apache2 SAPI existed
             for ini in /etc/php/$php_version/cli/conf.d/*.ini; do
@@ -188,14 +199,16 @@ jobs:
             ls /etc/php/$php_version/apache2/conf.d/
           fi
 
-      # The runner images enable Xdebug and setup-php turns OPcache's JIT on for
-      # every SAPI (99-pecl.ini); production runs neither, and under Ubuntu
-      # 26.04's MemoryDenyWriteExecute the JIT crashes Apache's children
-      - name: Apache's PHP as in production
+      # The runner images enable Xdebug (on 26.04 the CLI keeps it despite
+      # coverage: none) and setup-php turns OPcache's JIT on for every SAPI
+      # (99-pecl.ini); production runs neither, and under Ubuntu 26.04's
+      # MemoryDenyWriteExecute the JIT crashes Apache's children
+      - name: PHP as in production
         env:
           php_version: ${{ matrix.php }}
         run: |
-          sudo phpdismod -v "$php_version" -s apache2 xdebug pcov || true
+          sudo phpdismod -v "$php_version" -s ALL xdebug pcov || true
+          php -v
           printf 'opcache.jit = disable\nopcache.jit_buffer_size = 0\n' | sudo tee /etc/php/$php_version/apache2/conf.d/zz-ci-no-jit.ini
           ls /etc/php/$php_version/apache2/conf.d/
 
@@ -433,9 +446,26 @@ jobs:
           sudo systemctl status apache2 --no-pager -l
           sudo apache2ctl -S
           curl -sS http://${HOST}
+          # A mod_php of another build than the CLI's skips, with a startup
+          # warning only, the extensions it cannot load
+          cat > app/webroot/ci-php-ext.php <<'EOF'
+          <?php
+          header('Content-Type: text/plain');
+          echo PHP_VERSION, "\n";
+          foreach (['json', 'mbstring', 'xml', 'dom', 'simplexml', 'xmlreader', 'pcre', 'curl', 'redis'] as $ext) {
+              if (!extension_loaded($ext)) {
+                  echo "missing: $ext\n";
+              }
+          }
+          EOF
+          web=$(curl -sS http://${HOST}/ci-php-ext.php)
+          rm -f app/webroot/ci-php-ext.php
+          cli=$(php -r 'echo PHP_VERSION;')
+          echo "CLI: $cli; Apache: $web"
+          [ "$(printf '%s\n' "$web" | head -n 1)" = "$cli" ] || echo "::warning::Apache runs PHP $(printf '%s\n' "$web" | head -n 1), the CLI $cli"
+          printf '%s\n' "$web" | grep -q -E '^[0-9]+\.[0-9]+\.' && ! printf '%s\n' "$web" | grep -q '^missing:'
 
-      # Compares the jobs' PHP: the 26.04 job's PHP is about twice as slow on the
-      # CLI and three times through Apache
+      # Compares the jobs' PHP and the latency of everything a request touches
       - name: PHP diagnostics
         continue-on-error: true
         run: |
@@ -454,6 +484,50 @@ jobs:
           for i in $(seq 20); do curl -s -o /dev/null -w '%{time_total}\n' http://${HOST}/users/login; done | awk '{s += $1} END {printf "users/login: %.3f s on average over %d requests\n", s / NR, NR}'
           curl -sS http://${HOST}/ci-php-state.php
           rm -f app/webroot/ci-php-state.php
+          cat > /tmp/ci-latency.php <<'EOF'
+          <?php
+          function t($label, $n, $f) {
+              $s = hrtime(true);
+              for ($i = 0; $i < $n; $i++) {
+                  $f($i);
+              }
+              printf("%-30s %8.3f ms\n", $label, (hrtime(true) - $s) / 1e6 / $n);
+          }
+          $dsn = 'mysql:host=127.0.0.1;port=3306;dbname=misp_legacy';
+          $pdo = new PDO($dsn, 'misp', 'blah');
+          t('mysql connect', 50, fn() => new PDO($dsn, 'misp', 'blah'));
+          t('mysql SELECT 1', 500, fn() => $pdo->query('SELECT 1')->fetchAll());
+          $pdo->exec('CREATE TABLE ci_latency (i INT) ENGINE=InnoDB');
+          t('mysql INSERT, autocommit', 200, fn($i) => $pdo->exec("INSERT INTO ci_latency VALUES ($i)"));
+          $pdo->exec('DROP TABLE ci_latency');
+          t('redis connect', 50, function () { $r = new Redis(); $r->connect('127.0.0.1', 6379); $r->close(); });
+          $r = new Redis();
+          $r->connect('127.0.0.1', 6379);
+          t('redis PING', 500, fn() => $r->ping());
+          function bcrypt_seconds($options) {
+              password_hash('warm-up', PASSWORD_BCRYPT, $options);
+              $s = hrtime(true);
+              for ($i = 0; $i < 5; $i++) {
+                  $h = password_hash('x', PASSWORD_BCRYPT, $options);
+              }
+              return [password_get_info($h)['options']['cost'], (hrtime(true) - $s) / 1e9 / 5];
+          }
+          [$cost, $default] = bcrypt_seconds([]);
+          [, $cost10] = bcrypt_seconds(['cost' => 10]);
+          printf("bcrypt hash: default cost %d %.3f s, cost 10 %.3f s\n", $cost, $default, $cost10);
+          file_put_contents('/tmp/ci-bcrypt-seconds', sprintf('%.4f', $default));
+          EOF
+          php /tmp/ci-latency.php
+          for i in $(seq 20); do curl -s -o /dev/null -w '%{time_total}\n' -H "Authorization: $AUTH" -H 'Accept: application/json' http://${HOST}/servers/getVersion; done | awk '{s += $1} END {printf "servers/getVersion, curl: %.3f s on average over %d requests\n", s / NR, NR}'
+          ./venv/bin/python - <<'EOF'
+          import os, time, requests
+          s = requests.Session()
+          h = {'Authorization': os.environ['AUTH'], 'Accept': 'application/json'}
+          t = time.perf_counter()
+          for _ in range(20):
+              s.get('http://%s/servers/getVersion' % os.environ['HOST'], headers=h)
+          print('servers/getVersion, python requests: %.3f s on average over 20 requests' % ((time.perf_counter() - t) / 20))
+          EOF
 
       - name: Check if dependencies working as expected
         run: |
@@ -515,10 +589,13 @@ jobs:
       # skips the rest, as it can leave the instance in a changed state.
       - name: "Run tests: curl"
         working-directory: tests
-        run: ./curl_tests_GH.sh $AUTH $HOST
+        run: |
+          echo "$(date +%s) curl" >> /tmp/ci-suite-marks
+          ./curl_tests_GH.sh $AUTH $HOST
 
       - name: "Run tests: STIX and framing"
         run: |
+          echo "$(date +%s) STIX and framing" >> /tmp/ci-suite-marks
           sudo chmod -R g+ws `pwd`/app/tmp/logs
           . ./venv/bin/activate
           python -m pytest -v -rs tests/test_misp_framing.py tests/test_misp2stix2_wrapper.py tests/test_stix2misp_wrapper.py tests/test_stix1_import_wrapper.py
@@ -526,6 +603,7 @@ jobs:
       - name: "Run tests: PyMISP mispevent"
         working-directory: PyMISP
         run: |
+          echo "$(date +%s) PyMISP mispevent" >> /tmp/ci-suite-marks
           . ../venv/bin/activate
           cp tests/keys.py .
           python -m pytest -v -rs --durations=0 tests/test_mispevent.py
@@ -533,6 +611,7 @@ jobs:
       - name: "Run tests: PyMISP comprehensive"
         working-directory: PyMISP
         run: |
+          echo "$(date +%s) PyMISP comprehensive" >> /tmp/ci-suite-marks
           . ../venv/bin/activate
           cp tests/keys.py .
           # 3.0 has no STIX 1 JSON export
@@ -540,46 +619,55 @@ jobs:
 
       - name: "Run tests: comprehensive local"
         run: |
+          echo "$(date +%s) comprehensive local" >> /tmp/ci-suite-marks
           . ./venv/bin/activate
           python tests/testlive_comprehensive_local.py -v
 
       - name: "Run tests: sync"
         run: |
+          echo "$(date +%s) sync" >> /tmp/ci-suite-marks
           . ./venv/bin/activate
           python tests/testlive_sync.py -v
 
       - name: "Run tests: security"
         run: |
+          echo "$(date +%s) security" >> /tmp/ci-suite-marks
           . ./venv/bin/activate
           python tests/testlive_security.py -v
 
       - name: "Run tests: AI UX"
         run: |
+          echo "$(date +%s) AI UX" >> /tmp/ci-suite-marks
           . ./venv/bin/activate
           python tests/testlive_ai_ux.py -v
 
       - name: "Run tests: regressions"
         run: |
+          echo "$(date +%s) regressions" >> /tmp/ci-suite-marks
           . ./venv/bin/activate
           MISP_ERROR_LOG=`pwd`/app/tmp/logs/error.log python tests/testregressions.py -v
 
       - name: "Run tests: event addtag"
         run: |
+          echo "$(date +%s) event addtag" >> /tmp/ci-suite-marks
           . ./venv/bin/activate
           python tests/testlive_event_addtag.py -v
 
       - name: "Run tests: event mass actions"
         run: |
+          echo "$(date +%s) event mass actions" >> /tmp/ci-suite-marks
           . ./venv/bin/activate
           python tests/testlive_event_mass_actions.py -v
 
       - name: "Run tests: event templates"
         run: |
+          echo "$(date +%s) event templates" >> /tmp/ci-suite-marks
           . ./venv/bin/activate
           DB_HOST=127.0.0.1 DB_PASS=blah python tests/testlive_event_templates.py -v
 
       - name: "Run tests: dummy events and feed validation"
         run: |
+          echo "$(date +%s) dummy events" >> /tmp/ci-suite-marks
           . ./venv/bin/activate
           cp PyMISP/tests/keys.py PyMISP/examples/events/
           pushd PyMISP/examples/events/
@@ -587,11 +675,20 @@ jobs:
           popd
           python tools/misp-feed/validate.py
 
+      # GET-only walk of the UI as a plain user, then a site admin; logs in by form
+      - name: "Run tests: UI crawl"
+        timeout-minutes: 10
+        run: |
+          echo "$(date +%s) UI crawl" >> /tmp/ci-suite-marks
+          . ./venv/bin/activate
+          MISP_URL=http://$HOST MISP_KEY=$AUTH python tests/crawl_ui.py --depth 1
+
       # Deliberately after the other suites: this switches the instance to
       # LDAP authentication, which changes how every subsequent form login
       # behaves. Nothing after this point logs in through the web form.
       - name: Run LdapAuth tests
         run: |
+          echo "$(date +%s) LdapAuth" >> /tmp/ci-suite-marks
           # Writing an LdapAuth block is what loads the plugin -- bootstrap
           # does `if (Configure::read('LdapAuth')) CakePlugin::load(...)`.
           # `cake Admin setSetting` cannot be used: LdapAuth.* keys are not in
@@ -645,6 +742,11 @@ jobs:
           # It lets the suite enable the memberof overlay, which bitnami ships
           # but does not turn on; if it is empty the ldapUseMemberOf test
           # skips rather than failing.
+
+      - name: Requests per suite
+        if: ${{ !cancelled() }}
+        continue-on-error: true
+        run: python3 tests/ci_request_counts.py /tmp/ci-suite-marks /tmp/ci-bcrypt-seconds < /var/log/apache2/misp.local_access.log
 
       - name: Check requirements.txt
         run: python tests/check_requirements.py

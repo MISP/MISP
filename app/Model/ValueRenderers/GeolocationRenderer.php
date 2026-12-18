@@ -25,6 +25,13 @@ class GeolocationRenderer extends ValueRendererBase
     public $templates = array('geolocation', 'ip-api-address', 'gpx',
         'geojson', 'uav');
 
+    public $modules = array(
+        'censys_enrich', 'geoip_city', 'geoip_country', 'geoplugin',
+        'internetdata', 'ip2locationio', 'ipapi_is', 'ipgeolocation', 'ipinfo',
+        'lamis_network', 'mmdb_lookup', 'modat', 'mylnikov', 'shodan',
+        'urlscan', 'vpndetection', 'whoisfreaks', 'wigle',
+    );
+
     public $compact = 'Values/Renderers/geolocation_compact';
 
     public $full = 'Values/Renderers/geolocation_full';

@@ -61,7 +61,7 @@ class UserContributionToplistWidget
             $condition = strtotime('first day of previous month 00:00:00', time());
             $end_condition = strtotime('last day of last month 23:59:59', time());
         } else if (!empty($options['year'])) {
-            $condition = strtotime('first day of this year 00:00:00', time());
+            $condition = strtotime('first day of january this year 00:00:00', time());
         } else if (!empty($options['start_date'])) {
             $condition = strtotime($options['start_date'], time());
             $end_condition = [];
@@ -91,10 +91,6 @@ class UserContributionToplistWidget
     public function handler($user, $options = array())
     {
         $params = ['conditions' => []];
-        $timeConditions = $this->timeConditions($options);
-        if ($timeConditions) {
-            $params['conditions']['AND'][] = $timeConditions;
-        }
         if (!empty($options['filter']) && is_array($options['filter'])) {
             foreach ($this->validFilterKeys as $filterKey) {
                 if (!empty($options['filter'][$filterKey])) {
@@ -124,15 +120,21 @@ class UserContributionToplistWidget
             'fields' => ['Organisation.id', 'Organisation.name'],
             'conditions' => $params['conditions']
         ]);
-        $userConditions = [];
-        if (!empty($org_ids)) {
-            $userConditions =  ['User.org_id IN' => array_keys($org_ids)];
+        if (empty($org_ids)) {
+            return ['data' => []];
         }
         $user_ids = $this->Org->User->find('list', [
             'fields' => ['User.id', 'User.email'],
-            'conditions' => $userConditions
+            'conditions' => ['User.org_id IN' => array_keys($org_ids)]
         ]);
-        $conditions = empty($user_ids) ? [] : ['Event.user_id IN' => array_keys($user_ids)];
+        if (empty($user_ids)) {
+            return ['data' => []];
+        }
+        $conditions = ['Event.user_id IN' => array_keys($user_ids)];
+        $timeConditions = $this->timeConditions($options);
+        if ($timeConditions) {
+            $conditions['AND'][] = $timeConditions;
+        }
         $this->Event = ClassRegistry::init('Event');
         $this->Event->virtualFields['frequency'] = 0;
         $users = $this->Event->find('all', [

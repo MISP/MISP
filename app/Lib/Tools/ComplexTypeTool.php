@@ -379,7 +379,8 @@ class ComplexTypeTool
 
     private function __checkForBTC($input)
     {
-        if (preg_match("#^([13][a-km-zA-HJ-NP-Z1-9]{25,34})|(bc|tb)1([023456789acdefghjklmnpqrstuvwxyz]{11,71})$#i", $input['raw'])) {
+        // Base58 is case-sensitive and has no 0, O, I and l, Bech32 can be in uppercase
+        if (preg_match('#^([13][a-km-zA-HJ-NP-Z1-9]{25,34}|(?i:(bc|tb)1[023456789acdefghjklmnpqrstuvwxyz]{11,71}))$#', $input['raw'])) {
             return [
                 'types' => ['btc'],
                 'default_type' => 'btc',
@@ -465,7 +466,7 @@ class ComplexTypeTool
         // input2 from here on is the variable containing the original input with the port removed. It is only used by url / domain name / hostname / ip
         if (preg_match('/(:[0-9]{2,5})$/', $input['refanged'], $port)) {
             $input['comment'] = 'On port ' . substr($port[0], 1);
-            $input['refanged_no_port'] = str_replace($port[0], '', $input['refanged']);
+            $input['refanged_no_port'] = substr($input['refanged'], 0, -strlen($port[0]));
             $input['port'] = substr($port[0], 1);
         } else {
             $input['comment'] = false;
@@ -513,14 +514,7 @@ class ComplexTypeTool
 
     private function __checkForIP(array $input)
     {
-        if (filter_var($input['refanged_no_port'], FILTER_VALIDATE_IP)) {
-            if (isset($input['port'])) {
-                return array('types' => array('ip-dst|port', 'ip-src|port', 'ip-src|port/ip-dst|port'), 'default_type' => 'ip-dst|port', 'comment' => $input['comment'], 'value' => $input['refanged_no_port'] . '|' . $input['port']);
-            } else {
-                return array('types' => array('ip-dst', 'ip-src', 'ip-src/ip-dst'), 'default_type' => 'ip-dst', 'comment' => $input['comment'], 'value' => $input['refanged_no_port']);
-            }
-        }
-        // IPv6 address that is considered as IP address with port
+        // The last group of an IPv6 address can look like a port, so check the whole value first
         if (filter_var($input['refanged'], FILTER_VALIDATE_IP, FILTER_FLAG_IPV6)) {
             return [
                 'types' => ['ip-dst', 'ip-src', 'ip-src/ip-dst'],
@@ -528,6 +522,13 @@ class ComplexTypeTool
                 'comment' => '',
                 'value' => $input['refanged'],
             ];
+        }
+        if (filter_var($input['refanged_no_port'], FILTER_VALIDATE_IP)) {
+            if (isset($input['port'])) {
+                return array('types' => array('ip-dst|port', 'ip-src|port', 'ip-src|port/ip-dst|port'), 'default_type' => 'ip-dst|port', 'comment' => $input['comment'], 'value' => $input['refanged_no_port'] . '|' . $input['port']);
+            } else {
+                return array('types' => array('ip-dst', 'ip-src', 'ip-src/ip-dst'), 'default_type' => 'ip-dst', 'comment' => $input['comment'], 'value' => $input['refanged_no_port']);
+            }
         }
         // IPv6 with port in `[1fff:0:a88:85a3::ac1f]:8001` format
         if (isset($input['port']) &&
