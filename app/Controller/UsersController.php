@@ -4017,16 +4017,21 @@ class UsersController extends AppController
 
     public function admin_destroy($id = null)
     {
-        $conditionFields = ['id', 'email'];
         $params = $this->IndexFilter->harvestParameters(['id', 'email']);
         if (!empty($id)) {
             $params['id'] = $id;
         }
         $conditions = [];
-        foreach ($conditionFields as $conditionField) {
-            if (!empty($params[$conditionField])) {
-                $conditions[$conditionField . ' LIKE'] = $params[$conditionField];
+        if (!empty($params['id'])) {
+            foreach ((array)$params['id'] as $userId) {
+                if (!ctype_digit((string)$userId)) {
+                    throw new NotFoundException(__('Invalid user.'));
+                }
             }
+            $conditions['User.id'] = $params['id'];
+        }
+        if (!empty($params['email'])) {
+            $conditions['User.email LIKE'] = $params['email'];
         }
         if (!empty($conditions)) {
             $userIds = $this->User->find('list', [
