@@ -474,6 +474,9 @@ class EventsController extends AppController
                     $eventidConditions = array();
                     foreach ($pieces as $piece) {
                         $piece = trim($piece);
+                        if ($piece === '') {
+                            continue;
+                        }
                         if ($piece[0] === '!') {
                             if (strlen($piece) === 37) {
                                 $eventidConditions['NOT']['uuid'][] = substr($piece, 1);
@@ -587,6 +590,9 @@ class EventsController extends AppController
                     $pieces = is_array($v) ? $v : explode('|', $v);
                     $test = array();
                     foreach ($pieces as $piece) {
+                        if ($piece === '') {
+                            continue;
+                        }
                         if ($piece[0] === '!') {
                             $piece = substr($piece, 1); // remove `!` char
                             if (is_numeric($piece)) {
@@ -624,6 +630,9 @@ class EventsController extends AppController
                     $pieces = explode('|', $v);
                     $test = array();
                     foreach ($pieces as $piece) {
+                        if ($piece === '') {
+                            continue;
+                        }
                         if ($piece[0] === '!') {
                             $this->paginate['conditions']['AND'][] = array('Event.sharing_group_id !=' => substr($piece, 1));
                         } else {
@@ -670,6 +679,9 @@ class EventsController extends AppController
                     $expectOR = false;
                     $tagRules = [];
                     foreach ($pieces as $piece) {
+                        if ($piece === '') {
+                            continue;
+                        }
                         if ($piece[0] === '!') {
                             if (is_numeric(substr($piece, 1))) {
                                 $conditions = array('Tag.id' => substr($piece, 1));
@@ -844,6 +856,9 @@ class EventsController extends AppController
                     $usersToMatch = array();
                     $positiveQuery = false;
                     foreach ($pieces as $piece) {
+                        if ($piece === '') {
+                            continue;
+                        }
                         if ($piece[0] === '!') {
                             $users = $this->Event->User->find('column', array(
                                 'fields' => array('User.id'),
@@ -889,6 +904,9 @@ class EventsController extends AppController
                     $pieces = is_array($v) ? $v : explode('|', $v);
                     $test = array();
                     foreach ($pieces as $piece) {
+                        if ($piece === '') {
+                            continue;
+                        }
                         if ($filterString != "") {
                             $filterString .= '|';
                         }
