@@ -9057,6 +9057,11 @@ class EventsController extends AppController
             );
         }
         if ($this->request->is('Post')) {
+            $visible = $this->Event->fetchSimpleEvent($this->Auth->user(), $id);
+            if (empty($visible)) {
+                throw new NotFoundException(__('Invalid event.'));
+            }
+            $id = $visible['Event']['id'];
             $message = 'Kafka event publishing not enabled.';
             if (Configure::read('Plugin.Kafka_enable')) {
                 $kafkaEventTopic = Configure::read('Plugin.Kafka_event_notifications_topic');
