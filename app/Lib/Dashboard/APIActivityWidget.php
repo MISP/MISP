@@ -71,7 +71,7 @@ class APIActivityWidget
             $begin = new DateTime(date('Y-m-d', strtotime('first day of last month 00:00:00', time())));
             $end = new DateTime(date('Y-m-d', strtotime('last day of last month 23:59:59', time())));
         } else if (!empty($options['year'])) {
-            $begin = new DateTime(date('Y-m-d', strtotime('first day of this year 00:00:00', time())));
+            $begin = new DateTime(date('Y-m-d', strtotime('first day of january this year 00:00:00', time())));
         } else if (!empty($options['start_date'])) {
             $begin = new DateTime($options['start_date']);
             if (!empty($options['end_date'])) {

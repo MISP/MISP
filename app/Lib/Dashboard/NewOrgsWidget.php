@@ -68,7 +68,7 @@ class NewOrgsWidget
             $end_condition = strtotime('last day of last month 23:59:59', time());
             $this->tableDescription = __('The %d newest organisations created during the previous month', $limit);
         } else if (!empty($options['year'])) {
-            $condition = strtotime('first day of this year 00:00:00', time());
+            $condition = strtotime('first day of january this year 00:00:00', time());
             $this->tableDescription = __('The %d newest organisations created during the current year', $limit);
         } else if (!empty($options['first_half_year'])) {
             $condition =  strtotime('first day of january this year 00:00:00', time());

@@ -60,7 +60,7 @@ class OrgContributionToplistWidget
             $condition = strtotime('first day of previous month 00:00:00', time());
             $end_condition = strtotime('last day of last month 23:59:59', time());
         } else if (!empty($options['year'])) {
-            $condition = strtotime('first day of this year 00:00:00', time());
+            $condition = strtotime('first day of january this year 00:00:00', time());
         } else if (!empty($options['last_half_year'])) {
             $condition =  strtotime('first day of january this year 00:00:00', time());
             $end_condition =  strtotime('last day of june this year 23:59:59', time());
