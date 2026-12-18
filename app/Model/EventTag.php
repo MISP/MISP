@@ -296,7 +296,7 @@ class EventTag extends AppModel
         ];
 
         $eventTags = $db->buildStatement($statement + [
-            'fields' => ['EventTag.tag_id', 'EventTag.event_id'],
+            'fields' => [$db->name('EventTag.tag_id'), $db->name('EventTag.event_id')],
             'table' => $db->fullTableName($this),
             'alias' => 'EventTag',
             'joins' => [$eventJoin + ['conditions' => ['Event.id = EventTag.event_id']]],
@@ -316,7 +316,7 @@ class EventTag extends AppModel
             $attributeJoins[] = ['table' => $Attribute->Object->table, 'alias' => 'Object', 'type' => 'LEFT', 'conditions' => ['Object.id = Attribute.object_id']];
         }
         $attributeTags = $db->buildStatement($statement + [
-            'fields' => ['AttributeTag.tag_id', 'Attribute.event_id'],
+            'fields' => [$db->name('AttributeTag.tag_id'), $db->name('Attribute.event_id')],
             'table' => $db->fullTableName($Attribute->AttributeTag),
             'alias' => 'AttributeTag',
             'joins' => $attributeJoins,

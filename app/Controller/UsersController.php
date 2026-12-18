@@ -2504,7 +2504,8 @@ class UsersController extends AppController
             $month = 12 + $month;
         }
         // Some additional statistics
-        $this_month = strtotime('first day of this month');
+        $this_month = strtotime('first day of this month 00:00:00');
+        $this_month_date = date('Y-m-d H:i:s', $this_month);
         $stats['event_count'] = $this->User->Event->find('count', array('recursive' => -1));
         $stats['event_count_month'] = $this->User->Event->find('count', array('conditions' => array('Event.timestamp >' => $this_month), 'recursive' => -1));
 
@@ -2522,9 +2523,9 @@ class UsersController extends AppController
         $stats['analyst_data_count'] = $this->Note->find('count', array('recursive' => -1)) +
             $this->Opinion->find('count', array('recursive' => -1)) +
             $this->Relationship->find('count', array('recursive' => -1));
-        $stats['analyst_data_count_month'] = $this->Note->find('count', array('conditions' => array('Note.modified >' => $this_month), 'recursive' => -1)) +
-            $this->Opinion->find('count', array('conditions' => array('Opinion.modified >' => $this_month), 'recursive' => -1)) +
-            $this->Relationship->find('count', array('conditions' => array('Relationship.modified >' => $this_month), 'recursive' => -1));
+        $stats['analyst_data_count_month'] = $this->Note->find('count', array('conditions' => array('Note.modified >' => $this_month_date), 'recursive' => -1)) +
+            $this->Opinion->find('count', array('conditions' => array('Opinion.modified >' => $this_month_date), 'recursive' => -1)) +
+            $this->Relationship->find('count', array('conditions' => array('Relationship.modified >' => $this_month_date), 'recursive' => -1));
 
         $stats['eventreport_count'] = $this->User->Event->EventReport->find('count', array('conditions' => array('EventReport.deleted' => 0), 'recursive' => -1));
         $stats['eventreport_count_month'] = $this->User->Event->EventReport->find('count', array('conditions' => array('EventReport.timestamp >' => $this_month, 'EventReport.deleted' => 0), 'recursive' => -1));
@@ -2638,21 +2639,25 @@ class UsersController extends AppController
             'group' => 'User.org_id',
             'conditions' => array('User.org_id' => array_keys($orgs)),
             'recursive' => -1,
-            'fields' => array('org_id', 'count(*)')
+            'fields' => array('org_id', 'COUNT(*) AS user_count')
         ));
         foreach ($users as $user) {
-            $orgs[$user['User']['org_id']]['userCount'] = $user[0]['count(*)'];
+            $orgs[$user['User']['org_id']]['userCount'] = $user[0]['user_count'];
         }
         unset($users);
         $events = $this->User->Event->find('all', array(
             'group' => 'Event.orgc_id',
             'conditions' => array('Event.orgc_id' => array_keys($orgs)),
             'recursive' => -1,
-            'fields' => array('Event.orgc_id', 'count(*)', 'sum(Event.attribute_count) as attributeCount')
+            'fields' => array(
+                'Event.orgc_id',
+                'COUNT(*) AS event_count',
+                'SUM(Event.attribute_count) AS attribute_count',
+            ),
         ));
         foreach ($events as $event) {
-            $orgs[$event['Event']['orgc_id']]['eventCount'] = $event[0]['count(*)'];
-            $orgs[$event['Event']['orgc_id']]['attributeCount'] = $event[0]['attributeCount'];
+            $orgs[$event['Event']['orgc_id']]['eventCount'] = $event[0]['event_count'];
+            $orgs[$event['Event']['orgc_id']]['attributeCount'] = $event[0]['attribute_count'];
             $orgs[$event['Event']['orgc_id']]['orgActivity'] = $this->User->getOrgActivity($event['Event']['orgc_id'], array('event_timestamp' => '365d'));
         }
         unset($events);
