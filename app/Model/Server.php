@@ -3155,13 +3155,6 @@ class Server extends AppModel
             return false;
         }
         $safeConfigChanges = empty(Configure::read('MISP.server_settings_skip_backup_rotate'));
-        if ($safeConfigChanges) {
-            $backupFilePath = APP . 'Config' . DS . 'config.backup.php';
-            // Create current config file backup
-            if (!copy($configFilePath, $backupFilePath)) {
-                throw new Exception("Could not create config backup `$backupFilePath`.");
-            }
-        }
 
         $settingObject = $this->getSettingData($setting, false);
         if ($settingObject) {
@@ -3199,21 +3192,17 @@ class Server extends AppModel
                 $this->loadLog()->createLogEntry('SYSTEM', 'error', 'Server', 0, 'Error: Could not create temp config file.');
                 return false;
             }
+            if (FileAccessTool::readFromFile($tmpFile) !== $settingsString) {
+                FileAccessTool::deleteFile($tmpFile);
+                $this->loadLog()->createLogEntry('SYSTEM', 'error', 'Server', 0, 'Error: The temp config file did not read back as written, config file left unchanged.');
+                return false;
+            }
             if (!rename($tmpFile, $configFilePath)) {
                 FileAccessTool::deleteFile($tmpFile);
                 throw new Exception("Could not rename `$tmpFile` to config file `$configFilePath`.");
             }
             $this->opcacheResetConfig();
             chmod($configFilePath, octdec($previous_file_perm));
-            $config_saved = FileAccessTool::readFromFile($configFilePath);
-            // if the saved config file is empty, restore the backup.
-            if (strlen($config_saved) < 20) {
-                rename($backupFilePath, $configFilePath);
-                $this->loadLog()->createLogEntry('SYSTEM', 'error', 'Server', 0, 'Error: Something went wrong saving the config file, reverted to backup file.');
-                return false;
-            } else {
-                FileAccessTool::deleteFile($backupFilePath);
-            }
         } else {
             FileAccessTool::writeToFile($configFilePath, $settingsString);
             $this->opcacheResetConfig();
