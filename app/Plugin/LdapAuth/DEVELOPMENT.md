@@ -478,6 +478,22 @@ unset_keys '["LdapAuth.ldapHeaderAuthProxyAddrVariable"]'
 docker compose up -d misp-nginx    # real_ip off again
 ```
 
+misp-docker versions that map `LDAPAUTH_LDAPHEADERAUTHPROXYADDRVARIABLE` can
+set it from `.env` instead of `modify`:
+
+```sh
+LDAPAUTH_LDAPHEADERAUTHPROXYADDRVARIABLE="REALIP_REMOTE_ADDR"
+```
+
+Then `docker compose up -d misp-core`. Mind the two ways this differs from
+`modify` when switching scenarios:
+
+* While the variable is set, every start of misp-core writes the key again,
+  so `unset_keys` only lasts until the next restart.
+* Removing the variable does not remove the key: an unset variable leaves
+  `config.php` alone. Run `unset_keys` as well, or the key stays, and the
+  test suite inherits it.
+
 ## 9. Running the test suite
 
 `tests/ldapauth` drives this environment end to end; its README has the
