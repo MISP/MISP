@@ -53,6 +53,7 @@ class LdapAuthenticate extends BaseAuthenticate
             'ldapRoleField' => Configure::read('LdapAuth.ldapRoleField') ?? null,
             'ldapRoleGroupMapping' => Configure::read('LdapAuth.ldapRoleGroupMapping') ?? null,
             'updateUser' => Configure::read('LdapAuth.updateUser') ?? true,
+            'unblock' => Configure::read('LdapAuth.unblock') ?? false,
             'debug' => Configure::read('LdapAuth.debug') ?? false,
             'ldapTlsRequireCert' => Configure::read('LdapAuth.ldapTlsRequireCert') ?? LDAP_OPT_X_TLS_DEMAND,
             'ldapTlsCustomCaCert' => Configure::read('LdapAuth.ldapTlsCustomCaCert') ?? false,
@@ -118,12 +119,13 @@ class LdapAuthenticate extends BaseAuthenticate
         ldap_set_option($ldapconn, LDAP_OPT_PROTOCOL_VERSION, self::$conf['ldapProtocol']);
         ldap_set_option($ldapconn, LDAP_OPT_REFERRALS, self::$conf['ldapAllowReferrals']);
 
-        if (self::$conf['starttls'] == true) {
-            # Default is false, sine STARTTLS support is a new feature
-            # Ignored on ldaps://, but can trigger problems for orgs
-            # using unencrypted LDAP. Loose comparison allows users to
-            # use # true / 1 / etc.
-            ldap_start_tls($ldapconn);
+        // Loose comparison: true / 1 / etc. ldaps:// already runs TLS.
+        if (self::$conf['starttls'] == true && stripos(ltrim(self::$conf['ldapServer']), 'ldaps://') !== 0) {
+            // A refused StartTLS leaves the connection in clear: never bind on it
+            if (!ldap_start_tls($ldapconn)) {
+                CakeLog::error("[LdapAuth] StartTLS failed: " . ldap_error($ldapconn));
+                throw new UnauthorizedException(__('User could not be authenticated by LDAP.'));
+            }
         }
 
         return $ldapconn;
@@ -879,10 +881,17 @@ class LdapAuthenticate extends BaseAuthenticate
             $user['email'] = $mispUsername;
             $user['org_id'] = $orgId;
             $user['role_id'] = $roleId;
-            # Reenable user in case it has been disabled
-            $user['disabled'] = 0;
+            $disabled = !empty($user['disabled']);
+            if ($disabled && self::$conf['unblock']) {
+                $user['disabled'] = 0;
+            }
 
             $userModel->save($user, false);
+
+            if ($disabled && !self::$conf['unblock']) {
+                CakeLog::error("[LdapAuth] User is disabled in MISP, refusing login.");
+                throw new UnauthorizedException(__('User could not be authenticated by LDAP.'));
+            }
         }
 
         return $this->_findUser(

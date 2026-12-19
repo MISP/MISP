@@ -44,7 +44,7 @@ class GalaxyElementsController extends AppController
         $this->set('elements', $elements);
         $this->set('clusterId', $clusterId);
         $this->set('context', $filters['context']);
-        $this->set('passedArgs', json_encode([
+        $this->set('passedArgs', JsonTool::encodeForScript([
             'context' => $filters['context'],
             'searchall' => isset($filters['searchall']) ? $filters['searchall'] : ''
         ]));
@@ -107,12 +107,14 @@ class GalaxyElementsController extends AppController
                 if (empty($element)) {
                     continue;
                 }
+                $elementId = (int)$element['GalaxyElement']['id'];
                 $clusterId = $element['GalaxyElement']['galaxy_cluster_id'];
                 $cluster = $this->GalaxyElement->GalaxyCluster->fetchIfAuthorized($this->Auth->user(), $clusterId, array('edit'), false, false);
                 if (empty($cluster) || (isset($cluster['authorized']) && $cluster['authorized'] === false)) {
                     continue;
                 }
-                if ($this->GalaxyElement->delete($eid)) {
+                // Delete the row that was authorised, never the posted value.
+                if ($this->GalaxyElement->delete($elementId)) {
                     $successes++;
                     $clustersToBump[$clusterId] = $cluster;
                 }
@@ -154,14 +156,21 @@ class GalaxyElementsController extends AppController
         } else {
             return [];
         }
-        if (is_array($raw)) {
-            return $raw;
+        if (!is_array($raw)) {
+            $raw = is_numeric($raw) ? [$raw] : json_decode(htmlspecialchars_decode(urldecode($raw)), true);
+            if (!is_array($raw)) {
+                return [];
+            }
         }
-        if (is_numeric($raw)) {
-            return [$raw];
+        $ids = [];
+        foreach ($raw as $entry) {
+            $entry = is_int($entry) ? (string)$entry : $entry;
+            if (!is_string($entry) || !ctype_digit($entry)) {
+                throw new BadRequestException(__('Galaxy element ids must be integers.'));
+            }
+            $ids[] = (int)$entry;
         }
-        $decoded = json_decode(htmlspecialchars_decode(urldecode($raw)), true);
-        return is_array($decoded) ? $decoded : [];
+        return $ids;
     }
 
     public function flattenJson($clusterId)

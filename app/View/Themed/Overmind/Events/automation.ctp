@@ -25,7 +25,7 @@
             <br />
             <?php echo __('You can use the <a href="' . $baseurl . '/api/rest" class="text-decoration-none">REST client</a> to test your API queries against your MISP and export the resulting tuned queries as curl or python scripts.');?>
             <br />
-            <?php echo __('You can view the <a href="' . $baseurl . '/automation/1" class="text-decoration-none">old MISP automation page</a>.');?>
+            <?php echo __('You can view the <a href="' . $baseurl . '/events/automation/1" class="text-decoration-none">old MISP automation page</a>.');?>
         </p>
     </div>
 
@@ -378,6 +378,24 @@
                                 <li class="list-group-item">
                                     <span class="fw-bold text-primary">headerless</span>: 
                                     <?php echo __('The CSV created when this setting is set to true will not contain the header row.'); ?>
+                                </li>
+                            </ul>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="accordion-item">
+                    <h2 class="accordion-header">
+                        <button class="accordion-button collapsed" data-bs-toggle="collapse" data-bs-target="#nids">
+                            Snort and Suricata specific parameters for the restSearch APIs
+                        </button>
+                    </h2>
+                    <div id="nids" class="accordion-collapse collapse">
+                        <div class="accordion-body">
+                            <ul class="list-group list-group-flush">
+                                <li class="list-group-item">
+                                    <span class="fw-bold text-primary">exclude_crafted</span>:
+                                    <?php echo __('Snort and Suricata only, leave out the rules contributors wrote themselves (snort attributes) and keep only the rules MISP generates from indicators.'); ?>
                                 </li>
                             </ul>
                         </div>

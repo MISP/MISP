@@ -219,7 +219,9 @@ class User extends AppModel
             'finderQuery' => '',
             'counterQuery' => ''
         ),
-        'UserSetting',
+        'UserSetting' => array(
+            'dependent' => true
+        ),
         'UserLoginProfile'
         // 'AuthKey' - readd once the initial update storm is over
     );
@@ -274,14 +276,28 @@ class User extends AppModel
         return !empty(Configure::read('Security.disclose_user_emails'));
     }
 
+    /**
+     * External backends find an account by its e-mail (or `sub`) on login and
+     * may rewrite its org and role, so only site admins may pre-bind one.
+     *
+     * @return bool
+     */
+    public static function externalAuthEnabled()
+    {
+        return !empty(Configure::read('Security.auth')) ||
+            Configure::read('ApacheSecureAuth.apacheEnv') ||
+            Configure::read('Plugin.CustomAuth_enable');
+    }
+
     public function __construct($id = false, $table = null, $ds = null)
     {
         parent::__construct($id, $table, $ds);
 
         // bind AuthKey just when authkey table already exists. This is important for updating from old versions
         if (in_array('auth_keys', $this->getDataSource()->listSources(), true)) {
+            // dependent: a deleted user's keys would otherwise pass to a user given its id again
             $this->bindModel([
-                'hasMany' => ['AuthKey']
+                'hasMany' => ['AuthKey' => ['dependent' => true]]
             ], false);
         }
     }
@@ -652,7 +668,7 @@ class User extends AppModel
             return true;
         } catch (Exception $e) {
             if ($e->getPrevious()) {
-                return $e->getMessage() . ": " . $e->getPrevious()->getMessage();
+                return $e->getMessage() . " " . $e->getPrevious()->getMessage();
             }
 
             return $e->getMessage();
@@ -1496,11 +1512,7 @@ class User extends AppModel
         $sparklineData = array();
         foreach ($events as $event) {
             $date = date("Y-m-d", $event['Event']['timestamp']);
-            if (!isset($sparklineData[$event['Event']['attribute_count']][$date])) {
-                $sparklineData[$date] = $event['Event']['attribute_count'];
-            } else {
-                $sparklineData[$date] += $event['Event']['attribute_count'];
-            }
+            $sparklineData[$date] = ($sparklineData[$date] ?? 0) + (int)$event['Event']['attribute_count'];
         }
 
         // get first and last timestamp
@@ -2200,7 +2212,7 @@ class User extends AppModel
      * @return bool
      * @throws RedisException
      */
-    public function checkForSessionDestruction($id, $sessionCreationTimestamp)
+    public function checkForSessionDestruction($id, $sessionCreationTimestamp, $sessionId = null)
     {
         try {
             $redis = RedisTool::init();
@@ -2208,14 +2220,15 @@ class User extends AppModel
             return false;
         }
 
-        list($cutoff, $allcutoff) = $redis->mGet(['misp:session_destroy:' . $id, 'misp:session_destroy:all']);
-        if (
-            empty($cutoff) ||
-            (
-                !empty($allcutoff) &&
-                $allcutoff < $cutoff
-            )
-        ) {
+        list($cutoff, $allcutoff, $revoked) = $redis->mGet([
+            'misp:session_destroy:' . $id,
+            'misp:session_destroy:all',
+            'misp:session_revoked:' . $sessionId,
+        ]);
+        if (!empty($sessionId) && !empty($revoked)) {
+            return true;
+        }
+        if (empty($cutoff) || (!empty($allcutoff) && $allcutoff > $cutoff)) {
             $cutoff = $allcutoff;
         }
         if ($cutoff && $sessionCreationTimestamp < $cutoff) {
@@ -2223,6 +2236,37 @@ class User extends AppModel
         }
 
         return false;
+    }
+
+    /**
+     * Web sessions of $userId ('all': every user) created before $timestamp
+     * end at their next request.
+     *
+     * @param int|string $userId
+     * @param int $timestamp
+     * @throws Exception when Redis is unavailable
+     */
+    public function setSessionDestroyCutoff($userId, $timestamp)
+    {
+        RedisTool::init()->set('misp:session_destroy:' . $userId, $timestamp);
+    }
+
+    /**
+     * Without session locking, a request still running at logout writes the
+     * old session back; the marker ends it at its next request.
+     */
+    public function revokeSession($sessionId)
+    {
+        if (empty($sessionId)) {
+            return;
+        }
+        try {
+            $redis = RedisTool::init();
+        } catch (Exception $e) {
+            return;
+        }
+        $ttl = (int)ini_get('session.gc_maxlifetime') + 3600;
+        $redis->set('misp:session_revoked:' . $sessionId, 1, ['ex' => $ttl]);
     }
 
     public function forgotRouter($email, $ip)
@@ -2258,6 +2302,31 @@ class User extends AppModel
         }
     }
 
+    /**
+     * MISP.baseurl as saved in the environment, the database or config.php. Not
+     * the runtime value: bootstrap.php fills that from the request's Host header.
+     *
+     * @return string|null
+     */
+    protected function savedBaseurl()
+    {
+        App::uses('EnvSetting', 'Tools');
+        $env = EnvSetting::readSettings();
+        if (!empty($env['MISP.baseurl'])) {
+            return $env['MISP.baseurl'];
+        }
+        if (Configure::read('MISP.system_setting_db')) {
+            $saved = ClassRegistry::init('SystemSetting')->getSettings();
+            if (!empty($saved['MISP.baseurl'])) {
+                return $saved['MISP.baseurl'];
+            }
+        }
+        App::uses('PhpReader', 'Configure');
+        $reader = new PhpReader();
+        $config = $reader->read('config');
+        return isset($config['MISP']['baseurl']) ? $config['MISP']['baseurl'] : null;
+    }
+
     public function forgot($email, $ip)
     {
         $user = $this->find('first', [
@@ -2270,9 +2339,16 @@ class User extends AppModel
         if (empty($user)) {
             return false;
         }
+        $baseurl = Configure::read('MISP.external_baseurl');
+        if (empty($baseurl)) {
+            $baseurl = $this->savedBaseurl();
+        }
+        if (empty($baseurl)) {
+            $this->log('Password reset needs MISP.baseurl or MISP.external_baseurl to be set, no reset mail was sent.', LOG_ERR);
+            return false;
+        }
         $token = RandomTool::random_str(true, 40);
         RedisTool::init()->set('misp:forgot:' . $token, $user['User']['id'], ['nx', 'ex' => 600]);
-        $baseurl = Configure::check('MISP.external_baseurl') ? Configure::read('MISP.external_baseurl') : Configure::read('MISP.baseurl');
         $default_forgot_email = [];
         $default_forgot_email['enc'] = Configure::read('MISP.forgotPasswordText') ? 
             Configure::read('MISP.forgotPasswordText') :

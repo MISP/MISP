@@ -1,5 +1,6 @@
 <?php
 App::uses('Component', 'Controller');
+App::uses('User', 'Model');
 
 class ACLComponent extends Component
 {
@@ -369,8 +370,6 @@ class ACLComponent extends Component
             'cullEmptyEvents' => array(),
             'delegation_index' => array('*'),
             'delete' => array('perm_add'),
-            'deleteNode' => array('*'),
-            'dot' => array(),
             'downloadExport' => array('*'),
             'downloadOpenIOCEvent' => array('*'),
             'edit' => array('perm_add'),
@@ -393,15 +392,13 @@ class ACLComponent extends Component
             'getEventTimeline' => array('*'),
             'getDistributionGraph' => array('*'),
             'getReferenceData' => array('*'),
-            'getReferences' => array('*'),
             'getObjectTemplate' => array('*'),
-            'handleModuleResults' => array('*'),
+            'handleModuleResults' => array('perm_add'),
             'hids' => array('*'),
             'index' => array('*'),
             'importChoice' => array('*'),
             'importEvent' => array('AND' => ['perm_modify', 'theming_enabled']),
-            'importModule' => array('*'),
-            'massDelete' => array(),
+            'importModule' => array('perm_add'),
             'merge' => array('perm_modify'),
             'nids' => array('*'),
             'populate' => array('perm_add'),
@@ -415,11 +412,9 @@ class ACLComponent extends Component
             'pushProposals' => array('perm_sync'),
             'queryEnrichment' => array('perm_add'),
             'recorrelateEvent' => [],
-            'recoverEvent' => array(),
             'removePivot' => array('*'),
             'removeTag' => array('perm_tagger'),
             'reportValidationIssuesEvents' => array(),
-            'restoreDeletedEvents' => array(),
             'restSearch' => array('*'),
             'restSearchExport' => array('*'),
             'runTaxonomyExclusivityCheck' => array('*'),
@@ -428,7 +423,6 @@ class ACLComponent extends Component
             'searchGalaxyClusters' => array('theming_enabled'),
             'stix' => array('*'),
             'stix2' => array('*'),
-            'strposarray' => array(),
             'toggleCorrelation' => array('perm_add'),
             'unprotect' => ['perm_add'],
             'unpublish' => array('perm_modify'),
@@ -444,6 +438,7 @@ class ACLComponent extends Component
             'viewEventReports' => array('theming_enabled'),
             'viewEventTags' => array('theming_enabled'),
             'viewEventGalaxies' => array('theming_enabled'),
+            'viewEventGalaxyMatrices' => array('theming_enabled'),
             'viewEventStats' => array('theming_enabled'),
             'viewAttachments' => array('theming_enabled'),
             'viewEventSightings' => array('theming_enabled'),
@@ -536,7 +531,7 @@ class ACLComponent extends Component
             'restore' => array('perm_galaxy_editor'),
             'restSearch' => array('*'),
             'search' => array('*'),
-            'unpublish' => array('perm_galaxy_editor'),
+            'unpublish' => array('AND' => ['perm_galaxy_editor', 'perm_publish']),
             'updateCluster' => array('perm_galaxy_editor'),
             'view' => array('*'),
             'viewCyCatRelations' => array('*'),
@@ -704,7 +699,7 @@ class ACLComponent extends Component
         ),
         'restClientHistory' => array(
             'delete' => array('not_read_only_authkey'),
-            'index' => array('*')
+            'index' => array('not_read_only_authkey')
         ),
         'roles' => array(
             'admin_add' => array(),
@@ -1037,6 +1032,7 @@ class ACLComponent extends Component
             'toggleEnable' => ['AND'=> ['perm_warninglist', 'theming_enabled']],
             'update' => array(),
             'view' => array('*'),
+            'viewEntries' => ['theming_enabled'],
             'edit' => ['perm_warninglist'],
             'add' => ['perm_warninglist'],
             'export' => ['*'],
@@ -1123,8 +1119,14 @@ class ACLComponent extends Component
             return true;
         };
         $this->dynamicChecks['add_user_enabled'] = function (array $user) {
-            if (Configure::read('MISP.disable_user_add') && !$user['Role']['perm_site_admin']) {
+            if (!empty($user['Role']['perm_site_admin'])) {
+                return true;
+            }
+            if (Configure::read('MISP.disable_user_add')) {
                 throw new ForbiddenException('Adding users has been disabled on this instance.');
+            }
+            if (User::externalAuthEnabled()) {
+                throw new ForbiddenException('Only site admins can add users while external authentication is configured.');
             }
             return true;
         };
@@ -1166,6 +1168,9 @@ class ACLComponent extends Component
         if ($user['Role']['perm_site_admin']) {
             return true;
         }
+        if ($this->isProtectedFromSyncUser($user, $event)) {
+            return false;
+        }
         if ($user['Role']['perm_modify_org'] && $event['Event']['orgc_id'] == $user['org_id']) {
             return true;
         }
@@ -1173,6 +1178,17 @@ class ACLComponent extends Component
             return true;
         }
         return false;
+    }
+
+    /**
+     * @param array $user
+     * @param array $event
+     * @return bool
+     * @see Event::isProtectedFromSyncUser()
+     */
+    private function isProtectedFromSyncUser(array $user, array $event)
+    {
+        return ClassRegistry::init('Event')->isProtectedFromSyncUser($user, $event);
     }
 
     /**
@@ -1190,6 +1206,9 @@ class ACLComponent extends Component
         if ($user['Role']['perm_site_admin']) {
             return true;
         }
+        if ($this->isProtectedFromSyncUser($user, $event)) {
+            return false;
+        }
         if ($user['Role']['perm_publish'] && $event['Event']['orgc_id'] == $user['org_id']) {
             return true;
         }
@@ -1198,6 +1217,8 @@ class ACLComponent extends Component
 
     /**
      * Returns true if user can add or remove tags for given event.
+     * The host org may set local tags on whatever is passed here: load the
+     * event or attribute with the user's visibility applied first.
      *
      * @param array $user
      * @param array $event
@@ -1220,7 +1241,11 @@ class ACLComponent extends Component
         if ($this->canModifyEvent($user, $event)) {
             return true; // full access
         }
-        if ($isTagLocal && $this->hostOrgId === (int)$user['org_id']) {
+        if (
+            $isTagLocal &&
+            $this->hostOrgId === (int)$user['org_id'] &&
+            !$this->isProtectedFromSyncUser($user, $event)
+        ) {
             return true;
         }
         return false;

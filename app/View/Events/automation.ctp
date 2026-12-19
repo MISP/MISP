@@ -8,7 +8,7 @@
     To make this functionality available for automated tools an authentication key is used.');?>
     <br /><?php echo __('You can use the <a href="' . $baseurl . '/api/rest">REST client</a> to test your API queries against your MISP and export the resulting tuned queries as curl or python scripts.');?>
     <strong><?php echo __('Make sure you keep your API key secret as it gives access to all of the data that you normally have access to in MISP.');?></strong>
-    <?php echo __('You can view the <a href="' . $baseurl . '/automation/1">old MISP automation page</a>.');?>
+    <?php echo __('You can view the <a href="' . $baseurl . '/events/automation/1">old MISP automation page</a>.');?>
     </p>
     <span>
         <?php
@@ -145,6 +145,10 @@
         <b>requested_attributes</b>: <?php echo __("CSV only, select the fields that you wish to include in the CSV export. By setting event level fields additionally, includeContext is not required to get event metadata.");?><br />
         <b>includeContext</b>: <?php echo __("CSV only, add additional event level data to the export. The additional fields can be added via requested_attributes too with more granularity.");?><br />
         <b>headerless</b>: <?php echo __('The CSV created when this setting is set to true will not contain the header row.'); ?>
+    </p>
+    <h3><?php echo __('Snort and Suricata specific parameters for the restSearch APIs');?></h3>
+    <p>
+        <b>exclude_crafted</b>: <?php echo __('Snort and Suricata only, leave out the rules contributors wrote themselves (snort attributes) and keep only the rules MISP generates from indicators.'); ?>
     </p>
     <?php
         echo '<h3>' . __('URL parameters') . '</h3>';

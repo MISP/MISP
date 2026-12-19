@@ -1,5 +1,6 @@
 <?php
 App::uses('AppModel', 'Model');
+App::uses('Tag', 'Model');
 App::uses('SyncTool', 'Tools');
 App::uses('MISPElementHTMLFormatterTool', 'Tools');
 App::uses('Folder', 'Utility');
@@ -573,6 +574,13 @@ class EventReport extends AppModel
                 )
             );
         }
+        if (!$user['Role']['perm_sync']) {
+            // soft-deleted reports only for the event owner, as in fetchEvent()
+            $conditions['AND'][] = ['OR' => [
+                'EventReport.deleted' => 0,
+                'Event.org_id' => $user['org_id'],
+            ]];
+        }
         return $conditions;
     }
 
@@ -865,7 +873,10 @@ class EventReport extends AppModel
             return $report;
         } else {
             if (in_array('edit', $authorizations) || in_array('delete', $authorizations)) {
-                $checkResult = $user['Role']['perm_site_admin'] || ($report['Event']['orgc_id'] === $user['org_id']);
+                $checkResult = $user['Role']['perm_site_admin'] || (
+                    $report['Event']['orgc_id'] === $user['org_id'] &&
+                    !$this->Event->isProtectedFromSyncUser($user, $report)
+                );
                 if ($checkResult !== true) {
                     if ($throwErrors) {
                         throw new UnauthorizedException($checkResult);
@@ -1264,10 +1275,9 @@ class EventReport extends AppModel
         if (!is_array($module)) {
             throw new MethodNotAllowedException('The requested module is not available.');
         }
-        if (isset($module['meta']['config'])) {
-            foreach ($module['meta']['config'] as $conf) {
-                $postData['config'][$conf] = Configure::read('Plugin.Enrichment_' . $moduleName . '_' . $conf);
-            }
+        $config = $mispModule->getModuleConfig($module, 'Enrichment', $user);
+        if (!empty($config)) {
+            $postData['config'] = $config;
         }
 
         $result = $mispModule->queryModuleServer($postData, false, 'Enrichment', false, [], true);
@@ -1839,6 +1849,9 @@ class EventReport extends AppModel
 
     public function attachTagsAfterReplacements($user, $replacedContext, $eventId)
     {
+        if (!Tag::userCanAttachTags($user)) {
+            return;
+        }
         $this->EventTag = ClassRegistry::init('EventTag');
         foreach ($replacedContext as $rawText => $tagNames) {
             // Replace with first one until a better strategy is found
@@ -2069,7 +2082,7 @@ class EventReport extends AppModel
         $redis = $this->setupRedisWithException();
         $filenameForNewAlias = $redis->exists(sprintf('%s:%s', self::REDIS_KEY_PICTURE_FILENAME_FROM_ALIAS, $data['alias']));
         if (!empty($filenameForNewAlias)) {
-            $errors[] = _('This alias is already in used');
+            $errors[] = __('This alias is already in use.');
             return $errors;
         }
         $oldAlias = $redis->get(sprintf('%s:%s', self::REDIS_KEY_PICTURE_ALIAS, $data['filename']));

@@ -1,10 +1,10 @@
 #!/usr/bin/env python3
 """
-Integration coverage for the event index mass actions (PRD §9.2–9.3):
+Integration coverage for the event index mass actions:
 bulk tagging via `/events/addTag/selected` and bulk galaxy cluster
 attachment via `/galaxies/attachMultipleClusters/selected/event`.
 
-Focus: the D6 global→local downgrade matrix and its security boundary —
+Focus: the global→local downgrade matrix and its security boundary —
  - owner-org tagger, global preference  -> global rows, unpublish
  - host-org tagger, global preference   -> local rows (downgraded),
                                             events stay published
@@ -18,7 +18,7 @@ Focus: the D6 global→local downgrade matrix and its security boundary —
 Events are created with distribution 1 (community) so they are visible
 to the host-org user: attachMultipleClusters resolves events through an
 ACL-checked fetch (invisible events count as failed), while addTag uses
-a raw find — a pre-existing asymmetry, see the progress tracker.
+a raw find — a pre-existing asymmetry.
 
 Usage:
     HOST=localhost:5007 AUTH=<site-admin-key> python3 testlive_event_mass_actions.py -v
@@ -207,7 +207,7 @@ class TestEventMassActions(unittest.TestCase):
             self.assertEqual(expected_local, bool(tags[tag_name]['local']),
                              f"wrong local flag on event {event['id']}")
 
-    # --- §9.2 bulk tag ------------------------------------------------
+    # --- bulk tag ------------------------------------------------
 
     def test_tag_own_org_global(self):
         events = self._create_events(3, publish=True)
@@ -305,7 +305,7 @@ class TestEventMassActions(unittest.TestCase):
         self.assertFalse(response['saved'])
         self.assertEqual('Nothing to add.', response['errors'])
 
-    # --- §9.3 bulk clusters --------------------------------------------
+    # --- bulk clusters --------------------------------------------
 
     def test_cluster_own_org_global(self):
         events = self._create_events(3, publish=True)
@@ -403,6 +403,86 @@ class TestEventMassActions(unittest.TestCase):
                         check_errors=False)
         self.assertFalse(response['saved'])
         self.assertEqual('Nothing to add.', response['errors'])
+
+
+class TestAttributeClusterAttach(unittest.TestCase):
+    """Attaching clusters to attributes through the attribute mass edit and with mirroring on the event."""
+
+    MIRROR = 'MISP.enable_clusters_mirroring_from_attributes_to_event'
+
+    @classmethod
+    def setUpClass(cls):
+        warnings.simplefilter("ignore", ResourceWarning)
+        cls.admin = PyMISP(url, key)
+        assert cls.admin._current_role.perm_site_admin
+        cls.events = []
+        cls.org = MISPOrganisation()
+        cls.org.name = 'massactions attribute clusters ' + random()
+        cls.org = check_response(cls.admin.add_organisation(cls.org, pythonify=True))
+        user = MISPUser()
+        user.email = f'massactions.attr.{random()}@user.local'
+        user.org_id = cls.org.id
+        user.role_id = 2  # org admin: perm_tagger + perm_modify, not site admin
+        cls.user = check_response(cls.admin.add_user(user, pythonify=True))
+        authkey = send(cls.admin, 'POST', f'authKeys/add/{cls.user.id}')['AuthKey']['authkey_raw']
+        cls.api = PyMISP(url, authkey)
+        found = send(cls.admin, 'POST', 'galaxy_clusters/restSearch', {'default': 1, 'limit': 10})
+        if isinstance(found, dict):
+            found = found.get('response', [])
+        cls.cluster = None
+        for entry in found:
+            cluster = entry['GalaxyCluster']
+            galaxy = send(cls.admin, 'GET', f"galaxies/view/{cluster['galaxy_id']}")['Galaxy']
+            if not galaxy.get('local_only'):
+                cls.cluster = cluster
+                break
+        assert cls.cluster, 'instance needs a default cluster from a non-local_only galaxy'
+        cls.mirror_before = cls.admin.get_server_setting(cls.MIRROR)['value']
+
+    @classmethod
+    def tearDownClass(cls):
+        cls.admin.set_server_setting(cls.MIRROR, cls.mirror_before, force=True)
+        for event_id in cls.events:
+            send(cls.admin, 'POST', f'events/delete/{event_id}', check_errors=False)
+        cls.admin.delete_user(cls.user)
+        cls.admin.delete_organisation(cls.org)
+
+    def _event_with_attributes(self, count: int) -> dict:
+        event = send(self.api, 'POST', 'events/add', {
+            'info': 'massactions attribute clusters ' + random(), 'distribution': 0,
+            'analysis': 0, 'threat_level_id': 4,
+            'Attribute': [{'type': 'ip-dst', 'category': 'Network activity',
+                           'value': f'198.51.100.{n + 1}'} for n in range(count)]})['Event']
+        self.events.append(event['id'])
+        return event
+
+    def _tag_names(self, path: str, key_name: str) -> set:
+        return {tag['name'] for tag in send(self.admin, 'GET', path)[key_name].get('Tag', [])}
+
+    def test_mass_edit_adds_cluster(self):
+        event = self._event_with_attributes(2)
+        attribute_ids = [int(a['id']) for a in event['Attribute']]
+        response = send(self.api, 'POST', f"attributes/editSelected/{event['id']}", {'Attribute': {
+            'attribute_ids': json.dumps(attribute_ids), 'to_ids': 2, 'distribution': 6, 'comment': '',
+            'disable_correlation': 2, 'tags_ids_remove': '[]', 'tags_ids_add': '[]',
+            'clusters_ids_remove': '[]', 'clusters_ids_add': json.dumps([int(self.cluster['id'])])}},
+            check_errors=False)
+        self.assertTrue(response.get('saved'), response)
+        for attribute_id in attribute_ids:
+            self.assertIn(self.cluster['tag_name'],
+                          self._tag_names(f'attributes/view/{attribute_id}', 'Attribute'))
+
+    def test_attach_to_attribute_mirrors_on_event(self):
+        check_response(self.admin.set_server_setting(self.MIRROR, True, force=True))
+        event = self._event_with_attributes(1)
+        attribute_id = int(event['Attribute'][0]['id'])
+        # Without the ajax header the action redirects, so the effect is checked instead of the reply
+        send(self.api, 'POST', f'galaxies/attachMultipleClusters/{attribute_id}/attribute',
+             {'Galaxy': {'target_ids': json.dumps([int(self.cluster['id'])]), 'mirror_on_event': 1}},
+             check_errors=False)
+        self.assertIn(self.cluster['tag_name'],
+                      self._tag_names(f'attributes/view/{attribute_id}', 'Attribute'))
+        self.assertIn(self.cluster['tag_name'], self._tag_names(f"events/view/{event['id']}", 'Event'))
 
 
 if __name__ == '__main__':

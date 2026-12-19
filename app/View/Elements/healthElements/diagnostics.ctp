@@ -12,6 +12,17 @@ $humanReadableFilesize = function ($bytes, $dec = 2) {
     </div>
     <?php endif; ?>
     <h3><?= __('MISP version');?></h3>
+    <div class="alert alert-info">
+        <p>
+            <b><?= __('MISP 3.0 is finally here - the largest leap in capabilities and usability in a decade.') ?></b>
+            <?= sprintf(
+                '<a href="%s" target="_blank" rel="noopener noreferrer">%s</a>.',
+                'https://www.misp-project.org/2026/12/10/misp.3.0.0.released.html/',
+                __('Read the release announcement')
+            ) ?>
+        </p>
+        <p style="margin-bottom:0"><?= __('MISP 2.5 remains supported: it receives regular updates until 10 June 2027 and security fixes until 10 December 2027. You can stay on 2.5, but keep it up to date: the version check below compares this instance with the latest 2.5 release, and Update MISP pulls the latest version of the branch this instance is on.') ?></p>
+    </div>
     <p><?php
         echo __('Every version of MISP includes a JSON file with the current version.') . " ";
         if (Configure::read('MISP.online_version_check') || !Configure::check('MISP.online_version_check')) {
@@ -24,7 +35,7 @@ $humanReadableFilesize = function ($bytes, $dec = 2) {
     <div class="diagnostics-box" style="width:100%">
         <?php
             if (!empty($version['new_major'])) {
-                echo '<span class="bold">' . __('A new major MISP release is available') . '</span>... <span class="blue bold">' . h($version['new_major']) . '</span> <span>Keep in mind that major versions require manual intervention, check out the <a href="https://github.com/MISP/MISP/releases/tag/v2.5.0">release</a>\'s instructions.</span><br />';
+                echo '<span class="bold">' . __('A new major MISP release is available') . '</span>... <span class="blue bold">' . h(sprintf('v%s.0', $version['new_major'])) . '</span> <span>Keep in mind that major versions require manual intervention, check out the <a href="https://www.misp-project.org/2026/12/10/misp.3.0.0.released.html/">release</a>\'s instructions.</span><br />';
             } else if (!empty($version['new_minor'])) {
                 echo '<span class="bold">' . __('A new major MISP release is available') . '</span>... <span class="blue bold">' . h($version['new_minor']) . '</span> <span>Keep in mind that major versions require manual intervention, check out the <a href="https://github.com/MISP/MISP/releases/tag/v2.5.0">release</a>\'s instructions.</span><br />';
             }
@@ -566,7 +577,15 @@ $humanReadableFilesize = function ($bytes, $dec = 2) {
         if($sessionStatus['handler'] === 'database'){
             echo sprintf('<br><span style="color:%s;">%s: %s</span>',$colour, __('Expired sessions'), $sessionStatus['expired_count']);
             if ($sessionStatus['error_code'] === 1){
-                echo sprintf('<br><a href="<?php echo $baseurl;?>/servers/purgeSessions"><span class="btn btn-inverse" style="padding-top:1px;padding-bottom:1px;">%s</span></a>', __('Purge sessions'));
+                echo '<br>' . $this->Form->postLink(
+                    sprintf(
+                        '<span class="btn btn-inverse" style="%s">%s</span>',
+                        'padding-top:1px;padding-bottom:1px;',
+                        __('Purge sessions')
+                    ),
+                    $baseurl . '/servers/purgeSessions',
+                    array('escape' => false)
+                );
             }
         }
     ?>
@@ -616,9 +635,6 @@ $humanReadableFilesize = function ($bytes, $dec = 2) {
         <?php echo __('Non existing attachments referenced in Database');?>…<span id="orphanedFileCount"><span style="color:orange;"><?php echo __('Run the test below');?></span></span>
     </div><br>
     <span class="btn btn-inverse" role="button" tabindex="0" aria-label="<?php echo __('Check bad link on attachments');?>" title="<?php echo __('Check bad link on attachments');?>" style="padding-top:1px;padding-bottom:1px;" onClick="checkAttachments();"><?php echo __('Check bad link on attachments');?></span>
-    <h3><?php echo __('Recover deleted events'); ?></h3>
-    <p><?php echo __('Due to a bug introduced after 2.4.129, users could occasionally accidentally and unknowingly trigger event deletions. Use the tool below to display any events deleted during the timeframe when the bug was active and optionally recover individual events if you believe they were removed in error.')?></p>
-    <span class="btn btn-inverse" role="button" tabindex="0" aria-label="<?php echo __('Recover deleted events');?>" title="<?php echo __('Recover deleted events');?>" style="padding-top:1px;padding-bottom:1px;" onClick="location.href = '<?php echo $baseurl; ?>/events/restoreDeletedEvents';"><?php echo __('Recover deleted events');?></span>
 </div>
 
 <?php if (Configure::read('MISP.self_update') || !Configure::check('MISP.self_update')): ?>

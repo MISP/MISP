@@ -67,6 +67,7 @@ class EventTemplateImporter
         }
 
         $eventTemplate = ClassRegistry::init('EventTemplate');
+        $definition = $eventTemplate->withoutSharingGroup($definition);
         $existing = null;
         if (!empty($template['uuid'])) {
             $existing = $eventTemplate->find('first', array(
@@ -99,6 +100,11 @@ class EventTemplateImporter
         } else {
             $libraryManaged = 0;
         }
+        // Only site admins may mint library-managed rows; the library
+        // install/update paths in EventTemplate do not go through here.
+        if (empty($user['Role']['perm_site_admin'])) {
+            $libraryManaged = 0;
+        }
 
         $row = array(
             'name' => (string)$template['name'],
@@ -110,7 +116,7 @@ class EventTemplateImporter
         );
 
         if (!empty($existing) && $mode === 'overwrite') {
-            if ($user['org_id'] !== (int)$existing['EventTemplate']['org_id'] && !$user['Role']['perm_site_admin']) {
+            if ((int)$user['org_id'] !== (int)$existing['EventTemplate']['org_id'] && !$user['Role']['perm_site_admin']) {
                 throw new MethodNotAllowedException('Cannot overwrite template owned by another org.');
              }
             $eventTemplate->id = (int)$existing['EventTemplate']['id'];

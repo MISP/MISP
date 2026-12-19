@@ -196,12 +196,6 @@ class JSONConverterTool
      */
     public static function convertToTmpFile(array $event, TmpFileTool $tmpFile, $prettyPrint = false)
     {
-        if (function_exists('simdjson_encode_to_stream')) {
-            $converted = self::convert($event, false, true);
-            simdjson_encode_to_stream($converted, $tmpFile->resource(), $prettyPrint ? SIMDJSON_PRETTY_PRINT : 0);
-            return;
-        }
-
         if ($prettyPrint) {
             $tmpFile->write(self::convert($event));
         } else {
@@ -227,7 +221,7 @@ class JSONConverterTool
                 }
                 unset($attributes[$key]['AttributeTag']);
             }
-            if (isset($tempSightings[$attribute['id']])) {
+            if (isset($attribute['id'], $tempSightings[$attribute['id']])) {
                 $attributes[$key]['Sighting'] = $tempSightings[$attribute['id']];
             }
         }

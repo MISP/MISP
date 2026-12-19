@@ -505,16 +505,19 @@ class TagCollectionsController extends AppController
             }
             $tagConditions = $this->TagCollection->TagCollectionTag->Tag->createConditions($this->Auth->user());
             if (!is_numeric($tag_id)) {
-                $tag_ids = json_decode($tag_id);
-                $tag_lookups = array();
-                foreach ($tag_ids as $temp) {
-                    if (is_numeric($temp)) {
-                        $tag_lookups['OR']['Tag.id'][] = $temp;
-                    } else {
-                        $tag_lookups['OR'][] = array('LOWER(Tag.name) LIKE' => strtolower(trim($temp)));
+                $tag_ids = json_decode($tag_id, true);
+                if (is_array($tag_ids) && !empty($tag_ids)) { // can decode json
+                    $tag_lookups = array();
+                    foreach ($tag_ids as $temp) {
+                        if (!is_string($temp) && !is_int($temp)) {
+                            return new CakeResponse(array('body'=> json_encode(array('saved' => false, 'errors' => 'Invalid Tag.')), 'status'=>200, 'type' => 'json'));
+                        }
+                        if (is_numeric($temp)) {
+                            $tag_lookups['OR']['Tag.id'][] = $temp;
+                        } else {
+                            $tag_lookups['OR'][] = array('LOWER(Tag.name) LIKE' => strtolower(trim($temp)));
+                        }
                     }
-                }
-                if ($tag_ids !== null && is_array($tag_ids)) { // can decode json
                     $tag_ids = $this->TagCollection->TagCollectionTag->Tag->find('list', array(
                         'conditions' => array(
                             'AND' => array(

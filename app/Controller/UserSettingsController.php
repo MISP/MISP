@@ -131,9 +131,13 @@ class UserSettingsController extends AppController
                 );
             }
         }
-        // Do not show internal settings
         if (!$this->_isSiteAdmin()) {
+            // Do not show internal settings, nor anyone else's module credentials
             $conditions['AND'][] = ['NOT' => ['UserSetting.setting' => $this->UserSetting->getInternalSettingNames()]];
+            $conditions['AND'][] = ['OR' => [
+                'UserSetting.setting !=' => 'module_api_keys',
+                'UserSetting.user_id' => $this->Auth->user('id'),
+            ]];
         }
 
         if ($this->_isRest()) {
@@ -221,9 +225,10 @@ class UserSettingsController extends AppController
                 'conditions' => array(
                     'UserSetting.user_id' => $user_id,
                     'UserSetting.setting' => $setting
-                )
+                ),
+                'contain' => array('User.id', 'User.org_id')
             ));
-            if (!empty($current_setting)) {
+            if (!empty($current_setting) && $this->UserSetting->checkAccess($this->Auth->user(), $current_setting)) {
                 $this->set('current_setting', $current_setting['UserSetting']['value']);
             }
         }
@@ -503,17 +508,20 @@ class UserSettingsController extends AppController
         $deletable = array();
         $blocked = array();
         foreach ($userSettings as $userSetting) {
+            $settingId = $userSetting['UserSetting']['id'];
+            if (!$this->UserSetting->checkAccess($authUser, $userSetting)) {
+                // Not the caller's to manage: name neither the setting nor its owner.
+                $blocked[] = array('id' => $settingId, 'label' => '#' . $settingId);
+                continue;
+            }
             $label = $userSetting['UserSetting']['setting'];
             if (!empty($userSetting['User']['email'])) {
                 $label .= ' (' . $userSetting['User']['email'] . ')';
             }
-            if (
-                !$this->UserSetting->checkAccess($authUser, $userSetting) ||
-                $this->UserSetting->checkSettingAccess($authUser, $userSetting['UserSetting']['setting']) !== true
-            ) {
-                $blocked[] = array('id' => $userSetting['UserSetting']['id'], 'label' => $label);
+            if ($this->UserSetting->checkSettingAccess($authUser, $userSetting['UserSetting']['setting']) !== true) {
+                $blocked[] = array('id' => $settingId, 'label' => $label);
             } else {
-                $deletable[] = array('id' => $userSetting['UserSetting']['id'], 'label' => $label);
+                $deletable[] = array('id' => $settingId, 'label' => $label);
             }
         }
 
