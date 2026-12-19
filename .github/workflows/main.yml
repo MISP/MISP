@@ -453,6 +453,28 @@ jobs:
           python tools/misp-feed/validate.py
           deactivate
 
+      # Suites that no other step runs: the collection sync loopback test and
+      # PyMISP's offline unit tests. One PHP version is enough, they exercise
+      # application behaviour. FileObject only emits a mimetype when PyMISP's
+      # optional magic binding is importable, so test_fileobject needs it; it
+      # goes in its own directory because it changes the attributes the suites
+      # above see.
+      - name: Run additional python suites
+        if: matrix.php == '8.3'
+        run: |
+          . ./venv/bin/activate
+          pip install -q --target "$RUNNER_TEMP/magic" pure-magic-rs &
+          python tests/testlive_collection_sync.py
+          wait
+          pushd PyMISP
+          PYTHONPATH="$RUNNER_TEMP/magic" python -m pytest -q \
+            tests/test_analyst_data.py \
+            tests/test_attributevalidationtool.py \
+            tests/test_fileobject.py \
+            tests/test_reportlab.py
+          popd
+          deactivate
+
       # Deliberately after the other suites: this switches the instance to
       # LDAP authentication, which changes how every subsequent form login
       # behaves. Nothing after this point logs in through the web form.
