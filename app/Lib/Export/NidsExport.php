@@ -159,14 +159,14 @@ abstract class NidsExport
             if (!empty($item['AttributeTag'])) {
                 foreach ($item['AttributeTag'] as $tag_attr) {
                     if (array_key_exists('name', $tag_attr['Tag'])) {
-                        $tagsArray[] = self::escapeMsgText($tag_attr['Tag']['name']);
+                        $tagsArray[] = $tag_attr['Tag']['name'];
                     }
                 }
             }
             if (!empty($item['Event']['EventTag'])) {
                 foreach ($item['Event']['EventTag'] as $tag_event) {
                     if (array_key_exists('name', $tag_event['Tag'])) {
-                        $tagsArray[] = self::escapeMsgText($tag_event['Tag']['name']);
+                        $tagsArray[] = $tag_event['Tag']['name'];
                     }
                 }
             }
@@ -205,12 +205,14 @@ abstract class NidsExport
      * Exports with a different rule layout override this method instead of
      * the dispatch in export().
      * @param array $item
-     * @param array $tagsArray tags of the attribute and of its event
+     * @param array $tagsArray raw tag names of the attribute and of its event
      * @return array the rule format, the msg format and the reference
      */
     protected function buildRuleFormat($item, $tagsArray)
     {
-        $ruleFormatMsgTags = implode(",", $tagsArray);
+        $ruleFormatMsgTags = implode(",", array_map(function ($tag) {
+            return self::escapeMsgText($tag);
+        }, $tagsArray));
 
         # proto src_ip src_port direction dst_ip dst_port msg rule_content tag sid rev
         $ruleFormatMsg = 'msg: "MISP e' . $item['Event']['id'] . ' [' . $ruleFormatMsgTags . '] %s"';
