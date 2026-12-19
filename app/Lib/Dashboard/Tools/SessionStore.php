@@ -34,6 +34,13 @@ class SessionStore
     private $redis = null;
     /** @var string */
     private $prefix = self::DEFAULT_PREFIX;
+    /** @var string the session.serialize_handler the blobs were written with */
+    private $serializeHandler;
+
+    public function __construct()
+    {
+        $this->serializeHandler = (string)ini_get('session.serialize_handler');
+    }
 
     /**
      * Is the PHP→Redis session engine in use and the phpredis
@@ -176,27 +183,139 @@ class SessionStore
     }
 
     /**
-     * Pull the authenticated user id out of a PHP-serialised session
-     * blob, or null when the session is anonymous / unparseable.
-     * CakePHP stores the login at Auth.User with id first:
-     *   Auth|a:1:{s:4:"User";a:N:{s:2:"id";(s:M:"<id>"|i:<id>)…
+     * Auth.User.id of a session blob, or null when the session is
+     * anonymous or unreadable. Decoded structurally, never by pattern:
+     * a string value (the pre-login URL) can carry text that looks like
+     * an `Auth|` entry.
      *
      * @param mixed $data
      * @return string|null
      */
     private function extractUserId($data)
     {
-        if (!is_string($data) || strpos($data, 'Auth|') === false) {
+        if (!is_string($data) || $data === '') {
             return null;
         }
-        if (preg_match(
-            '/Auth\|a:\d+:\{s:4:"User";a:\d+:\{s:2:"id";(?:s:\d+:"(\d+)"|i:(\d+))/',
-            $data,
-            $m
-        )) {
-            return ($m[1] !== '') ? $m[1] : $m[2];
+        if ($this->serializeHandler === 'php_serialize') {
+            $session = @unserialize($data, ['allowed_classes' => false]);
+            return is_array($session) ? $this->authUserId($session['Auth'] ?? null) : null;
+        }
+        if ($this->serializeHandler !== 'php' || strpos($data, 'Auth|') === false) {
+            return null;
+        }
+        // `php` format: name|<serialized value>, once per top-level key.
+        $offset = 0;
+        $length = strlen($data);
+        while ($offset < $length) {
+            $bar = strpos($data, '|', $offset);
+            if ($bar === false) {
+                return null;
+            }
+            $end = $this->skipValue($data, $bar + 1, 0);
+            if ($end === null) {
+                return null;
+            }
+            if (substr($data, $offset, $bar - $offset) === 'Auth') {
+                $value = substr($data, $bar + 1, $end - $bar - 1);
+                return $this->authUserId(@unserialize($value, ['allowed_classes' => false]));
+            }
+            $offset = $end;
         }
         return null;
+    }
+
+    /**
+     * @param mixed $auth the decoded `Auth` session value
+     * @return string|null
+     */
+    private function authUserId($auth)
+    {
+        if (!is_array($auth) || !isset($auth['User']) || !is_array($auth['User'])) {
+            return null;
+        }
+        $id = $auth['User']['id'] ?? null;
+        if ((is_int($id) && $id > 0) || (is_string($id) && ctype_digit($id))) {
+            return (string)$id;
+        }
+        return null;
+    }
+
+    /**
+     * Offset just past the serialize() value that starts at $pos, or
+     * null when there is none.
+     *
+     * @param string $data
+     * @param int $pos
+     * @param int $depth
+     * @return int|null
+     */
+    private function skipValue($data, $pos, $depth)
+    {
+        if ($depth > 64 || !isset($data[$pos + 1])) {
+            return null;
+        }
+        $type = $data[$pos];
+        if ($type === 'N') {
+            return $data[$pos + 1] === ';' ? $pos + 2 : null;
+        }
+        if ($data[$pos + 1] !== ':') {
+            return null;
+        }
+        $pos += 2;
+        switch ($type) {
+            case 'b':
+            case 'i':
+            case 'd':
+            case 'r':
+            case 'R':
+                if (!preg_match('/\G[^;:"{}]*;/', $data, $m, 0, $pos)) {
+                    return null;
+                }
+                return $pos + strlen($m[0]);
+            case 's':
+            case 'E':
+                if (!preg_match('/\G(\d+):"/', $data, $m, 0, $pos)) {
+                    return null;
+                }
+                $end = $pos + strlen($m[0]) + (int)$m[1];
+                return substr($data, $end, 2) === '";' ? $end + 2 : null;
+            case 'a':
+                if (!preg_match('/\G(\d+):\{/', $data, $m, 0, $pos)) {
+                    return null;
+                }
+                return $this->skipEntries($data, $pos + strlen($m[0]), 2 * (int)$m[1], $depth);
+            case 'O':
+            case 'C':
+                if (!preg_match('/\G(\d+):"/', $data, $m, 0, $pos)) {
+                    return null;
+                }
+                $pos += strlen($m[0]) + (int)$m[1];
+                if (!preg_match('/\G":(\d+):\{/', $data, $m, 0, $pos)) {
+                    return null;
+                }
+                $pos += strlen($m[0]);
+                if ($type === 'O') {
+                    return $this->skipEntries($data, $pos, 2 * (int)$m[1], $depth);
+                }
+                $pos += (int)$m[1];
+                return (isset($data[$pos]) && $data[$pos] === '}') ? $pos + 1 : null;
+        }
+        return null;
+    }
+
+    /**
+     * @param string $data
+     * @param int $pos
+     * @param int $count
+     * @param int $depth
+     * @return int|null
+     */
+    private function skipEntries($data, $pos, $count, $depth)
+    {
+        for ($i = 0; $i < $count && $pos !== null; $i++) {
+            $pos = $this->skipValue($data, $pos, $depth + 1);
+        }
+        return ($pos !== null && isset($data[$pos]) && $data[$pos] === '}') ? $pos + 1 : null;
     }
 
     /**

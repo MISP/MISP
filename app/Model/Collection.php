@@ -515,10 +515,25 @@ class Collection extends AppModel
                 $results['failed']++;
                 return $results;
             }
+            if (
+                !$user['Role']['perm_site_admin'] &&
+                !$this->hasAny(array_merge(
+                    ['Collection.id' => $existing['Collection']['id']],
+                    $this->buildConditions($user['id'])
+                ))
+            ) {
+                $results['errors'][] = __('Blocked an update to collection (%s) that this sync user cannot see.', $collection['Collection']['uuid']);
+                $results['failed']++;
+                return $results;
+            }
             // Last-writer-wins: only a strictly-newer remote version wins.
             if (isset($collection['Collection']['modified']) && $collection['Collection']['modified'] > $existing['Collection']['modified']) {
                 $collection['Collection']['id'] = $existing['Collection']['id'];
-                $saveSuccess = $this->save($collection, true, $fieldList);
+                // An update keeps the stored owner and creator, as an event edit does
+                $saveSuccess = $this->save($collection, true, array_values(array_diff(
+                    $fieldList,
+                    ['org_id', 'orgc_id', 'user_id']
+                )));
             } else {
                 $results['errors'][] = __('Remote version is not newer than local one for collection (%s)', $collection['Collection']['uuid']);
                 $results['ignored']++;

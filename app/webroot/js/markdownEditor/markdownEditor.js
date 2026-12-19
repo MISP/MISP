@@ -169,9 +169,10 @@ function initMarkdownIt() {
         return fenceBackup(tokens, idx, options, env, slf)
     }
     var mermaidTheme = 'neutral'
-    mermaid.mermaidAPI.initialize({
+    mermaid.initialize({
         startOnLoad: false,
         theme: mermaidTheme,
+        suppressErrorRendering: true,
     })
 }
 
@@ -182,37 +183,23 @@ function renderMermaid(code) {
 }
 
 async function doAsyncMermaidRendering(id, code) {
+    // Diagrams need > and quotes as typed; a < is kept only where it starts
+    // an arrow or a <br>, anything else could open markup.
     function partialEscapeHtml(unsafe) {
-        return unsafe
-            .replace(/<-->/g, '§ARROW_BOTH§')
-            .replace(/-->/g, '§ARROW_RIGHT§')
-            .replace(/<--/g, '§ARROW_LEFT§')
-            .replace(/--\|>/g, '§ARROW_LABEL_RIGHT§')
-            .replace(/<\|--/g, '§ARROW_LABEL_LEFT§')
-
-            .replace(/&/g, '&amp;')
-            .replace(/</g, '&lt;')
-            .replace(/>/g, '&gt;')
-
-            .replace(/§ARROW_LABEL_RIGHT§/g, '-->|')
-            .replace(/§ARROW_LABEL_LEFT§/g, '<|--')
-            .replace(/§ARROW_BOTH§/g, '<-->')
-            .replace(/§ARROW_RIGHT§/g, '-->')
-            .replace(/§ARROW_LEFT§/g, '<--');
+        return unsafe.replace(/<(?![-=.|<]|br\s*\/?>)/gi, '&lt;');
     }
-    // Quotes need to be preserved for mermaid to parse some diagrams correctly
 
     code = partialEscapeHtml(code)
 
     setTimeout(async () => {
-        var html = ''
+        var $out
         try {
-            var result = await mermaid.mermaidAPI.render('mermaid-graph' + id, code)
-            html = '<div class="mermaid">' + (result !== undefined ? result.svg : '- error while parsing mermaid graph -') + '</div>'
+            var result = await mermaid.render('mermaid-graph' + id, code)
+            $out = $('<div class="mermaid">').html(result.svg)
         } catch (err) {
-            html = '<pre>' + 'mermaid error:\n' + partialEscapeHtml(err.message) + '</pre>'
+            $out = $('<pre>').text('mermaid error:\n' + err.message)
         }
-        $('#'+id).html(html)
+        $('#' + id).empty().append($out)
     }, 1);
 }
 

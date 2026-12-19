@@ -212,6 +212,9 @@ class ObjectTemplatesController extends AppController
             $this->layout = false;
             return $this->render('ajax/update_confirmation');
         }
+        if (!$this->request->is('post')) {
+            throw new MethodNotAllowedException('This action is only accessible via POST requests.');
+        }
         $result = $this->ObjectTemplate->update($this->Auth->user(), $type, $force);
         $this->loadModel('ObjectRelationship');
         $result2 = $this->ObjectRelationship->update();

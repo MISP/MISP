@@ -24,7 +24,7 @@ if (!empty($isSiteAdmin) || !empty($fullAccess)) {
             . $this->Time->time($orgData['date_modified']) . '</span>';
     }
 }
-$this->set('headerDescription', empty($headerParts)
+$this->set('headerDescriptionHtml', empty($headerParts)
     ? ''
     : '<span class="d-inline-flex align-items-center gap-3 flex-wrap">' . implode('', $headerParts) . '</span>');
 

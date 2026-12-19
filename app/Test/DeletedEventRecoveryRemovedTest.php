@@ -10,6 +10,31 @@ class DeletedEventRecoveryRemovedTest extends TestCase
 {
     private const REMOVED_ACTIONS = ['recoverEvent', 'restoreDeletedEvents'];
 
+    /** Only tracked files when this is a git checkout, so untracked local files are ignored. */
+    private function filesUnder($directory, $extension)
+    {
+        $root = realpath($directory);
+        $output = [];
+        $status = 1;
+        exec('git -C ' . escapeshellarg($root) . ' ls-files -z -- . 2>/dev/null', $output, $status);
+        $paths = [];
+        if ($status === 0) {
+            $paths = array_filter(explode("\0", implode("\n", $output)));
+        }
+        if (!empty($paths)) {
+            $paths = array_map(function ($path) use ($root) {
+                return $root . '/' . trim($path);
+            }, $paths);
+        } else {
+            foreach (new RecursiveIteratorIterator(new RecursiveDirectoryIterator($root, FilesystemIterator::SKIP_DOTS)) as $file) {
+                $paths[] = $file->getPathname();
+            }
+        }
+        return array_values(array_filter($paths, function ($path) use ($extension) {
+            return pathinfo($path, PATHINFO_EXTENSION) === $extension;
+        }));
+    }
+
     private function source($relative)
     {
         $path = __DIR__ . '/../' . $relative;
@@ -96,15 +121,11 @@ class DeletedEventRecoveryRemovedTest extends TestCase
 
     public function testNoTemplateLinksToRecoveryActions()
     {
-        $views = new RecursiveIteratorIterator(new RecursiveDirectoryIterator(__DIR__ . '/../View'));
-        foreach ($views as $file) {
-            if (substr($file->getFilename(), -4) !== '.ctp') {
-                continue;
-            }
-            $content = file_get_contents($file->getPathname());
-            $this->assertFalse(strpos($content, 'restoreDeletedEvents') !== false, $file->getPathname());
-            $this->assertFalse(strpos($content, 'restore_deleted_events') !== false, $file->getPathname());
-            $this->assertFalse(strpos($content, 'events/recoverEvent') !== false, $file->getPathname());
+        foreach ($this->filesUnder(__DIR__ . '/../View', 'ctp') as $path) {
+            $content = file_get_contents($path);
+            $this->assertFalse(strpos($content, 'restoreDeletedEvents') !== false, $path);
+            $this->assertFalse(strpos($content, 'restore_deleted_events') !== false, $path);
+            $this->assertFalse(strpos($content, 'events/recoverEvent') !== false, $path);
         }
     }
 }

@@ -48,6 +48,7 @@ class AuditLogBehaviorEventIdTest extends TestCase
         if (!class_exists('AuditLog', false)) {
             require_once __DIR__ . '/../Model/AuditLog.php';
         }
+        require_once __DIR__ . '/../Lib/Tools/LogRedactionTool.php';
         require_once __DIR__ . '/../Model/Behavior/AuditLogBehavior.php';
     }
 

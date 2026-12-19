@@ -42,7 +42,7 @@ if (!empty($event['timestamp'])) {
 $headerDescription = '<span class="d-inline-flex gap-3 flex-wrap">'
     . implode('', $descParts)
     . '</span>';
-$this->set('headerDescription', $headerDescription);
+$this->set('headerDescriptionHtml', $headerDescription);
 ?>
 
 <div class="card mb-3 shadow-sm" data-tour="event-general">

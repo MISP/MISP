@@ -146,6 +146,10 @@
         <b>includeContext</b>: <?php echo __("CSV only, add additional event level data to the export. The additional fields can be added via requested_attributes too with more granularity.");?><br />
         <b>headerless</b>: <?php echo __('The CSV created when this setting is set to true will not contain the header row.'); ?>
     </p>
+    <h3><?php echo __('Snort and Suricata specific parameters for the restSearch APIs');?></h3>
+    <p>
+        <b>exclude_crafted</b>: <?php echo __('Snort and Suricata only, leave out the rules contributors wrote themselves (snort attributes) and keep only the rules MISP generates from indicators.'); ?>
+    </p>
     <?php
         echo '<h3>' . __('URL parameters') . '</h3>';
         echo sprintf(

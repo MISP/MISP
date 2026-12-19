@@ -1,5 +1,6 @@
 <?php
 App::uses('AppModel', 'Model');
+App::uses('Tag', 'Model');
 App::uses('SyncTool', 'Tools');
 App::uses('MISPElementHTMLFormatterTool', 'Tools');
 App::uses('Folder', 'Utility');
@@ -1848,6 +1849,9 @@ class EventReport extends AppModel
 
     public function attachTagsAfterReplacements($user, $replacedContext, $eventId)
     {
+        if (!Tag::userCanAttachTags($user)) {
+            return;
+        }
         $this->EventTag = ClassRegistry::init('EventTag');
         foreach ($replacedContext as $rawText => $tagNames) {
             // Replace with first one until a better strategy is found
@@ -2078,7 +2082,7 @@ class EventReport extends AppModel
         $redis = $this->setupRedisWithException();
         $filenameForNewAlias = $redis->exists(sprintf('%s:%s', self::REDIS_KEY_PICTURE_FILENAME_FROM_ALIAS, $data['alias']));
         if (!empty($filenameForNewAlias)) {
-            $errors[] = _('This alias is already in used');
+            $errors[] = __('This alias is already in use.');
             return $errors;
         }
         $oldAlias = $redis->get(sprintf('%s:%s', self::REDIS_KEY_PICTURE_ALIAS, $data['filename']));

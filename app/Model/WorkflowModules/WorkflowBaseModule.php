@@ -288,7 +288,7 @@ class WorkflowBaseModule
             App::uses('WorkflowFormatConverterTool', 'Tools');
             $fullEvent = WorkflowFormatConverterTool::convert($fullEvent[0]);
             if (!empty($fullEvent)) {
-                $roamingData->setData($fullEvent);;
+                $roamingData->replaceData($fullEvent);
             }
         }
     }

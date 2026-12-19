@@ -470,8 +470,7 @@ class DecayingModelController extends AppController
                     $response = array('data' => $model, 'action' => 'enable');
                     return $this->RestResponse->viewData($response, 'application/json');
                 } elseif ($this->_isRest()) {
-                    $response = array('errors' => $array(__('Error while enabling decaying model')), 'action' => 'enable');
-                    return $this->RestResponse->viewData($response, 'application/json');
+                    return $this->RestResponse->failResponse($id, __('Error while enabling decaying model'));
                 }
                 $this->Flash->error(__('Error while enabling decaying model'));
             }
@@ -518,8 +517,7 @@ class DecayingModelController extends AppController
                     $response = array('data' => $model, 'action' => 'disable');
                     return $this->RestResponse->viewData($response, 'application/json');
                 } elseif ($this->_isRest()) {
-                    $response = array('errors' => $array(__('Error while enabling decaying model')), 'action' => 'disable');
-                    return $this->RestResponse->viewData($response, 'application/json');
+                    return $this->RestResponse->failResponse($id, __('Error while disabling decaying model'));
                 }
                 $this->Flash->error(__('Error while disabling decaying model'));
             }

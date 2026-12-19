@@ -1,6 +1,7 @@
 <?php
 App::uses('AppModel', 'Model');
 App::uses('TmpFileTool', 'Tools');
+App::uses('LegacyStixIngest', 'Tools');
 
 /**
  * @property Tag $Tag
@@ -175,7 +176,7 @@ class GalaxyCluster extends AppModel
             $cluster = $this->data[$this->alias];
             $cluster = $this->fetchAndSetUUID($cluster);
             $this->GalaxyClusterRelation->updateAll(
-                array('GalaxyClusterRelation.referenced_galaxy_cluster_id' => $cluster['id']),
+                array('GalaxyClusterRelation.referenced_galaxy_cluster_id' => (int)$cluster['id']),
                 array('GalaxyClusterRelation.referenced_galaxy_cluster_uuid' => $cluster['uuid'])
             );
         }
@@ -394,8 +395,11 @@ class GalaxyCluster extends AppModel
         if (!$user['Role']['perm_galaxy_editor'] && !$user['Role']['perm_site_admin']) {
             $errors[] = __('Incorrect permission');
         }
-        if (isset($cluster['GalaxyCluster']['uuid'])) {
-            $existingCluster = $this->find('first', array('conditions' => array('GalaxyCluster.uuid' => $cluster['GalaxyCluster']['uuid'])));
+        if (isset($cluster['GalaxyCluster']['uuid']) && is_string($cluster['GalaxyCluster']['uuid'])) {
+            $existingCluster = $this->find('first', array('conditions' => array_merge(
+                array('GalaxyCluster.uuid' => $cluster['GalaxyCluster']['uuid']),
+                $this->buildConditions($user)
+            )));
         } else {
             $errors[] = __('UUID not provided');
         }
@@ -529,11 +533,13 @@ class GalaxyCluster extends AppModel
 
     public function unpublish($cluster)
     {
-        if (is_numeric($cluster)) {
-            $this->id = $cluster;
-        } elseif (isset($cluster['GalaxyCluster'])) {
-            $this->id = $cluster['GalaxyCluster']['id'];
+        if (isset($cluster['GalaxyCluster'])) {
+            $cluster = $cluster['GalaxyCluster']['id'];
         }
+        if (!is_numeric($cluster)) {
+            return false;
+        }
+        $this->id = (int)$cluster;
         return $this->saveField('published', False);
     }
 
@@ -588,7 +594,7 @@ class GalaxyCluster extends AppModel
     {
         $version = (new DateTime())->getTimestamp();
         return $this->save(array(
-            'id' => $id,
+            'id' => (int)$id,
             'version' => $version,
         ), array('fieldList' => array('version')));
     }
@@ -802,7 +808,6 @@ class GalaxyCluster extends AppModel
             }
         }
         $cluster = $this->captureOrganisationAndSG($cluster, 'GalaxyCluster', $user);
-        $cluster['GalaxyCluster']['tag_name'] = sprintf('misp-galaxy:%s="%s"', $cluster['GalaxyCluster']['type'], $cluster['GalaxyCluster']['uuid']);
         if (!isset($cluster['GalaxyCluster']['distribution'])) {
             $cluster['GalaxyCluster']['distribution'] = Configure::read('MISP.default_event_distribution'); // use default event distribution
         }
@@ -814,20 +819,39 @@ class GalaxyCluster extends AppModel
         }
         if (empty($existingGalaxyCluster)) {
             $galaxy = $this->Galaxy->captureGalaxy($user, $cluster['GalaxyCluster']['Galaxy'], $fromPull, $orgId, $server);
-            if ($galaxy === false) {
+            if (empty($galaxy['Galaxy']['id'])) {
                 $results['errors'][] = __('Could not save Galaxy');
                 $results['failed']++;
                 return $results;
             }
-            $cluster['GalaxyCluster']['galaxy_id'] = $galaxy['Galaxy']['id'];
+            $cluster['GalaxyCluster'] = self::__placeInGalaxy(
+                $cluster['GalaxyCluster'],
+                $galaxy['Galaxy'],
+                true
+            );
             // Cake adds the primary key to any fieldList: dropping or forcing the id is what pins the row.
             unset($cluster['GalaxyCluster']['id']);
             $this->create();
             $saveSuccess = $this->save($cluster, ['fieldList' => self::CAPTURE_FIELDS]);
         } else {
             if ($cluster['GalaxyCluster']['version'] > $existingGalaxyCluster['GalaxyCluster']['version']) {
-                $cluster['GalaxyCluster']['id'] = $existingGalaxyCluster['GalaxyCluster']['id'];
-                $cluster['GalaxyCluster']['galaxy_id'] = $existingGalaxyCluster['GalaxyCluster']['galaxy_id'];
+                $existing = $existingGalaxyCluster['GalaxyCluster'];
+                $localGalaxy = $this->Galaxy->find('first', [
+                    'recursive' => -1,
+                    'fields' => [
+                        'Galaxy.id', 'Galaxy.type', 'Galaxy.default',
+                    ],
+                    'conditions' => ['Galaxy.id' => $existing['galaxy_id']],
+                ]);
+                $cluster['GalaxyCluster']['id'] = $existing['id'];
+                $cluster['GalaxyCluster'] = self::__placeInGalaxy(
+                    $cluster['GalaxyCluster'],
+                    $localGalaxy['Galaxy'] ?? [
+                        'id' => $existing['galaxy_id'],
+                        'type' => $existing['type'],
+                    ],
+                    !empty($cluster['GalaxyCluster']['GalaxyElement'])
+                );
                 $saveSuccess = $this->save($cluster, [
                     'fieldList' => array_values(array_diff(self::CAPTURE_FIELDS, ['org_id', 'orgc_id'])),
                 ]);
@@ -866,6 +890,36 @@ class GalaxyCluster extends AppModel
         }
         $results['success'] = $results['imported'] > 0;
         return $results;
+    }
+
+    /**
+     * A captured cluster goes into a local galaxy: its galaxy, type and cluster
+     * tag are that galaxy's, whichever galaxy type the payload names. A
+     * legacy STIX cluster placed in its STIX galaxy keeps its spec version.
+     *
+     * @param array $cluster The payload cluster, without its model alias
+     * @param array $galaxy The local galaxy, at least its id and type
+     * @param bool $writesElements Whether the capture writes the elements:
+     *   a new cluster, or a payload replacing them
+     * @return array
+     */
+    private static function __placeInGalaxy(
+        array $cluster,
+        array $galaxy,
+        $writesElements
+    ) {
+        $specVersion = LegacyStixIngest::specVersionElement($cluster, $galaxy);
+        if ($specVersion !== null && $writesElements) {
+            $cluster['GalaxyElement'][] = $specVersion;
+        }
+        $cluster['galaxy_id'] = $galaxy['id'];
+        $cluster['type'] = $galaxy['type'];
+        $cluster['tag_name'] = sprintf(
+            'misp-galaxy:%s="%s"',
+            $galaxy['type'],
+            $cluster['uuid']
+        );
+        return $cluster;
     }
 
     /**
@@ -1205,6 +1259,15 @@ class GalaxyCluster extends AppModel
             // we'll build a lookup table for faster processing
             $gCRLookupTable = [];
             $gCR = ClassRegistry::init('GalaxyClusterRelation');
+            $relationContain = [
+                'GalaxyClusterRelationTag',
+                'SharingGroup',
+                'SourceCluster'
+            ];
+            if (!empty($includeFullClusterRelationship)) {
+                $relationContain['TargetCluster'] =
+                    $gCR->targetClusterContain($user);
+            }
             foreach ($clusters as $k => $cluster) {
                 if (isset($gCRLookupTable[$cluster['GalaxyCluster']['id']])) {
                     $clusters[$k]['GalaxyClusterRelation'] = $gCRLookupTable[$cluster['GalaxyCluster']['id']];
@@ -1215,19 +1278,11 @@ class GalaxyCluster extends AppModel
                         'GalaxyClusterRelation.galaxy_cluster_id' => $cluster['GalaxyCluster']['id']
                     ],
                     'recursive' => -1,
-                    'contain' => [
-                        'GalaxyClusterRelationTag',
-                        'SharingGroup',
-                        'SourceCluster'
-                    ]
+                    'contain' => $relationContain,
                 ];
                 $temp = $this->GalaxyClusterRelation->buildConditions($user, false, 'SourceCluster');
                 if ($temp) {
                     $galaxyClusterRelationParams['conditions'][] = $temp;
-                }
-        
-                if (!empty($includeFullClusterRelationship)) {
-                    $galaxyClusterRelationParams['contain'][] = 'TargetCluster';
                 }
                 $gCRData = $gCR->find('all', $galaxyClusterRelationParams);
                 $gCRData = array_map(function ($element) {
@@ -1613,20 +1668,20 @@ class GalaxyCluster extends AppModel
         if (!empty(array_diff($authorizations, $possibleAuthorizations))) {
             throw new NotFoundException(__('Invalid authorization requested'));
         }
-        if (isset($cluster['uuid'])) {
-            $cluster[$this->alias] = $cluster;
+        if (is_array($cluster)) {
+            // A record passed in only names the cluster: authorise the stored row, not the caller's copy.
+            $record = isset($cluster[$this->alias]) ? $cluster[$this->alias] : $cluster;
+            $cluster = $record['uuid'] ?? $record['id'] ?? null;
         }
-        if (!isset($cluster[$this->alias]['uuid'])) {
-            $cluster = $this->fetchClusterById($user, $cluster, $throwErrors=$throwErrors, $full=$full);
-            if (empty($cluster)) {
-                $message = __('Invalid galaxy cluster');
-                if ($throwErrors) {
-                    throw new NotFoundException($message);
-                }
-                return array('authorized' => false, 'error' => $message);
+        $cluster = $this->fetchClusterById($user, $cluster, $throwErrors=$throwErrors, $full=$full);
+        if (empty($cluster)) {
+            $message = __('Invalid galaxy cluster');
+            if ($throwErrors) {
+                throw new NotFoundException($message);
             }
-            $cluster = $cluster[0];
+            return array('authorized' => false, 'error' => $message);
         }
+        $cluster = $cluster[0];
         $tag_id = $this->Tag->find(
             'first',
             array(
@@ -2234,7 +2289,7 @@ class GalaxyCluster extends AppModel
         if ($response->code === '200') {
             $response = $this->HttpSocket->get($cycatUrl . '/relationships/' . $cluster['GalaxyCluster']['uuid'], array(), $request);
             if ($response->code === '200') {
-                $relationUUIDs = json_decode($response->body);
+                $relationUUIDs = json_decode($response->body, true);
                 if (!empty($relationUUIDs)) {
                     foreach ($relationUUIDs as $relationUUID) {
                         $response = $this->HttpSocket->get($cycatUrl . '/lookup/' . $relationUUID, array(), $request);

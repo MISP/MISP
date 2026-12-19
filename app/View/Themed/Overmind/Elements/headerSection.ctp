@@ -77,16 +77,26 @@ if (isset($headerCountText)) {
 }
 
 /*
- * `$headerDescription` is a string, or — like an action's 'tab' — one line per
- * view_layout tab: ['' => shown when the active tab has none of its own,
- * '<tab id>' => ...]. Both are printed raw, as the plain string always was.
+ * `$headerDescription` is plain text, escaped here; `$headerDescriptionHtml` is
+ * markup the view built itself (its data already escaped), printed as given and
+ * winning for the same line. Each is a string or, like an action's 'tab', one
+ * line per view_layout tab: ['' => shown when the active tab has none of its
+ * own, '<tab id>' => ...].
  */
-$headerDescriptions = is_array($headerDescription ?? null)
-    ? $headerDescription
-    : ['' => $headerDescription ?? null];
-$headerDescriptions = array_filter($headerDescriptions, function ($text) {
-    return $text !== null && $text !== '';
-});
+$asLines = function ($value) {
+    return is_array($value) ? $value : ['' => $value];
+};
+$headerDescriptions = [];
+foreach ($asLines($headerDescription ?? null) as $tabId => $text) {
+    if ($text !== null && $text !== '') {
+        $headerDescriptions[$tabId] = h($text);
+    }
+}
+foreach ($asLines($headerDescriptionHtml ?? null) as $tabId => $html) {
+    if ($html !== null && $html !== '') {
+        $headerDescriptions[$tabId] = $html;
+    }
+}
 
 // `$headerIdentity` is the page's record; its id/uuid pill leads every description line.
 $identityHtml = empty($headerIdentity) ? '' : trim($this->element(

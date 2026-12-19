@@ -19,7 +19,7 @@ if (!empty($report['timestamp'])) {
 $headerDescription = '<span class="d-inline-flex gap-3 flex-wrap">'
     . implode('', $descParts)
     . '</span>';
-$this->set('headerDescription', $headerDescription);
+$this->set('headerDescriptionHtml', $headerDescription);
 
 $eventId = $report['event_id'] ?? ($event['id'] ?? null);
 $eventUrl = $baseurl . '/events/view2/' . $eventId;

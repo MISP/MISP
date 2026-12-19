@@ -55,6 +55,11 @@ class CollectionsController extends AppController
                         if ($canSGBeUsed !== true) {
                             throw new MethodNotAllowedException($canSGBeUsed);
                         }
+                        // A sync account's check accepts a SharingGroup uuid next to any id
+                        $collection['Collection'] = $this->Event->SharingGroup->restrictElementToUsableGroup(
+                            $currentUser,
+                            $collection['Collection']
+                        );
                     }
                     return $collection;
                 },
@@ -242,6 +247,14 @@ class CollectionsController extends AppController
                 if ($canSGBeUsed !== true) {
                     throw new MethodNotAllowedException($canSGBeUsed);
                 }
+                // A sync account's check accepts a SharingGroup uuid next to any id
+                $sgCheckData['Collection']['distribution'] = 4;
+                $usable = $this->Event->SharingGroup->restrictElementToUsableGroup(
+                    $this->Auth->user(),
+                    $sgCheckData['Collection']
+                );
+                $this->request->data['Collection']['distribution'] = $usable['distribution'];
+                $this->request->data['Collection']['sharing_group_id'] = $usable['sharing_group_id'];
             }
             $params = [
                 // Identity and ownership fields must never be reassigned through edit. The model only

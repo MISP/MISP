@@ -19,6 +19,8 @@ class ShadowAttributesController extends AppController
     public function beforeFilter()
     {
         parent::beforeFilter();
+        // Overmind accepts inline via hand-built AJAX carrying X-CSRF-Token.
+        $this->_csrfTokenHeaderOnly(['accept']);
         $this->set('title_for_layout', 'Proposals');
 
         // convert uuid to id if present in the url, and overwrite id field
@@ -975,7 +977,7 @@ class ShadowAttributesController extends AppController
 
         // get a json object with a list of proposal IDs to be discarded
         // check each of them and return a json object with the successful discards and the failed ones.
-        $ids = json_decode($this->request->data['ShadowAttribute']['ids_discard']);
+        $ids = $this->_jsonIdList($this->request->data['ShadowAttribute']['ids_discard'] ?? null);
         if (!$this->_isSiteAdmin()) {
             $event = $this->ShadowAttribute->Event->fetchSimpleEvent($this->Auth->user(), $id, [
                 'fields' => ['Event.id', 'Event.orgc_id', 'Event.user_id'],
@@ -1018,7 +1020,7 @@ class ShadowAttributesController extends AppController
 
         // get a json object with a list of proposal IDs to be accepted
         // check each of them and return a json object with the successful accepts and the failed ones.
-        $ids = json_decode($this->request->data['ShadowAttribute']['ids_accept']);
+        $ids = $this->_jsonIdList($this->request->data['ShadowAttribute']['ids_accept'] ?? null);
         if (!$this->_isSiteAdmin()) {
             $event = $this->ShadowAttribute->Event->fetchSimpleEvent($this->Auth->user(), $id, [
                 'fields' => ['Event.id', 'Event.orgc_id', 'Event.user_id'],

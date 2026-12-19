@@ -34,7 +34,7 @@ if (!empty($evt['timestamp'])) {
     $descParts[] = '<span><i class="fas fa-edit me-1 opacity-50"></i>'
         . $this->Time->time($evt['timestamp']) . '</span>';
 }
-$this->set('headerDescription',
+$this->set('headerDescriptionHtml',
     '<span class="d-inline-flex gap-3 flex-wrap">' . implode('', $descParts) . '</span>');
 
 // ── Stats computed from the preloaded remote data ──────────────────────────

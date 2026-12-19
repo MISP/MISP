@@ -1098,8 +1098,8 @@ class Feed extends AppModel
         if (!is_array($event) || isset($event['code'])) {
             return false;
         }
-        return SharingGroup::captureRemote(null, function () use ($event, $user, $fingerprint) {
-            return $this->__saveEvent($event, $user, $fingerprint);
+        return SharingGroup::captureRemote(null, function () use ($event, $user, $fingerprint, $feed) {
+            return $this->__saveEvent($event, $user, $fingerprint, $feed);
         });
     }
 
@@ -1124,9 +1124,10 @@ class Feed extends AppModel
      * @param array $event
      * @param array $user
      * @param string|false $fingerprint Of the key that verified a protected event's signature
+     * @param array|null $feed
      * @return array
      */
-    private function __saveEvent(array $event, array $user, $fingerprint = false)
+    private function __saveEvent(array $event, array $user, $fingerprint = false, $feed = null)
     {
         $this->Event = ClassRegistry::init('Event');
         $existingEvent = $this->Event->find('first', array(
@@ -1146,7 +1147,7 @@ class Feed extends AppModel
             $result['action'] = 'add';
             $createdId = 0;
             $validationErrors = [];
-            $result['result'] = $this->Event->_add($event, true, $user, 0, null, false, null, $createdId, $validationErrors, $fingerprint);
+            $result['result'] = $this->Event->_add($event, true, $user, 0, null, false, null, $createdId, $validationErrors, $fingerprint, $feed);
         }
         return $result;
     }
@@ -1320,7 +1321,7 @@ class Feed extends AppModel
         if (is_array($event)) {
             $createdId = 0;
             $validationErrors = [];
-            return $this->Event->_add($event, true, $user, 0, null, false, null, $createdId, $validationErrors, $fingerprint);
+            return $this->Event->_add($event, true, $user, 0, null, false, null, $createdId, $validationErrors, $fingerprint, $feed);
         } else {
             return $event;
         }
@@ -2269,17 +2270,57 @@ class Feed extends AppModel
         try {
             $error_message = "Could not parse event JSON with UUID '$eventUuid' from feed";
             $data = JsonTool::decodeArray($raw_data);
-            if (!empty($data['Event']['protected'])) {
-                $path = $feed['Feed']['url'] . '/' . $eventUuid . '.asc';
-                $sig = $this->feedGetUri($feed, $path, $HttpSocket);
-                if (empty($sig)) {
-                    $error_message = __('Signature file for protected event %s not found.', $eventUuid);
-                    if (!$permissive) {
-                        throw new NotFoundException($error_message);
+            $copy = $data['response'] ?? $data;
+            $copy = $copy[0] ?? $copy;
+            if (!is_string($copy['Event']['uuid'] ?? null) || !Validation::uuid($copy['Event']['uuid'])) {
+                $error_message = __('Event %s from the feed has no valid UUID.', $eventUuid);
+                throw new InvalidArgumentException($error_message);
+            }
+            // A local protected event needs a signature even if the feed copy claims it is not protected.
+            if (!empty($copy['Event']['protected']) || $this->isLocalEventProtected($copy['Event']['uuid'])) {
+                $path = $feed['Feed']['url'] . '/' . $eventUuid;
+                $sig = null;
+                try {
+                    $exactSig = $this->feedGetUri(
+                        $feed,
+                        $path . '.v2.asc',
+                        $HttpSocket
+                    );
+                } catch (Exception $e) {
+                    $exactSig = null;
+                }
+                // A host may answer a missing file with an error page
+                if (
+                    !is_string($exactSig) ||
+                    !preg_match('/^[A-Za-z0-9+\/=\s]+$/', $exactSig)
+                ) {
+                    $exactSig = null;
+                    $sig = $this->feedGetUri(
+                        $feed,
+                        $path . '.asc',
+                        $HttpSocket
+                    );
+                    if (empty($sig)) {
+                        $error_message = __('Signature file for protected event %s not found.', $eventUuid);
+                        if (!$permissive) {
+                            throw new NotFoundException($error_message);
+                        }
                     }
                 }
                 $this->Event = ClassRegistry::init('Event');
-                $fingerprint = $this->Event->CryptographicKey->validateAndCheckLocalProtectedEvent($raw_data, [], $sig, $data);
+                $keys = $this->Event->CryptographicKey;
+                $fingerprint = $keys->validateAndCheckLocalProtectedEvent(
+                    $raw_data,
+                    [],
+                    $sig,
+                    $copy,
+                    $exactSig,
+                    sprintf(
+                        'feed #%s (%s)',
+                        $feed['Feed']['id'] ?? '',
+                        $feed['Feed']['name'] ?? ''
+                    )
+                );
                 if (!$fingerprint) {
                     $error_message = __('Protected event %s signature validation failed.', $eventUuid);
                     if (!$permissive) {
@@ -2291,6 +2332,16 @@ class Feed extends AppModel
         } catch (Exception $e) {
             throw new Exception($error_message, 0, $e);
         }
+    }
+
+    /**
+     * @param string $uuid
+     * @return bool
+     */
+    private function isLocalEventProtected($uuid)
+    {
+        $this->Event = ClassRegistry::init('Event');
+        return $this->Event->hasAny(['Event.uuid' => $uuid, 'Event.protected' => 1]);
     }
 
     /**

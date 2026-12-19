@@ -1,5 +1,6 @@
 <?php
 App::uses('AppModel', 'Model');
+App::uses('LogRedactionTool', 'Tools');
 
 /**
  * @property Event $Event
@@ -40,6 +41,9 @@ class AuditLog extends AppModel
 
     /** @var array|null */
     private $user = null;
+
+    /** @var LogTargetAccess|null */
+    private $targetAccess = null;
 
     /** @var bool */
     private $compressionEnabled;
@@ -87,9 +91,32 @@ class AuditLog extends AppModel
         $this->logClientIp = Configure::read('MISP.log_client_ip');
     }
 
+    /**
+     * Rows read from now on keep their change and model title only where
+     * $access lets the reader see the record they are about.
+     *
+     * @param LogTargetAccess|null $access Null reads every row in full
+     * @return void
+     */
+    public function restrictValuesTo(?LogTargetAccess $access = null)
+    {
+        $this->targetAccess = $access;
+    }
+
     public function afterFind($results, $primary = false)
     {
-        foreach ($results as &$result) {
+        $hidden = [];
+        if ($this->targetAccess !== null) {
+            $hidden = array_flip(
+                $this->targetAccess->hiddenRows($results, 'AuditLog')
+            );
+        }
+        foreach ($results as $key => &$result) {
+            if (isset($hidden[$key])) {
+                $result['AuditLog']['change'] = null;
+                $result['AuditLog']['model_title'] = null;
+                $result['AuditLog']['redacted'] = true;
+            }
             if (isset($result['AuditLog']['ip'])) {
                 $result['AuditLog']['ip'] = inet_ntop($result['AuditLog']['ip']);
             }
@@ -230,6 +257,14 @@ class AuditLog extends AppModel
             $auditLog['model_title'] = mb_substr($auditLog['model_title'], 0, 252) . '...';
         }
 
+        if (isset($auditLog['change'])) {
+            foreach (LogRedactionTool::SECRET_FIELDS as $field) {
+                if (isset($auditLog['change'][$field])) {
+                    $auditLog['change'][$field] = LogRedactionTool::MASK;
+                }
+            }
+        }
+
         $this->logData($this->data);
 
         if (isset($auditLog['ip'])) {
@@ -237,12 +272,6 @@ class AuditLog extends AppModel
         }
 
         if (isset($auditLog['change'])) {
-            $sanitiseFields = ['password', 'api_key', 'authkey', 'headers', 'api_token', 'token', 'key'];
-            foreach ($sanitiseFields as $field) {
-                if (isset($auditLog['change'][$field])) {
-                    $auditLog['change'][$field] = '***';
-                }
-            }
             $auditLog['change'] = $this->encodeChange($auditLog['change']);
             if (strlen($auditLog['change']) > self::CHANGE_MAX_SIZE) {
                 // Change is too big to save in database, skipping

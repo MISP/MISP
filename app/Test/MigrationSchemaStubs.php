@@ -134,6 +134,7 @@ if (!class_exists('ConnectionManager', false)) {
 
 require_once CAKE . 'Core/CakeObject.php';
 require_once CAKE . 'Model/Datasource/DataSource.php';
+require_once CAKE . 'Model/Datasource/DboSqlFragment.php';
 require_once CAKE . 'Model/Datasource/DboSource.php';
 require_once CAKE . 'Model/Datasource/Database/Mysql.php';
 require_once CAKE . 'Model/Datasource/Database/Postgres.php';

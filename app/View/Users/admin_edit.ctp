@@ -26,7 +26,10 @@
                         !empty(Configure::read('Plugin.CustomAuth_enable'))
                     ) ? '' : sprintf('id="externalAuthDiv"')
                 ),
-                $this->Form->input('external_auth_key', array('type' => 'text'))
+                $this->Form->input('external_auth_key', array(
+                    'type' => 'text',
+                    'placeholder' => empty($externalAuthKeyMasked) ? '' : __('Set. Leave empty to keep it.'),
+                ))
             );
         }
     ?>

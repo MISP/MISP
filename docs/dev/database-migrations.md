@@ -121,7 +121,7 @@ $schema->table('event_templates')
 | `dropColumn($name)` | |
 | `addIndex($columns, $options)` | `unique`, `name`, `length`, `fulltext` |
 | `dropIndex($columnsOrName)` | The column set, or the index's own name |
-| `dropPrimaryKey()` | Drops the constraint, keeps the columns. Add a unique index over the old key column first |
+| `dropPrimaryKey()` | Drops the constraint, keeps the columns. Add a unique index over the old key column first, and follow it with the `addColumn()` that brings the new key: on MySQL the two render as one `ALTER TABLE`, because a server with `sql_require_primary_key` or `sql_generate_invisible_primary_key` on refuses a statement that leaves a table without a key |
 
 Schema-scoped: `createTable()`, `dropTable()`, `renameTable()`, `rawSql()`.
 

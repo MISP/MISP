@@ -35,7 +35,7 @@ if (!empty($collection['modified'])) {
         . '</span>';
 }
 $this->set(
-    'headerDescription',
+    'headerDescriptionHtml',
     '<span class="d-inline-flex align-items-center gap-3 flex-wrap">' . implode('', $descParts) . '</span>'
 );
 

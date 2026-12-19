@@ -9,7 +9,7 @@
  */
 
 $this->set('headerTitle', __('Categories & Types'));
-$this->set('headerDescription', __(
+$this->set('headerDescriptionHtml', __(
     'How MISP describes indicators: every attribute has a <b>type</b> '
     . '(what it is) and lives in a <b>category</b> (why it matters).'
 ));

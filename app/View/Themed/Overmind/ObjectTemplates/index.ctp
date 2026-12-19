@@ -104,7 +104,8 @@ $fields = [
                 'url' => $baseurl . '/objectTemplates/view/%id%'
             ],
             [
-                'type' => 'navigate',
+                'type' => 'modal',
+                'size' => 'md',
                 'label' => __('Force update'),
                 'icon' => 'sync',
                 'url' => $baseurl . '/objectTemplates/update/%name%/%id%',

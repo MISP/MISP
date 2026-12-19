@@ -36,17 +36,32 @@ class ServersController extends AppController
 
     public $uses = array('Server', 'Event');
 
+    private const CSP_REPORT_MAX_SIZE = 65536;
+
     public function beforeFilter()
     {
         $this->Auth->allow(['cspReport']); // cspReport must work without authentication
 
         parent::beforeFilter();
+        // Before RequestHandler decodes a JSON body. Auth matches action
+        // names case-insensitively, so this has to as well.
+        if (strtolower($this->request->params['action']) === 'cspreport' &&
+            strlen($this->request->input()) > self::CSP_REPORT_MAX_SIZE
+        ) {
+            throw new HttpException('CSP report is larger than the allowed maximum.', 413);
+        }
         $this->Security->unlockedActions[] = 'cspReport';
-        // updateJSON and aiDryRun are only ever reached by the settings page's
-        // hand-built AJAX, which has no rendered form behind it to produce the
-        // field hash _validatePost() compares against. They send the page's
-        // CSRF token in the X-CSRF-Token header instead.
-        $this->_csrfTokenHeaderOnly(['updateJSON', 'aiDryRun']);
+        // Only reached by hand-built AJAX, which has no rendered form behind it
+        // to produce the field hash _validatePost() compares against. They send
+        // the page's CSRF token in the X-CSRF-Token header instead.
+        $this->_csrfTokenHeaderOnly([
+            'updateJSON',
+            'aiDryRun',
+            'queryAvailableSyncFilteringRules',
+            'startZeroMQServer',
+            'stopZeroMQServer',
+            'changePriority',
+        ]);
         // permit reuse of CSRF tokens on some pages.
         switch ($this->request->params['action']) {
             case 'push':
@@ -2584,6 +2599,7 @@ class ServersController extends AppController
 
     public function startZeroMQServer()
     {
+        $this->request->allowMethod(['post']);
         $pubSubTool = $this->Server->getPubSubTool();
         $result = $pubSubTool->restartServer();
         if ($result === true) {
@@ -2595,6 +2611,7 @@ class ServersController extends AppController
 
     public function stopZeroMQServer()
     {
+        $this->request->allowMethod(['post']);
         $pubSubTool = $this->Server->getPubSubTool();
         $result = $pubSubTool->killService();
         if ($result === true) {
@@ -2619,6 +2636,7 @@ class ServersController extends AppController
 
     public function purgeSessions()
     {
+        $this->request->allowMethod(['post']);
         if ($this->Server->updateDatabase('cleanSessionTable') == false) {
             $this->Flash->error('Could not purge the session table.');
         }
@@ -2662,6 +2680,8 @@ class ServersController extends AppController
             'request_encoding' => $this->CompressedRequestHandler->supportedEncodings(),
             'filter_sightings' => true, // check if Sightings::filterSightingUuidsForPush method is supported
             'collection_sync' => true, // check if Collection sync (indexMinimal/fetch/capture) is supported
+            // protected events verified over their exact bytes
+            'signature_v2' => true,
         ];
         return $this->RestResponse->viewData($response, 'json');
     }
@@ -2677,7 +2697,12 @@ class ServersController extends AppController
 
     public function checkout()
     {
+        $this->request->allowMethod(['post']);
         $result = $this->Server->checkoutMain();
+        if ($this->_isRest()) {
+            return $this->RestResponse->viewData(array('results' => $result), $this->response->type());
+        }
+        return new CakeResponse(array('body' => $result, 'type' => 'txt'));
     }
 
     public function update($branch = false)
@@ -3028,12 +3053,15 @@ public function updateJSON()
 
     public function changePriority($id = false, $direction = 'down')
     {
+        $this->request->allowMethod(['post']);
         $this->Server->id = $id;
         if (!$this->Server->exists()) {
-            throw new InvalidArgumentException(__('ID has to be a valid server connection'));
+            throw new NotFoundException(__('Invalid server.'));
         }
         if ($direction !== 'up' && $direction !== 'down') {
-            throw new InvalidArgumentException(__('Invalid direction. Valid options: ', 'up', 'down'));
+            throw new BadRequestException(
+                __('Invalid direction. Valid options: %s', 'up, down')
+            );
         }
         $success = $this->Server->reprioritise($id, $direction);
         if ($success) {
@@ -3109,7 +3137,8 @@ public function updateJSON()
         if ($remoteIp) {
             $message .= ' from IP ' . $remoteIp;
         }
-        $report = JsonTool::encode($report['csp-report'], true);
+        // Not pretty-printed: indentation multiplies nested input before the cut
+        $report = JsonTool::encode($report['csp-report']);
         if (strlen($report) > 1024) { // limit report to 1 kB
             $report = substr($report, 0, 1024) . '...';
         }

@@ -1083,7 +1083,14 @@
         var zmq = target.closest('[data-dg-zmq]');
         if (zmq) {
             zmq.disabled = true;
-            fetch(baseurl + '/servers/' + zmq.dataset.dgZmq + 'ZeroMQServer/', { headers: XHR, credentials: 'same-origin' })
+            fetch(baseurl + '/servers/' + zmq.dataset.dgZmq + 'ZeroMQServer/', {
+                method: 'POST',
+                credentials: 'same-origin',
+                headers: {
+                    'X-Requested-With': 'XMLHttpRequest',
+                    'X-CSRF-Token': window.csrfToken || '',
+                },
+            })
                 .then(function (response) { return response.json(); })
                 .then(function (data) {
                     toast(data.saved ? data.success : (data.errors || L.zmqFailed), data.saved ? 'success' : 'danger');

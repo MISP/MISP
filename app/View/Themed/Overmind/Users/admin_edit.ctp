@@ -218,7 +218,10 @@ echo $this->Form->create('User', [
                 </div>
                 <div id="externalAuthKeyBlock" class="d-none mt-3">
                     <?= $this->Form->label('external_auth_key', __('External auth key'), ['class' => 'form-label fw-semibold']) ?>
-                    <?= $this->Form->text('external_auth_key', ['class' => 'form-control font-monospace']) ?>
+                    <?= $this->Form->text('external_auth_key', [
+                        'class' => 'form-control font-monospace',
+                        'placeholder' => empty($externalAuthKeyMasked) ? '' : __('Set. Leave empty to keep it.'),
+                    ]) ?>
                 </div>
             </div>
         <?php endif; ?>

@@ -1,5 +1,6 @@
 <?php
 App::uses('AppModel', 'Model');
+App::uses('LegacyStixIngest', 'Tools');
 
 /**
  * @property Tag $Tag
@@ -33,6 +34,12 @@ class AttributeTag extends AppModel
             'className' => 'Tag',
         ),
     );
+
+    public function beforeSave($options = array())
+    {
+        $this->Tag->enforceLocalOnly($this);
+        return parent::beforeSave($options);
+    }
 
     public function afterSave($created, $options = array())
     {
@@ -100,6 +107,20 @@ class AttributeTag extends AppModel
     }
 
     /**
+     * A tag id taken from request data, as a positive integer, or false.
+     *
+     * @param mixed $value
+     * @return int|false
+     */
+    public function tagIdFromInput($value)
+    {
+        if (!is_int($value) && !is_string($value)) {
+            return false;
+        }
+        return filter_var($value, FILTER_VALIDATE_INT, ['options' => ['min_range' => 1]]);
+    }
+
+    /**
      * handleAttributeTags
      *
      * @param  array $attribute
@@ -111,6 +132,13 @@ class AttributeTag extends AppModel
     {
         if ($user['Role']['perm_tagger']) {
             if (isset($attribute['Tag'])) {
+                $requestedIds = [];
+                foreach ($attribute['Tag'] as $tag) {
+                    if (isset($tag['id']) && empty($tag['deleted'])) {
+                        $requestedIds[] = $this->tagIdFromInput($tag['id']);
+                    }
+                }
+                $attachable = $this->Tag->attachableTagIdsForUser($user, array_filter($requestedIds));
                 foreach ($attribute['Tag'] as $tag) {
                     if (!isset($tag['id'])) {
                         if ($capture) {
@@ -119,6 +147,12 @@ class AttributeTag extends AppModel
                             $tag_id = $this->Tag->lookupTagIdFromName($tag['name']);
                         }
                         $tag['id'] = $tag_id;
+                    } else if (empty($tag['deleted'])) {
+                        $tagId = $this->tagIdFromInput($tag['id']);
+                        if ($tagId === false || !isset($attachable[$tagId])) {
+                            continue;
+                        }
+                        $tag['id'] = $tagId;
                     }
                     if ($tag['id'] > 0) {
                         $this->handleAttributeTag($attribute['id'], $event_id, $tag);
@@ -230,14 +264,15 @@ class AttributeTag extends AppModel
     // This function help mirroring the tags at attribute level. It will delete tags that are not present on the remote attribute
     public function pruneOutdatedAttributeTagsFromSync($newerTags, $originalGlobalAttributeTags)
     {
-        $newerTagsName = array();
-        foreach ($newerTags as $tag) {
-            $newerTagsName[] = strtolower($tag['name']);
+        $links = [];
+        foreach ($originalGlobalAttributeTags as $attributeTag) {
+            $id = $attributeTag['AttributeTag']['id'];
+            $links[$id] = $attributeTag['Tag']['name'];
         }
-        foreach ($originalGlobalAttributeTags as $k => $attributeTag) {
-            if (!in_array(strtolower($attributeTag['Tag']['name']), $newerTagsName)) {
-                $this->softDelete($attributeTag['AttributeTag']['id']);
-            }
+        $outdated = LegacyStixIngest::current()
+            ->outdatedLinks($newerTags, $links);
+        foreach ($outdated as $id) {
+            $this->softDelete($id);
         }
     }
 

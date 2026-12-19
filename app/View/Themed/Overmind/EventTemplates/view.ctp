@@ -45,7 +45,7 @@ if (!empty($tpl['modified'])) {
         . $this->Time->time($tpl['modified']) . '</span>';
 }
 $this->set('headerTitle', $tpl['name'] ?? __('Event Template'));
-$this->set('headerDescription', '<span class="d-inline-flex align-items-center gap-3 flex-wrap">' . implode('', $descParts) . '</span>');
+$this->set('headerDescriptionHtml', '<span class="d-inline-flex align-items-center gap-3 flex-wrap">' . implode('', $descParts) . '</span>');
 $this->set('headerCountText', '');
 $this->set('templateShape', [
     'sections' => $sectionCount,

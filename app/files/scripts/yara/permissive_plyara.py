@@ -100,8 +100,25 @@ def _fix_illegal_chars(yara_src):
 
 def _starts_with_body(yara_src):
     # a rule body with no header: the first thing after any comments is '{'
-    uncommented = re.sub(r'/\*.*?\*/|//[^\n]*', '', yara_src, flags=re.DOTALL)
-    return uncommented.lstrip().startswith('{')
+    # linear on purpose: a regex strip of the whole value is quadratic on
+    # unterminated comments, and values are user-supplied
+    i = 0
+    length = len(yara_src)
+    while True:
+        while i < length and yara_src[i].isspace():
+            i += 1
+        if yara_src.startswith('/*', i):
+            end = yara_src.find('*/', i + 2)
+            if end == -1:
+                return False
+            i = end + 2
+        elif yara_src.startswith('//', i):
+            end = yara_src.find('\n', i + 2)
+            if end == -1:
+                return False
+            i = end + 1
+        else:
+            return yara_src.startswith('{', i)
 
 def _fix_noname(yara_src):
     repaired = 'rule UnnamedRule ' + yara_src
