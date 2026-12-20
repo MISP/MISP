@@ -6692,6 +6692,13 @@ class Server extends AppModel
                         return true;
                     },
                 ],
+                'event_evidence_review' => array(
+                    'level' => 2,
+                    'description' => __('Enable the on-demand evidence review for intelligence judgments in an event.'),
+                    'value' => false,
+                    'test' => 'testBool',
+                    'type' => 'boolean',
+                ),
                 'event_view_filter_fields' => array(
                     'level' => 2,
                     'description' => __('Specify which fields to filter on when you search on the event view. Default values are : "id, uuid, value, comment, type, category, Tag.name"'),

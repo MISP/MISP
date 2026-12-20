@@ -4,6 +4,7 @@ App::uses('Xml', 'Utility');
 App::uses('GalaxyColour', 'Tools');
 App::uses('ExtensionEventColour', 'Tools');
 App::uses('ValueLabelPriority', 'Tools/ValueIntelligence');
+App::uses('EventEvidenceTool', 'Tools/EventOverview');
 App::uses('EventOverviewTool', 'Tools/EventOverview');
 App::uses('EventObjectViewsTool', 'Tools/EventOverview');
 App::uses('EventContextTool', 'Tools/EventOverview');
@@ -2882,6 +2883,47 @@ class EventsController extends AppController
         $this->__setAttributeFilterOptions($extensionSet);
 
         $this->layout = false;
+    }
+
+    /**
+     * Read a single event through the same visibility rules as the event
+     * export. Never pass the complete event or embedded references to the view.
+     */
+    public function viewEvidence($id = null)
+    {
+        if (!Configure::read('MISP.event_evidence_review') || $this->_isRest()) {
+            throw new NotFoundException(__('Evidence review unavailable'));
+        }
+        $user = $this->__viewAsUser(true);
+        $preview = $this->_isSiteAdmin()
+            && isset($this->request->params['named']['viewAs']);
+        if (ctype_digit((string)$id) && (int)$id > 0) {
+            $filter = ['eventid' => (int)$id];
+        } elseif (is_string($id) && Validation::uuid($id)) {
+            $filter = ['event_uuid' => $id];
+        } else {
+            throw new NotFoundException(__('Invalid event'));
+        }
+        $events = $this->Event->fetchEvent($user, $filter + [
+            'deleted' => 0,
+            'includeAttachments' => false,
+            'includeEventCorrelations' => false,
+            'fetchFullClusters' => false,
+            'noShadowAttributes' => true,
+            'noSightings' => true,
+        ]);
+        if (empty($events[0])) {
+            throw new NotFoundException(__('Invalid event'));
+        }
+        $selected = $this->request->params['named']['judgment'] ?? '';
+        $review = EventEvidenceTool::review($events[0], (string)$selected);
+        $this->response->disableCache();
+        $this->set([
+            'review' => $review,
+            'eventId' => (int)$events[0]['Event']['id'],
+            'previewUserId' => $preview ? (int)$user['id'] : null,
+            'canNote' => !$preview && !empty($user['Role']['perm_analyst_data']),
+        ]);
     }
 
     /**

@@ -502,6 +502,7 @@ class ACLComponent extends Component
             'view2' => array('*'),
             'viewAttributes' => array('*'),
             'viewObjects' => array('*'),
+            'viewEvidence' => array('*'),
             'viewEventReports' => array('*'),
             'viewEventTags' => array('*'),
             'viewEventMarkings' => array('*'),
