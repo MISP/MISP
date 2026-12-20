@@ -3,143 +3,180 @@ use PHPUnit\Framework\TestCase;
 
 require_once __DIR__ . '/../Lib/Tools/EventOverview/EventEvidenceTool.php';
 require_once __DIR__ . '/ViewTemplateHarness.php';
+require_once __DIR__ . '/../Lib/Tools/DistributionLevel.php';
+require_once __DIR__ . '/../Lib/Tools/ModalAccent.php';
+require_once __DIR__ . '/../View/Helper/ModalAccentHelper.php';
 
 class EventEvidenceToolTest extends TestCase
 {
-    private function record($name, $id, array $fields, array $links = [])
+    private $event = [
+        'Event' => ['uuid' => 'event', 'info' => 'Training event'],
+        'EventReport' => [['uuid' => 'report', 'name' => '<i>Bulletin</i>']],
+        'Attribute' => [
+            ['uuid' => 'a', 'type' => 'text', 'value' => 'Extract'],
+            ['uuid' => 'gone', 'type' => 'text', 'value' => 'Removed', 'deleted' => true],
+        ],
+        'Object' => [[
+            'uuid' => 'file', 'name' => 'file', 'id' => 6,
+            'Attribute' => [['uuid' => 'name', 'object_relation' => 'filename', 'value' => 'example.txt']],
+            'ObjectReference' => [['referenced_uuid' => 'a', 'relationship_type' => 'supports']],
+        ]],
+    ];
+
+    private function reader()
     {
-        $object = ['name' => $name, 'uuid' => $id];
-        foreach ($fields as $key => $value) {
-            $object['Attribute'][] = [
-                'uuid' => $id . '-' . $key,
-                'object_relation' => $key,
-                'value' => $value,
+        return new class {
+            public $calls = [];
+            public $thread = [];
+            public $notes = [
+                ['Note' => ['uuid' => 'claim', 'object_type' => 'Event', 'object_uuid' => 'event', 'note' => 'One <capture>', 'authors' => 'Study desk', 'distribution' => 0]],
+                ['Note' => ['uuid' => 'old', 'object_type' => 'EventReport', 'object_uuid' => 'report', 'note' => 'Earlier claim']],
+                ['Note' => ['uuid' => 'wrong', 'object_type' => 'Attribute', 'object_uuid' => 'report', 'note' => 'Wrong type']],
             ];
-        }
-        foreach ($links as $target => $type) {
-            $object['ObjectReference'][] = [
-                'relationship_type' => $type,
-                'referenced_uuid' => $target,
-            ];
-        }
-        return $object;
+
+            public function analystDataConditions($user)
+            {
+                return ['reader' => $user['id']];
+            }
+
+            public function find($method, $options)
+            {
+                $this->calls[] = $options['conditions'];
+                return $this->notes;
+            }
+
+            public function fetchThreadForObject($user, $type, $uuid)
+            {
+                $this->calls[] = [$user['id'], $type, $uuid];
+                return $this->thread;
+            }
+        };
     }
 
-    private function claim($id, array $links = [])
+    private function render($review, $preview = null, $canAdd = true)
     {
-        return $this->record('intelligence-judgment', $id, [
-            'judgment' => 'Judgment ' . $id,
-        ], $links);
-    }
+        $view = new class extends ViewTemplateHarness {
+            public $allowed;
+            public function canAccess($controller, $action)
+            {
+                return $this->allowed;
+            }
 
-    private function render($review, $preview = null)
-    {
-        return (new ViewTemplateHarness())->render('Events/view_evidence.ctp', [
-            'eventId' => 42, 'baseurl' => '', 'review' => $review,
-            'previewUserId' => $preview, 'canNote' => true,
+            public function element($name, $data = [], $options = [])
+            {
+                return $this->render('Elements/' . $name . '.ctp', $data + [
+                    'baseurl' => '', 'me' => ['Role' => ['perm_analyst_data' => true]],
+                ]);
+            }
+        };
+        $view->allowed = $canAdd;
+        $view->helpers = ['Acl' => $view, 'ModalAccent' => new ModalAccentHelper()];
+        return $view->render('Events/view_evidence.ctp', [
+            'review' => $review, 'eventId' => 42, 'baseurl' => '', 'previewUserId' => $preview,
         ]);
     }
 
-    public function testSharedCaptureIsScopedToTheSelectedClaim(): void
+    public function testUnmodifiedEventNeedsNoSpecialTemplatesOrObjectReferences(): void
     {
-        $event['Object'] = [
-            $this->claim('j1', ['capture' => 'supported-by']),
-            $this->claim('j2'),
-            $this->record('page-capture', 'capture', ['archive-record-id' => 'C1']),
-            $this->record('collection-scope', 'scope', [
-                'channel' => 'Archive', 'coverage' => 'unavailable',
-            ], ['j1' => 'describes']),
-        ];
-        foreach (['a', 'b'] as $id) {
-            $event['Object'][] = $this->record('report', $id, ['title' => $id]);
-            $event['Object'][] = $this->record('evidence-use', 'use-' . $id, [
-                'dependence' => 'shared-origin', 'access' => 'extract', 'assessor' => 'Team A',
-            ], ['j1' => 'describes', $id => 'references', 'capture' => 'based-on']);
+        $reader = $this->reader();
+        $reader->notes = [];
+        $event = $this->event;
+        $review = EventEvidenceTool::review($event, ['id' => 5], $reader);
+        $this->assertSame($this->event, $event);
+        $this->assertSame('event', $review['selected']);
+        $this->assertSame(['event', 'report', 'file', 'name', 'a'], array_keys($review['targets']));
+        $this->assertSame(['reader' => 5], $reader->calls[0]['AND'][0]);
+        $this->assertSame([5, 'Event', 'event'], $reader->calls[1]);
+        $html = $this->render($review);
+        $this->assertStringContainsString('No notes, opinions or relationships yet.', $html);
+        $this->assertStringNotContainsString('supports', $html);
+        $this->assertStringContainsString('example.txt', $html);
+        $this->assertStringNotContainsString('Removed', $html);
+        foreach (['Note', 'Opinion', 'Relationship'] as $type) {
+            $this->assertStringContainsString('/analystData/add/' . $type . '/event/Event', $html);
         }
-        $review = EventEvidenceTool::review($event, 'j1');
-        $this->assertCount(2, $review['uses']);
-        $this->assertSame(['capture' => 'C1'], $review['origins']);
-        $this->assertSame(['b' => 'b'], $review['uses'][1]['sources']);
-        $this->assertSame(['capture' => 'C1'], $review['evidence']['supported-by']);
-        $this->assertStringContainsString('unavailable', $this->render($review));
-        $this->assertStringContainsString('extract', $this->render($review));
-        $this->assertStringContainsString('Team A', $this->render($review));
-        $other = EventEvidenceTool::review($event, 'j2');
-        $this->assertEmpty($other['uses']);
-        $this->assertEmpty($other['coverage']);
     }
 
-    public function testDeletedAndUnresolvedTargetsNeverSupplyLabels(): void
+    public function testNoteAsSubjectRetainsOpinionsRepliesAndRelationshipDirection(): void
     {
-        $claim = $this->claim('j', ['missing-id' => 'cites', 'old' => 'supersedes']);
-        $claim['ObjectReference'][0]['Object'] = ['name' => 'hidden name'];
-        $claim['ObjectReference'][1]['comment'] = 'hidden reason';
-        $old = $this->claim('old');
-        $old['deleted'] = 1;
-        $event['Object'] = [$claim, $old];
-        $this->assertSame(['claims' => []], EventEvidenceTool::review($event, 'missing-id'));
-        $review = EventEvidenceTool::review($event);
-        $this->assertEmpty($review['prior']);
-        $this->assertEmpty($review['evidence']['cites']);
-        $this->assertSame('j', $review['selected']);
-        foreach (['missing-id', 'hidden name', 'hidden reason', 'Judgment old'] as $term) {
-            $this->assertStringNotContainsString($term, json_encode($review));
+        $reader = $this->reader();
+        $reader->thread = [
+            'Opinion' => [[
+                'uuid' => 'op', 'object_type' => 'Note', 'object_uuid' => 'claim',
+                'opinion' => 0, 'comment' => 'Dissent',
+                'Note' => [['uuid' => 'reply', 'note' => 'Reply text']],
+            ]],
+            'Relationship' => [[
+                'id' => 1, 'uuid' => 'r1', 'object_type' => 'Note', 'object_uuid' => 'claim',
+                'related_object_type' => 'Note', 'related_object_uuid' => 'old', 'relationship_type' => 'supersedes',
+            ]],
+            'RelationshipInbound' => [[
+                'id' => 2, 'uuid' => 'r2', 'object_type' => 'EventReport', 'object_uuid' => 'report',
+                'related_object_type' => 'Note', 'related_object_uuid' => 'claim', 'relationship_type' => 'contradicts',
+            ]],
+        ];
+        $review = EventEvidenceTool::review($this->event, ['id' => 5], $reader, 'claim');
+        $this->assertSame([5, 'Note', 'claim'], $reader->calls[1]);
+        $html = $this->render($review);
+        foreach (['One &lt;capture&gt;', 'Strongly disagree', 'Dissent', 'Reply text', 'Study desk', 'Your organisation only',
+            '/analystData/add/Relationship/claim/Note', 'target:old', 'target:report'] as $expected) {
+            $this->assertStringContainsString($expected, $html);
         }
-        $claim['Attribute'][0]['deleted'] = 1;
-        $this->assertSame(['claims' => []],
-            EventEvidenceTool::review(['Object' => [$claim]]));
+        $this->assertMatchesRegularExpression('/this note.*supersedes.*Earlier claim/', $html);
+        $this->assertMatchesRegularExpression('/&lt;i&gt;Bulletin&lt;\/i&gt;.*contradicts.*this note/', $html);
     }
 
-    public function testRevisionHistoryFlagsEarlierCitationsAndTerminatesOnCycles(): void
+    public function testInvisibleOrMismatchedTargetsNeverLoadAThread(): void
     {
-        $event['Object'] = [
-            $this->claim('first'),
-            $this->claim('next', ['first' => 'supersedes']),
-            $this->claim('latest', ['next' => 'supersedes']),
-        ];
-        $event['EventReport'] = [
-            ['id' => 1, 'name' => 'Initial', 'content' => '@[object](first)'],
-            ['id' => 2, 'name' => 'Current', 'content' => '@[object](latest)'],
-            ['id' => 3, 'name' => 'Unrelated', 'content' => 'first'],
-            ['id' => 4, 'name' => 'Gone', 'content' => '@[object](next)', 'deleted' => true],
-        ];
-        $event['Object'][1]['timestamp'] = '1735689600';
-        $review = EventEvidenceTool::review($event);
-        $this->assertStringContainsString('Object updated 2025-01-01 00:00:00 UTC', $this->render($review));
-        $this->assertSame('latest', $review['selected']);
-        $this->assertSame([true, false], array_column($review['reports'], 'check'));
-        $this->assertFalse($review['cycle']);
-        $event['Object'][0] = $this->claim('first', ['latest' => 'supersedes']);
-        $this->assertTrue(EventEvidenceTool::review($event)['cycle']);
+        foreach (['gone', 'wrong', 'unknown'] as $target) {
+            $reader = $this->reader();
+            $this->assertSame([], EventEvidenceTool::review($this->event, ['id' => 7], $reader, $target));
+            $this->assertCount(1, $reader->calls);
+        }
     }
 
-    public function testInverseLinksAndAttributeTargets(): void
+    public function testPreviewRestrictsBothEndsAndAllActionsEvenForASiteAdmin(): void
     {
-        $event['Object'] = [
-            $this->claim('j', ['a' => 'cites']),
-            $this->record('report', 'r', ['title' => 'Dissent'], ['j' => 'contradicts']),
+        $reader = $this->reader();
+        $reader->thread = [
+            'Note' => [$reader->notes[0]['Note'] + ['_canEdit' => true, 'id' => 4, '_max_depth_reached' => true]],
+            'Relationship' => [[
+                'object_type' => 'Event', 'object_uuid' => 'event', 'related_object_type' => 'Attribute',
+                'related_object_uuid' => 'missing', 'related_object' => ['Attribute' => ['value' => 'Hidden']],
+            ]],
+            'RelationshipInbound' => [[
+                'object_type' => 'Object', 'object_uuid' => 'report',
+                'related_object_type' => 'Event', 'related_object_uuid' => 'event',
+            ]],
         ];
-        $event['Attribute'] = [['uuid' => 'a', 'value' => 'Passage']];
-        $evidence = EventEvidenceTool::review($event)['evidence'];
-        $this->assertSame(['r' => 'Dissent'], $evidence['contradicted-by']);
-        $this->assertSame(['a' => 'Passage'], $evidence['cites']);
+        $review = EventEvidenceTool::review($this->event, ['id' => 7], $reader);
+        $this->assertEmpty($review['thread']['Relationship']);
+        $this->assertEmpty($review['thread']['RelationshipInbound']);
+        $html = $this->render($review, 7);
+        $this->assertStringContainsString('Review this note', $html);
+        $this->assertStringContainsString('/viewAs:7/target:claim', $html);
+        foreach (['/analystData/', 'Hidden', 'missing', 'Wrong type', '/42/target:'] as $term) {
+            $this->assertStringNotContainsString($term, $html);
+        }
+        $this->assertStringNotContainsString('/analystData/', $this->render($review, null, false));
     }
 
-    public function testPreviewKeepsUserAndOmitsAuthoringAndReportLinks(): void
+    public function testOrdinaryThreadKeepsItsDefaultLinksAndActions(): void
     {
-        $new = $this->claim('new', ['old' => 'supersedes']);
-        $new['ObjectReference'][0]['comment'] = '<b>Correction</b>';
-        $event['Object'] = [$new, $this->claim('old')];
-        $event['EventReport'] = [
-            ['id' => 8, 'name' => '<i>Review</i>', 'content' => '@[object](old)'],
-        ];
-        $review = EventEvidenceTool::review($event);
-        $html = $this->render($review, 5);
-        $this->assertStringContainsString('/viewAs:5/judgment:old', $html);
-        $this->assertStringContainsString('&lt;b&gt;Correction&lt;/b&gt;', $html);
-        $this->assertStringContainsString('&lt;i&gt;Review&lt;/i&gt;', $html);
-        $this->assertStringNotContainsString('/event_reports/view/', $html);
-        $this->assertStringNotContainsString('/analystData/add/', $html);
-        $this->assertStringContainsString('/analystData/add/Note/new/Object', $this->render($review));
+        $html = (new ViewTemplateHarness())->render('Elements/AnalystData/thread.ctp', [
+            'objectType' => 'Event', 'objectUuid' => 'event', 'baseurl' => '',
+            'me' => ['Role' => ['perm_analyst_data' => true]],
+            'analystData' => [
+                'Note' => [['uuid' => 'claim', 'note' => 'Claim', '_max_depth_reached' => true]],
+                'Relationship' => [[
+                    'uuid' => 'rel', 'related_object_type' => 'EventReport', 'related_object_uuid' => 'report',
+                    'related_object' => ['EventReport' => ['id' => 6, 'name' => 'Bulletin']],
+                ]],
+            ],
+        ]);
+        $this->assertStringContainsString('/event_reports/view/6', $html);
+        $this->assertStringContainsString('/analystData/add/Opinion/claim/Note', $html);
+        $this->assertStringContainsString('/analystData/viewForObject/Note/claim', $html);
+        $this->assertStringNotContainsString('viewEvidence', $html);
     }
 }

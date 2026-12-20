@@ -2885,16 +2885,13 @@ class EventsController extends AppController
         $this->layout = false;
     }
 
-    /**
-     * Read a single event through the same visibility rules as the event
-     * export. Never pass the complete event or embedded references to the view.
-     */
     public function viewEvidence($id = null)
     {
-        if (!Configure::read('MISP.event_evidence_review') || $this->_isRest()) {
+        $this->request->allowMethod(['get']);
+        if (!Configure::read('MISP.event_evidence_review') || $this->_isRest() || !$this->request->is('ajax')) {
             throw new NotFoundException(__('Evidence review unavailable'));
         }
-        $user = $this->__viewAsUser(true);
+        $user = $this->__viewAsUser(false);
         $preview = $this->_isSiteAdmin()
             && isset($this->request->params['named']['viewAs']);
         if (ctype_digit((string)$id) && (int)$id > 0) {
@@ -2907,6 +2904,7 @@ class EventsController extends AppController
         $events = $this->Event->fetchEvent($user, $filter + [
             'deleted' => 0,
             'includeAttachments' => false,
+            'includeAnalystData' => false,
             'includeEventCorrelations' => false,
             'fetchFullClusters' => false,
             'noShadowAttributes' => true,
@@ -2915,14 +2913,18 @@ class EventsController extends AppController
         if (empty($events[0])) {
             throw new NotFoundException(__('Invalid event'));
         }
-        $selected = $this->request->params['named']['judgment'] ?? '';
-        $review = EventEvidenceTool::review($events[0], (string)$selected);
+        $this->loadModel('Note');
+        $selected = $this->request->params['named']['target'] ?? '';
+        $review = EventEvidenceTool::review($events[0], $user, $this->Note, (string)$selected);
+        if (!$review) {
+            throw new NotFoundException(__('Invalid record'));
+        }
+        $this->layout = false;
         $this->response->disableCache();
         $this->set([
             'review' => $review,
             'eventId' => (int)$events[0]['Event']['id'],
             'previewUserId' => $preview ? (int)$user['id'] : null,
-            'canNote' => !$preview && !empty($user['Role']['perm_analyst_data']),
         ]);
     }
 

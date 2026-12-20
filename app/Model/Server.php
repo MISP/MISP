@@ -6694,7 +6694,7 @@ class Server extends AppModel
                 ],
                 'event_evidence_review' => array(
                     'level' => 2,
-                    'description' => __('Enable the on-demand evidence review for intelligence judgments in an event.'),
+                    'description' => __('Enable the evidence review overlay for Analyst Data on events and their records.'),
                     'value' => false,
                     'test' => 'testBool',
                     'type' => 'boolean',

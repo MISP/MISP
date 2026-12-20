@@ -11,7 +11,7 @@ class OvermindPages
         // Events and their content
         'events' => array(
             'index', 'add', 'edit', 'delete', 'view', 'view1', 'view2',
-            'automation', 'getEventInfoById', 'viewEvidence',
+            'automation', 'getEventInfoById',
             'freeTextImport', 'importModule', 'proposalEventIndex',
             'merge'
         ),
