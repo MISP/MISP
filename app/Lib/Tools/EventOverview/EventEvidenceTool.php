@@ -6,7 +6,7 @@
  */
 class EventEvidenceTool
 {
-    public static function review(array $event, array $user, $note, string $selected = ''): array
+    public static function review(array $event, array $user, $note, string $selected = '', bool $includeLinked = false): array
     {
         $targets = self::records($event);
         // Use the effective reader explicitly, including during site-admin preview.
@@ -45,6 +45,8 @@ class EventEvidenceTool
 
         $type = $targets[$selected]['type'];
         $thread = $note->fetchThreadForObject($user, $type, $selected);
+        $linked = $includeLinked ? self::linkedRecords($thread, $targets, $type, $selected, $note, $user) : [];
+        $summary = [];
         foreach ($thread as $kind => $items) {
             $inbound = $kind === 'RelationshipInbound';
             $here = $inbound ? 'related_object' : 'object';
@@ -55,16 +57,70 @@ class EventEvidenceTool
                     continue;
                 }
                 if ($kind === 'Relationship' || $inbound) {
-                    // Ignore embedded copies. Both ends must be visible in this event.
+                    // Discard embedded copies, which may have been resolved for a different reader.
                     unset($thread[$kind][$i]['related_object']);
                     $uuid = $item[$other . '_uuid'] ?? '';
-                    if (!isset($targets[$uuid]) || $targets[$uuid]['type'] !== $item[$other . '_type']) {
+                    $target = $targets[$uuid] ?? $linked[$item[$other . '_type']][$uuid] ?? null;
+                    if (!$target || $target['type'] !== $item[$other . '_type']) {
                         unset($thread[$kind][$i]);
+                        continue;
+                    }
+                    $group = self::group($item['relationship_type'] ?? '', $inbound);
+                    if ($type === 'Note' && $group !== null) {
+                        $summary[$group][$target['type']][$uuid] = true;
                     }
                 }
             }
         }
-        return compact('targets', 'selected', 'thread');
+        return compact('targets', 'selected', 'thread', 'includeLinked', 'linked', 'summary');
+    }
+
+    private static function group(string $verb, bool $inbound): ?string
+    {
+        // Only group explicit verbs in their recorded direction.
+        $groups = $inbound ? [
+            'supports' => 'support', 'contradicts' => 'contrary', 'cited-by' => 'context',
+            'supersedes' => 'later', 'superseded-by' => 'earlier',
+        ] : [
+            'supported-by' => 'support', 'contradicted-by' => 'contrary',
+            'supersedes' => 'earlier', 'superseded-by' => 'later', 'cites' => 'context',
+        ];
+        return $groups[$verb] ?? null;
+    }
+
+    private static function linkedRecords(array $thread, array $targets, string $type, string $selected, $note, array $user): array
+    {
+        $allowed = ['Event', 'EventReport', 'Attribute', 'Object', 'Collection', 'GalaxyCluster', 'Note', 'Opinion', 'Relationship'];
+        $requests = [];
+        foreach (['Relationship', 'RelationshipInbound'] as $kind) {
+            $here = $kind === 'Relationship' ? 'object' : 'related_object';
+            $other = $kind === 'Relationship' ? 'related_object' : 'object';
+            foreach ($thread[$kind] ?? [] as $item) {
+                if ($item[$here . '_type'] !== $type || $item[$here . '_uuid'] !== $selected) {
+                    continue;
+                }
+                $otherType = $item[$other . '_type'] ?? '';
+                $uuid = $item[$other . '_uuid'] ?? '';
+                if ($uuid !== '' && !isset($targets[$uuid]) && in_array($otherType, $allowed, true)) {
+                    $requests[$otherType][$uuid] = ['type' => $otherType, 'address' => $uuid];
+                }
+            }
+        }
+        // describeTargets keys its results by UUID. Keep types separate even
+        // when a UUID is reused, and retain only the label and navigation ID.
+        $linked = [];
+        foreach ($requests as $otherType => $rows) {
+            foreach (array_chunk($rows, 500, true) as $chunk) {
+                foreach ($note->describeTargets($user, array_values($chunk)) as $uuid => $row) {
+                    if (isset($chunk[$uuid]) && ($row['type'] ?? '') === $otherType && !empty($row['record']['id'])) {
+                        $linked[$otherType][$uuid] = [
+                            'type' => $otherType, 'label' => $row['label'], 'id' => (int)$row['record']['id'],
+                        ];
+                    }
+                }
+            }
+        }
+        return $linked;
     }
 
     private static function records(array $event): array

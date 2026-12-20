@@ -6,11 +6,14 @@ $selected = $review['selected'];
 $current = $targets[$selected];
 $preview = $previewUserId !== null;
 $canAdd = !$preview && $this->Acl->canAccess('analystData', 'add');
-$url = $baseurl . '/events/viewEvidence/' . (int)$eventId
-    . ($preview ? '/viewAs:' . (int)$previewUserId : '') . '/target:';
+$root = $baseurl . '/events/viewEvidence/' . (int)$eventId
+    . ($preview ? '/viewAs:' . (int)$previewUserId : '');
+$includeLinked = !$preview && $review['includeLinked'];
+$url = $root . ($includeLinked ? '/linked:1' : '') . '/target:';
 $types = [
     'Note' => __('Note'), 'Event' => __('Event'), 'EventReport' => __('Event Report'),
-    'Object' => __('Object'), 'Attribute' => __('Attribute'),
+    'Object' => __('Object'), 'Attribute' => __('Attribute'), 'Collection' => __('Collection'),
+    'GalaxyCluster' => __('Galaxy Cluster'), 'Opinion' => __('Opinion'), 'Relationship' => __('Relationship'),
 ];
 $label = function ($target) use ($types) {
     return $types[$target['type']] . ' · ' . mb_strimwidth($target['label'], 0, 120, '…');
@@ -21,6 +24,26 @@ $focus = function ($uuid, $text) use ($url) {
         h($url . rawurlencode($uuid)), h($text)
     );
 };
+$renderTarget = function ($type, $uuid) use ($review, $targets, $focus, $label, $baseurl, $includeLinked) {
+    if (isset($targets[$uuid])) {
+        return $focus($uuid, $label($targets[$uuid]));
+    }
+    $target = $review['linked'][$type][$uuid] ?? null;
+    if (!$includeLinked || !$target) {
+        return '';
+    }
+    $paths = [
+        'Event' => '/events/view/', 'Attribute' => '/attributes/view/', 'Object' => '/objects/view/',
+        'EventReport' => '/event_reports/view/', 'Collection' => '/collections/view/',
+        'GalaxyCluster' => '/galaxy_clusters/view/', 'Note' => '/analystData/view/Note/',
+        'Opinion' => '/analystData/view/Opinion/', 'Relationship' => '/analystData/view/Relationship/',
+    ];
+    return sprintf('<a class="text-break" href="%s">%s</a>', h($baseurl . $paths[$type] . $target['id']), h($label($target)));
+};
+$headings = [
+    'support' => __('Supporting material'), 'contrary' => __('Contrary material'), 'context' => __('Cited context'),
+    'earlier' => __('Earlier versions'), 'later' => __('Later versions'),
+];
 echo $this->element('genericElementsBS5/Forms/modal_header', [
     'accent' => 'analystData',
     'eyebrow' => __('Analyst Data · Event %s', (int)$eventId),
@@ -64,14 +87,34 @@ echo $this->element('genericElementsBS5/Forms/modal_header', [
             </div>
         </div>
     <?php endif; ?>
+    <div class="adr-card">
+        <?php if (!$preview): ?>
+            <button type="button" class="btn btn-link btn-sm p-0 mb-2"
+                    data-adr-open="<?= h($root . ($includeLinked ? '' : '/linked:1') . '/target:' . rawurlencode($selected)) ?>">
+                <?= $includeLinked ? __('Show only this event') : __('Include other visible relationship targets') ?>
+            </button>
+        <?php endif; ?>
+        <?php if ($review['summary']): ?>
+            <dl class="small mb-3">
+                <?php foreach ($headings as $group => $heading): ?>
+                    <?php if (!empty($review['summary'][$group])): ?>
+                        <dt><?= h($heading) ?></dt>
+                        <?php foreach ($review['summary'][$group] as $type => $rows): ?>
+                            <?php foreach (array_keys($rows) as $uuid): ?>
+                                <dd class="mb-1"><?= $renderTarget($type, $uuid) ?></dd>
+                            <?php endforeach; ?>
+                        <?php endforeach; ?>
+                    <?php endif; ?>
+                <?php endforeach; ?>
+            </dl>
+        <?php endif; ?>
+    </div>
     <?= $this->element('AnalystData/thread', [
         'objectType' => $current['type'],
         'objectUuid' => $selected,
         'analystData' => $review['thread'],
         'threadReadOnly' => !$canAdd,
-        'renderThreadTarget' => function ($type, $uuid) use ($targets, $focus, $label) {
-            return $focus($uuid, $label($targets[$uuid]));
-        },
+        'renderThreadTarget' => $renderTarget,
         'entryContext' => function ($type, $item, $nested) use ($targets, $focus) {
             if (!$nested && $type === 'Note' && isset($targets[$item['uuid']])) {
                 return $focus($item['uuid'], __('Review this note'));
@@ -80,6 +123,7 @@ echo $this->element('genericElementsBS5/Forms/modal_header', [
         },
     ]) ?>
     <p class="small text-body-secondary mt-3 mb-1">
-        <?= __('Only relationships between visible records and direct notes in this event are shown. An opinion expresses agreement. It does not establish independent corroboration.') ?>
+        <?= $includeLinked ? __('Other visible targets open in their own views.') : __('Only relationships between visible records and direct notes in this event are shown.') ?>
+        <?= __('The summary uses explicit relationships. Neither the number of links nor agreement establishes independent corroboration.') ?>
     </p>
 </div>

@@ -28,6 +28,14 @@ class EventEvidenceToolTest extends TestCase
         return new class {
             public $calls = [];
             public $thread = [];
+            public $descriptions = [];
+
+            public function describeTargets($user, $targets)
+            {
+                $this->calls[] = [$user['id'], $targets];
+                return array_intersect_key($this->descriptions, array_flip(array_column($targets, 'address')));
+            }
+
             public $notes = [
                 ['Note' => ['uuid' => 'claim', 'object_type' => 'Event', 'object_uuid' => 'event', 'note' => 'One <capture>', 'authors' => 'Study desk', 'distribution' => 0]],
                 ['Note' => ['uuid' => 'old', 'object_type' => 'EventReport', 'object_uuid' => 'report', 'note' => 'Earlier claim']],
@@ -122,8 +130,70 @@ class EventEvidenceToolTest extends TestCase
             '/analystData/add/Relationship/claim/Note', 'target:old', 'target:report'] as $expected) {
             $this->assertStringContainsString($expected, $html);
         }
+        $this->assertStringContainsString('Earlier versions', $html);
+        $this->assertStringContainsString('Contrary material', $html);
+        $this->assertStringNotContainsString('Later versions', $html);
         $this->assertSame(1, preg_match('/this note.*supersedes.*Earlier claim/', $html));
         $this->assertSame(1, preg_match('/&lt;i&gt;Bulletin&lt;\/i&gt;.*contradicts.*this note/', $html));
+    }
+
+    public function testLinkedTargetsAreOptInAndResolvedForThisReaderOnly(): void
+    {
+        $reader = $this->reader();
+        $reader->descriptions = [
+            'case' => ['type' => 'Event', 'label' => 'Case <B>', 'record' => ['id' => 80]],
+            'set' => ['type' => 'Collection', 'label' => 'Study', 'record' => ['id' => 81]],
+            'ims' => ['type' => 'GalaxyCluster', 'label' => 'Activity set', 'record' => ['id' => 82]],
+            'wrong' => ['type' => 'Note', 'label' => 'Mismatched', 'record' => ['id' => 83]],
+        ];
+        foreach (['case' => 'Event', 'set' => 'Collection', 'ims' => 'GalaxyCluster', 'withheld-note' => 'Note', 'wrong' => 'Event'] as $uuid => $type) {
+            $reader->thread['Relationship'][] = [
+                'id' => count($reader->thread['Relationship'] ?? []) + 1, 'uuid' => 'link-' . $uuid,
+                'object_type' => 'Note', 'object_uuid' => 'claim', 'relationship_type' => 'supported-by',
+                'related_object_type' => $type, 'related_object_uuid' => $uuid,
+                'related_object' => ['Event' => ['info' => 'Embedded copy']],
+            ];
+        }
+        $local = EventEvidenceTool::review($this->event, ['id' => 7], $reader, 'claim');
+        $this->assertCount(2, $reader->calls);
+        $this->assertEmpty($local['summary']);
+        $this->assertEmpty($local['thread']['Relationship']);
+        $this->assertStringContainsString('/linked:1/target:claim', $this->render($local));
+        $this->assertStringNotContainsString('/linked:1', $this->render($local, 7));
+
+        $review = EventEvidenceTool::review($this->event, ['id' => 7], $reader, 'claim', true);
+        $this->assertSame(7, $reader->calls[4][0]);
+        $this->assertCount(3, $review['thread']['Relationship']);
+        $this->assertArrayNotHasKey('case', $review['targets']);
+        $this->assertArrayNotHasKey('related_object', $review['thread']['Relationship'][0]);
+        $html = $this->render($review);
+        foreach (['Supporting material', 'Case &lt;B&gt;', '/events/view/80', '/collections/view/81', '/galaxy_clusters/view/82'] as $text) {
+            $this->assertStringContainsString($text, $html);
+        }
+        foreach (['Mismatched', 'Embedded copy', 'withheld-note', '/view/83'] as $text) {
+            $this->assertStringNotContainsString($text, $html);
+        }
+    }
+
+    public function testRevisionSummaryFollowsDirectionAndOmitsWithheldSources(): void
+    {
+        $reader = $this->reader();
+        $reader->thread['RelationshipInbound'] = [[
+            'id' => 3, 'uuid' => 'update', 'object_type' => 'Note', 'object_uuid' => 'claim', 'relationship_type' => 'supersedes',
+            'related_object_type' => 'Note', 'related_object_uuid' => 'old',
+        ]];
+        foreach (['a', 'gone'] as $uuid) {
+            $reader->thread['Relationship'][] = [
+                'id' => count($reader->thread['Relationship'] ?? []) + 1, 'uuid' => 'link-' . $uuid,
+                'object_type' => 'Note', 'object_uuid' => 'old', 'relationship_type' => 'supported-by',
+                'related_object_type' => 'Attribute', 'related_object_uuid' => $uuid,
+            ];
+        }
+        $review = EventEvidenceTool::review($this->event, ['id' => 7], $reader, 'old');
+        $this->assertSame(['a'], array_keys($review['summary']['support']['Attribute']));
+        $this->assertSame(['claim'], array_keys($review['summary']['later']['Note']));
+        $this->assertArrayNotHasKey('earlier', $review['summary']);
+        $this->assertStringNotContainsString('gone', $this->render($review));
     }
 
     public function testInvisibleOrMismatchedTargetsNeverLoadAThread(): void

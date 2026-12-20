@@ -2915,7 +2915,9 @@ class EventsController extends AppController
         }
         $this->loadModel('Note');
         $selected = $this->request->params['named']['target'] ?? '';
-        $review = EventEvidenceTool::review($events[0], $user, $this->Note, (string)$selected);
+        // External record views run as the signed-in user. Never offer them in View as.
+        $includeLinked = !$preview && ($this->request->params['named']['linked'] ?? '') === '1';
+        $review = EventEvidenceTool::review($events[0], $user, $this->Note, (string)$selected, $includeLinked);
         if (!$review) {
             throw new NotFoundException(__('Invalid record'));
         }
