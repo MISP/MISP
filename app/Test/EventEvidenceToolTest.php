@@ -122,8 +122,8 @@ class EventEvidenceToolTest extends TestCase
             '/analystData/add/Relationship/claim/Note', 'target:old', 'target:report'] as $expected) {
             $this->assertStringContainsString($expected, $html);
         }
-        $this->assertMatchesRegularExpression('/this note.*supersedes.*Earlier claim/', $html);
-        $this->assertMatchesRegularExpression('/&lt;i&gt;Bulletin&lt;\/i&gt;.*contradicts.*this note/', $html);
+        $this->assertSame(1, preg_match('/this note.*supersedes.*Earlier claim/', $html));
+        $this->assertSame(1, preg_match('/&lt;i&gt;Bulletin&lt;\/i&gt;.*contradicts.*this note/', $html));
     }
 
     public function testInvisibleOrMismatchedTargetsNeverLoadAThread(): void
