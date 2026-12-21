@@ -96,7 +96,7 @@ class EventEvidenceToolTest extends TestCase
         $this->assertSame(['reader' => 5], $reader->calls[0]['AND'][0]);
         $this->assertSame([5, 'Event', 'event'], $reader->calls[1]);
         $html = $this->render($review);
-        $this->assertStringContainsString('No notes, opinions or relationships yet.', $html);
+        $this->assertStringContainsString('No notes, opinions or relationships are visible in this view.', $html);
         $this->assertStringNotContainsString('supports', $html);
         $this->assertStringContainsString('example.txt', $html);
         $this->assertStringNotContainsString('Removed', $html);
@@ -194,6 +194,63 @@ class EventEvidenceToolTest extends TestCase
         $this->assertSame(['claim'], array_keys($review['summary']['later']['Note']));
         $this->assertArrayNotHasKey('earlier', $review['summary']);
         $this->assertStringNotContainsString('gone', $this->render($review));
+    }
+
+    public function testSelectedClaimShowsItsFullTextAndOwnTagsOnly(): void
+    {
+        $event = $this->event;
+        $event['Attribute'][0]['value'] = str_repeat('Claim ', 30) . '<end>';
+        $event['Attribute'][0]['AttributeTag'] = [
+            ['Tag' => ['name' => 'admiralty-scale:information-credibility="5"']],
+            ['Tag' => ['name' => '<desk>'], 'local' => true],
+            ['tag_id' => 17],
+            ['Tag' => ['name' => 'Hidden label', 'hide_tag' => true]],
+        ];
+        $event['EventTag'] = [['Tag' => ['name' => 'Event-wide label']]];
+        $event['Attribute'][1]['AttributeTag'] = [['Tag' => ['name' => 'Deleted label']]];
+        $reader = $this->reader();
+        $html = $this->render(EventEvidenceTool::review($event, ['id' => 7], $reader, 'a'), 7);
+        foreach (['&lt;end&gt;', 'admiralty-scale:information-credibility=&quot;5&quot;', '&lt;desk&gt; (local)'] as $term) {
+            $this->assertStringContainsString($term, $html);
+        }
+        foreach (['Event-wide label', 'Hidden label', 'Deleted label', '<desk>', '/analystData/'] as $term) {
+            $this->assertStringNotContainsString($term, $html);
+        }
+        $note = $this->render(EventEvidenceTool::review($event, ['id' => 7], $reader, 'claim'));
+        $this->assertStringNotContainsString('admiralty-scale', $note);
+        $this->assertStringNotContainsString('&lt;end&gt;', $note);
+    }
+
+    public function testReportConfidenceStaysOnTheReportWhenReviewingARevision(): void
+    {
+        $event = $this->event;
+        $event['EventReport'][0]['EventReportTag'] = [
+            ['Tag' => ['name' => 'estimative-language:confidence-in-analytic-judgment="moderate"']],
+        ];
+        $reader = $this->reader();
+        $report = $this->render(EventEvidenceTool::review($event, ['id' => 7], $reader, 'report'));
+        $this->assertStringContainsString('Tags on this report', $report);
+        $this->assertStringContainsString('confidence-in-analytic-judgment', $report);
+        $note = $this->render(EventEvidenceTool::review($event, ['id' => 7], $reader, 'old'));
+        $this->assertStringNotContainsString('confidence-in-analytic-judgment', $note);
+        $this->assertStringContainsString('After transfer, verify the links', $note);
+    }
+
+    public function testObjectNavigationPreservesPreviewAndAttributeScope(): void
+    {
+        $event = $this->event;
+        $event['Object'][0]['Attribute'][0]['AttributeTag'] = [['Tag' => ['name' => 'Field label']]];
+        $event['Object'][0]['Attribute'][] = [
+            'uuid' => 'removed', 'deleted' => true, 'object_relation' => 'text', 'value' => 'Deleted field',
+        ];
+        $reader = $this->reader();
+        $object = $this->render(EventEvidenceTool::review($event, ['id' => 7], $reader, 'file'), 7);
+        $this->assertStringContainsString('data-adr-open="/events/viewEvidence/42/viewAs:7/target:name"', $object);
+        $this->assertStringNotContainsString('Deleted field', $object);
+        $this->assertStringNotContainsString('Field label', $object);
+        $field = $this->render(EventEvidenceTool::review($event, ['id' => 7], $reader, 'name'), 7);
+        $this->assertStringContainsString('data-adr-open="/events/viewEvidence/42/viewAs:7/target:file"', $field);
+        $this->assertStringContainsString('Field label', $field);
     }
 
     public function testInvisibleOrMismatchedTargetsNeverLoadAThread(): void

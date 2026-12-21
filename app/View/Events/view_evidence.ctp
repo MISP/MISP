@@ -73,7 +73,31 @@ echo $this->element('genericElementsBS5/Forms/modal_header', [
             ]) ?>
         <?php endif; ?>
     </div>
-    <?php if (isset($current['parent'])): ?>
+    <?php if (in_array($current['type'], ['Attribute', 'EventReport'], true)): ?>
+        <div class="adr-card border-start border-3 ps-3 mb-3">
+            <?php if (isset($current['object'])): ?>
+                <?= $focus($current['object'], $label($targets[$current['object']])) ?>
+            <?php endif; ?>
+            <p class="adr-text" dir="auto"><?= h($current['detail'] ?? $current['label']) ?></p>
+            <?php if (!empty($current['tags'])): ?>
+                <div class="small text-body-secondary"><?= $current['type'] === 'Attribute' ? __('Tags on this attribute') : __('Tags on this report') ?></div>
+                <ul class="small mb-0">
+                    <?php foreach ($current['tags'] as $tag): ?>
+                        <li><?= h($tag['name']) ?><?= $tag['local'] ? ' ' . __('(local)') : '' ?></li>
+                    <?php endforeach; ?>
+                </ul>
+            <?php endif; ?>
+        </div>
+    <?php elseif (!empty($current['attributes'])): ?>
+        <details class="adr-card mb-3">
+            <summary><?= __('Attributes in this object') ?></summary>
+            <ul class="mb-0">
+                <?php foreach ($current['attributes'] as $uuid): ?>
+                    <li><?= $focus($uuid, $label($targets[$uuid])) ?></li>
+                <?php endforeach; ?>
+            </ul>
+        </details>
+    <?php elseif (isset($current['parent'])): ?>
         <div class="adr-card border-start border-3 ps-3 mb-3">
             <div class="small text-body-secondary">
                 <?= __('Note on') ?> <?= $focus($current['parent'], $label($targets[$current['parent']])) ?>
@@ -109,21 +133,27 @@ echo $this->element('genericElementsBS5/Forms/modal_header', [
             </dl>
         <?php endif; ?>
     </div>
-    <?= $this->element('AnalystData/thread', [
-        'objectType' => $current['type'],
-        'objectUuid' => $selected,
-        'analystData' => $review['thread'],
-        'threadReadOnly' => !$canAdd,
-        'renderThreadTarget' => $renderTarget,
-        'entryContext' => function ($type, $item, $nested) use ($targets, $focus) {
-            if (!$nested && $type === 'Note' && isset($targets[$item['uuid']])) {
-                return $focus($item['uuid'], __('Review this note'));
-            }
-            return '';
-        },
-    ]) ?>
+    <?php if (!array_filter($review['thread'])): ?>
+        <p class="small text-body-secondary my-3"><?= __('No notes, opinions or relationships are visible in this view.') ?></p>
+    <?php else: ?>
+        <?= $this->element('AnalystData/thread', [
+            'objectType' => $current['type'],
+            'objectUuid' => $selected,
+            'analystData' => $review['thread'],
+            'threadReadOnly' => !$canAdd,
+            'renderThreadTarget' => $renderTarget,
+            'entryContext' => function ($type, $item, $nested) use ($targets, $focus) {
+                if (!$nested && $type === 'Note' && isset($targets[$item['uuid']])) {
+                    return $focus($item['uuid'], __('Review this note'));
+                }
+                return '';
+            },
+        ]) ?>
+    <?php endif; ?>
     <p class="small text-body-secondary mt-3 mb-1">
         <?= $includeLinked ? __('Other visible targets open in their own views.') : __('Only relationships between visible records and direct notes in this event are shown.') ?>
-        <?= __('The summary uses explicit relationships. Neither the number of links nor agreement establishes independent corroboration.') ?>
+        <?php if ($current['type'] === 'Note'): ?>
+            <?= __('Agreement and link counts do not establish independent corroboration. After transfer, verify the links and the subject of each opinion.') ?>
+        <?php endif; ?>
     </p>
 </div>

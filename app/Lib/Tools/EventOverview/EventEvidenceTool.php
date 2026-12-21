@@ -8,7 +8,7 @@ class EventEvidenceTool
 {
     public static function review(array $event, array $user, $note, string $selected = '', bool $includeLinked = false): array
     {
-        $targets = self::records($event);
+        $targets = self::records($event, $selected);
         // Use the effective reader explicitly, including during site-admin preview.
         // Only fetch labels for the picker. Load a single full thread below.
         $acl = $note->analystDataConditions($user);
@@ -123,12 +123,33 @@ class EventEvidenceTool
         return $linked;
     }
 
-    private static function records(array $event): array
+    private static function records(array $event, string $selected): array
     {
         $targets = [];
-        $add = function ($type, $row, $label) use (&$targets) {
-            if (empty($row['deleted']) && !empty($row['uuid'])) {
-                $targets[$row['uuid']] = ['type' => $type, 'label' => $label];
+        $add = function ($type, $row, $label, $objectUuid = null) use (&$targets, $selected) {
+            if (!empty($row['deleted']) || empty($row['uuid'])) {
+                return;
+            }
+            $uuid = $row['uuid'];
+            $targets[$uuid] = ['type' => $type, 'label' => $label];
+            if ($objectUuid === $selected && isset($targets[$objectUuid])) {
+                $targets[$objectUuid]['attributes'][] = $uuid;
+            }
+            if ($uuid !== $selected || !in_array($type, ['Attribute', 'EventReport'], true)) {
+                return;
+            }
+            if (isset($targets[$objectUuid])) {
+                $targets[$uuid]['object'] = $objectUuid;
+                $targets[$uuid]['detail'] = $row['object_relation'] . ' · ' . $row['value'];
+            }
+            // Only the selected record's own tags from the reader's event.
+            foreach ($row[$type . 'Tag'] ?? [] as $link) {
+                if (isset($link['Tag']['name']) && empty($link['Tag']['hide_tag'])) {
+                    $targets[$uuid]['tags'][] = [
+                        'name' => $link['Tag']['name'],
+                        'local' => !empty($link['local']) || !empty($link['Tag']['local_only']),
+                    ];
+                }
             }
         };
         $add('Event', $event['Event'], $event['Event']['info']);
@@ -142,7 +163,8 @@ class EventEvidenceTool
             $name = $object['name'] . ' #' . (int)$object['id'];
             $add('Object', $object, $name);
             foreach ($object['Attribute'] ?? [] as $attribute) {
-                $add('Attribute', $attribute, $name . ' · ' . $attribute['object_relation'] . ' · ' . $attribute['value']);
+                $label = $name . ' · ' . $attribute['object_relation'] . ' · ' . $attribute['value'];
+                $add('Attribute', $attribute, $label, $object['uuid'] ?? null);
             }
         }
         foreach ($event['Attribute'] ?? [] as $attribute) {
