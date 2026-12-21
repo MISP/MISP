@@ -35,6 +35,20 @@ class Taxonomy extends AppModel
 
     private $__taxonomyConflicts = [];
 
+    /**
+     * The local tag catalogue serves both events and attributes. A missing
+     * type is the legacy default. User and organisation vocabularies are
+     * maintained separately.
+     */
+    public static function isTagTaxonomy(array $vocab): bool
+    {
+        if (!isset($vocab['type'])) {
+            return true;
+        }
+        $types = (array)$vocab['type'];
+        return in_array('event', $types, true) || in_array('attribute', $types, true);
+    }
+
     public function update($force = false)
     {
         $existing = $this->find('all', array(
@@ -60,16 +74,8 @@ class Taxonomy extends AppModel
                 continue;
             }
 
-            if (isset($vocab['type'])) {
-                if (is_array($vocab['type'])) {
-                    if (!in_array('event', $vocab['type'])) {
-                        continue;
-                    }
-                } else {
-                    if ($vocab['type'] !== 'event') {
-                        continue;
-                    }
-                }
+            if (!self::isTagTaxonomy($vocab)) {
+                continue;
             }
 
             if (!isset($vocab['version'])) {
