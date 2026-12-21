@@ -38,6 +38,7 @@ $formId = 'misp-update-form';
                             <i class="fas fa-download me-1"></i><?= __('Update MISP') ?>
                         </button>
                         <button type="button" class="btn btn-outline-secondary"
+                                id="<?= h($formId) ?>-close"
                                 onclick="bootstrap.Modal.getInstance(document.getElementById('mainModal')).hide();">
                             <?= __('Cancel') ?>
                         </button>
@@ -54,6 +55,7 @@ $formId = 'misp-update-form';
     var form = document.getElementById('<?= h($formId) ?>');
     if (!form) return;
     var output = document.getElementById('<?= h($formId) ?>-output');
+    var closeButton = document.getElementById('<?= h($formId) ?>-close');
     form.addEventListener('submit', function (e) {
         e.preventDefault();
         var submit = form.querySelector('[type="submit"]');
@@ -65,10 +67,21 @@ $formId = 'misp-update-form';
             headers: { 'X-Requested-With': 'XMLHttpRequest' },
             body: new URLSearchParams(new FormData(form))
         })
-            .then(function (r) { return r.text(); })
+            .then(function (r) {
+                if (!r.ok) { throw r.status; }
+                return r.text();
+            })
             .then(function (text) { output.textContent = text; })
-            .catch(function () { output.textContent = <?= json_encode(__('The update request failed.')) ?>; })
-            .finally(function () { submit.disabled = false; });
+            .catch(function (status) {
+                output.textContent = <?= json_encode(__('The update request failed.')) ?> +
+                    (typeof status === 'number' ? ' (HTTP ' + status + ')' : '');
+            })
+            .finally(function () {
+                // The form's CSRF token is single use and now spent: running the
+                // update again means reopening the modal for a fresh one.
+                submit.classList.add('d-none');
+                closeButton.textContent = <?= json_encode(__('Close')) ?>;
+            });
     });
 })();
 </script>
