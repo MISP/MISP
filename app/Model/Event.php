@@ -14449,6 +14449,9 @@ class Event extends AppModel
                     // this event without the exact-byte signature
                     $event['Event']['signature_version'] = 2;
                 }
+                if ($returnFormat === 'json' && !empty($filters['includeAnalystData'])) {
+                    $this->attachNoteRelationships($user, $event);
+                }
                 $temp = $exportTool->handler($event, $exportToolParams);
                 if ($temp !== '') {
                     $tmpfile->writeWithSeparator($temp, $separator);
@@ -14956,6 +14959,59 @@ class Event extends AppModel
         if (!empty($fullEvent)) {
             $kafkaPubTool = $this->getKafkaPubTool();
             $kafkaPubTool->publishJson($kafkaTopic, $fullEvent[0], 'publish');
+        }
+    }
+
+    /**
+     * Event JSON imports Relationship rows, not the reverse lookup in
+     * RelationshipInbound. Include outgoing links from exported Notes once,
+     * retaining the Note as their source, even when both ends are Notes.
+     */
+    public function attachNoteRelationships(array $user, array &$event): void
+    {
+        $visible = [];
+        if (!empty($event['Event']['uuid'])) {
+            $visible['Event'][$event['Event']['uuid']] = true;
+        }
+        $this->indexAnalystDataEndpoints($event, $visible);
+        if (empty($visible['Note'])) {
+            return;
+        }
+        $this->Relationship = ClassRegistry::init('Relationship');
+        $seen = $visible['Relationship'] ?? [];
+        foreach (array_chunk(array_keys($visible['Note']), 1000) as $uuids) {
+            $bySource = $this->Relationship->fetchForNoteExport($user, $uuids);
+            foreach ($bySource as $rows) {
+                foreach ($rows['Relationship'] as $link) {
+                    if ($link['object_type'] !== 'Note' || !isset($visible['Note'][$link['object_uuid']])
+                        || !isset($visible[$link['related_object_type']][$link['related_object_uuid']])
+                        || isset($seen[$link['uuid']])) {
+                        continue;
+                    }
+                    $event['Relationship'][] = $link;
+                    $seen[$link['uuid']] = true;
+                }
+            }
+        }
+    }
+
+    /**
+     * Walk only records in the filtered event, including object attributes
+     * and replies. Embedded target previews are not part of this inventory.
+     */
+    private function indexAnalystDataEndpoints(array $record, array &$visible): void
+    {
+        foreach (['Attribute', 'Object', 'EventReport', 'Note', 'Opinion', 'Relationship'] as $type) {
+            foreach ($record[$type] ?? [] as $child) {
+                // JSONConverterTool drops objects with no attributes.
+                if ($type === 'Object' && empty($child['Attribute'])) {
+                    continue;
+                }
+                if (!empty($child['uuid']) && empty($child['deleted'])) {
+                    $visible[$type][$child['uuid']] = true;
+                    $this->indexAnalystDataEndpoints($child, $visible);
+                }
+            }
         }
     }
 

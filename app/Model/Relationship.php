@@ -149,6 +149,24 @@ class Relationship extends AnalystData
         return false;
     }
 
+    /**
+     * Reuse the normal reader ACL and peer filtering. The caller checks
+     * endpoint membership, so do not load target previews or replies.
+     */
+    public function fetchForNoteExport(array $user, array $uuids): array
+    {
+        $resolving = self::$resolvingTarget;
+        $recursive = $this->fetchRecursive ?? null;
+        self::$resolvingTarget = true;
+        $this->fetchRecursive = false;
+        try {
+            return $this->fetchForUuids($uuids, $user);
+        } finally {
+            $this->fetchRecursive = $recursive;
+            self::$resolvingTarget = $resolving;
+        }
+    }
+
     public function afterFind($results, $primary = false)
     {
         $results = parent::afterFind($results, $primary);
