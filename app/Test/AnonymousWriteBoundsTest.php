@@ -144,6 +144,32 @@ class AnonymousWriteBoundsTest extends TestCase
         }
     }
 
+    public function testLoginOptionsWithoutCredentialsIsNotAFailedLogin()
+    {
+        $controller = $this->usersController([], 'options', $reached);
+        $controller->webroot = '/';
+        $controller->Session = new class {
+            public function read($key) { return null; }
+        };
+        $controller->Auth = new class {
+            public $authenticate = ['Form' => []];
+            public $authError = 'Not authorised';
+            public function login($user) { return false; }
+        };
+        $controller->User = new class {
+            public function init() {}
+            public function find() { throw new RuntimeException('Unexpected user lookup'); }
+        };
+        $controller->Flash = new class {
+            public function error($message) { throw new RuntimeException($message); }
+        };
+
+        $controller->login();
+
+        $this->assertSame([], $reached->getArrayCopy());
+        $this->assertTrue($controller->viewVars['formLoginEnabled']);
+    }
+
     public function testLoginTakesA255CharacterName()
     {
         $controller = $this->usersController(['User' => ['email' => str_repeat('a', 243) . '@example.org', 'password' => 'x']], 'post', $reached);

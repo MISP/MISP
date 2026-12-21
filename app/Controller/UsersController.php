@@ -1429,19 +1429,16 @@ class UsersController extends AppController
             throw new ForbiddenException(__('%s is the only way to log in to this instance. Contact your MISP support for additional information at: %s', $authName, Configure::read('MISP.contact')));
         }
         $oldHash = false;
-        if (!$this->request->is(['get'])) {
+        $email = $this->request->data['User']['email'] ?? null;
+        $isFormSubmission = !$this->request->is('get') && $email !== null;
+        if ($isFormSubmission) {
             $this->Bruteforce = ClassRegistry::init('Bruteforce');
-            if (
-                isset($this->request->data['User']['email']) &&
-                !$this->Bruteforce->acceptsUsername($this->request->data['User']['email'])
-            ) {
+            if (!$this->Bruteforce->acceptsUsername($email)) {
                 throw new BadRequestException(__('Invalid username or password, try again'));
             }
-            if (!empty($this->request->data['User']['email'])) {
-                if ($this->Bruteforce->isBlocklisted($this->request->data['User']['email'])) {
-                    $expire = Configure::check('SecureAuth.expire') ? Configure::read('SecureAuth.expire') : 300;
-                    throw new ForbiddenException('You have reached the maximum number of login attempts. Please wait ' . $expire . ' seconds and try again.');
-                }
+            if (!empty($email) && $this->Bruteforce->isBlocklisted($email)) {
+                $expire = Configure::check('SecureAuth.expire') ? Configure::read('SecureAuth.expire') : 300;
+                throw new ForbiddenException('You have reached the maximum number of login attempts. Please wait ' . $expire . ' seconds and try again.');
             }
             // bcrypt throws on a NUL byte, and Cake hashes only for unknown accounts
             $password = $this->request->data['User']['password'] ?? null;
@@ -1449,7 +1446,7 @@ class UsersController extends AppController
                 $this->request->data['User']['password'] = '';
             }
             $unauth_user = $this->User->find('first', [
-                'conditions' => ['User.email' => $this->request->data['User']['email']],
+                'conditions' => ['User.email' => $email],
                 'fields' => ['User.email', 'User.password', 'User.totp', 'User.hotp_counter', 'User.disabled'],
                 'recursive' => -1,
             ]);
@@ -1458,7 +1455,7 @@ class UsersController extends AppController
             if (
                 $unauth_user &&
                 isset($this->Auth->authenticate['Form']) &&
-                $this->Bruteforce->usernameKey($this->request->data['User']['email']) !==
+                $this->Bruteforce->usernameKey($email) !==
                 $this->Bruteforce->usernameKey($unauth_user['User']['email'])
             ) {
                 $this->Auth->authenticate['Form']['scope'] = ['User.id' => 0];
@@ -1519,12 +1516,9 @@ class UsersController extends AppController
             }
             // Login was failed, do everything that is needed such as blocklisting, logging and more
             // Also don't display "invalid user" before first login attempt
-            if (!$this->request->is('get')) {
+            if ($isFormSubmission) {
                 $this->Flash->error(__('Invalid username or password, try again'));
-                if (isset($this->request->data['User']['email'])) {
-                    // increase bruteforce attempt and log
-                    $this->Bruteforce->insert($this->request->data['User']['email']);
-                }
+                $this->Bruteforce->insert($email);
             }
 
             $this->User->init();
