@@ -6,6 +6,7 @@
 
 // Load the Overmind page registry in order to decide which asset stack to emit.
 App::uses('OvermindPages', 'Tools');
+App::uses('JsonTool', 'Tools');
 App::uses('MispLanguage', 'Tools');
 App::uses('MispTheme', 'Lib/MispTheme');
 
@@ -360,7 +361,7 @@ if (substr($currentAction, 0, 6) === 'admin_') {
         // to carry _Token fields. Sent as the X-CSRF-Token header - see
         // BetterSecurityComponent::_validateCsrf().
         var csrfToken = <?= json_encode(isset($this->request->params['_Token']['key']) ? $this->request->params['_Token']['key'] : '') ?>;
-        var here = <?= json_encode($here, JSON_UNESCAPED_SLASHES) ?>;
+        var here = <?= JsonTool::encodeForScript($here) ?>;
 
 <?php if ($autoLogoutEnabled): ?>
         window.mispAutoLogout = true;
