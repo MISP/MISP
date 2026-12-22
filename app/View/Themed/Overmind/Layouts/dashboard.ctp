@@ -30,6 +30,7 @@
  * midnight overlay) is loaded after mainOvermind so its tokens
  * and selectors win where they overlap.
  */
+App::uses('JsonTool', 'Tools');
 ?>
 <!DOCTYPE html>
 <html lang="<?= Configure::read('Config.language') === 'eng' ? 'en' : Configure::read('Config.language') ?>">
@@ -154,7 +155,7 @@
                     $here = $baseurl . '/' . $this->params['controller']
                         . '/' . $this->params['action'];
                 }
-                echo json_encode($here, JSON_UNESCAPED_SLASHES);
+                echo JsonTool::encodeForScript($here);
             ?>;
     </script>
 </body>
