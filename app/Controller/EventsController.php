@@ -1912,7 +1912,7 @@ class EventsController extends AppController
         $user = $this->__viewAsUser(false);
         $event = $this->__fetchViewEvent($user, $conditions);
         if ($this->request->is('json')) {
-            $this->Event->attachNoteRelationships($user, $event);
+            $this->Event->attachAnalystDataRelationships($user, $event);
         }
         if ($event['Event']['protected']) {
             $this->RestResponse->signContents = true;

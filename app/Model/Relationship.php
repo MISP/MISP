@@ -153,7 +153,7 @@ class Relationship extends AnalystData
      * Reuse the normal reader ACL and peer filtering. The caller checks
      * endpoint membership, so do not load target previews or replies.
      */
-    public function fetchForNoteExport(array $user, array $uuids): array
+    public function fetchForEventExport(array $user, array $uuids): array
     {
         $resolving = self::$resolvingTarget;
         $recursive = $this->fetchRecursive ?? null;

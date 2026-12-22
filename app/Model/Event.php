@@ -14450,7 +14450,7 @@ class Event extends AppModel
                     $event['Event']['signature_version'] = 2;
                 }
                 if ($returnFormat === 'json' && !empty($filters['includeAnalystData'])) {
-                    $this->attachNoteRelationships($user, $event);
+                    $this->attachAnalystDataRelationships($user, $event);
                 }
                 $temp = $exportTool->handler($event, $exportToolParams);
                 if ($temp !== '') {
@@ -14963,27 +14963,33 @@ class Event extends AppModel
     }
 
     /**
-     * Event JSON imports Relationship rows, not the reverse lookup in
-     * RelationshipInbound. Include outgoing links from exported Notes once,
-     * retaining the Note as their source, even when both ends are Notes.
+     * Event JSON imports Relationship rows. Include outgoing links from
+     * exported Notes and Opinions once, preserving both typed endpoints.
      */
-    public function attachNoteRelationships(array $user, array &$event): void
+    public function attachAnalystDataRelationships(array $user, array &$event): void
     {
         $visible = [];
         if (!empty($event['Event']['uuid'])) {
             $visible['Event'][$event['Event']['uuid']] = true;
         }
         $this->indexAnalystDataEndpoints($event, $visible);
-        if (empty($visible['Note'])) {
+        // The lookup uses UUIDs alone. Keep the type for checking each result.
+        $sources = [];
+        $sourceUuids = [];
+        foreach (['Note', 'Opinion'] as $type) {
+            $sources[$type] = $visible[$type] ?? [];
+            $sourceUuids += $sources[$type];
+        }
+        if (empty($sourceUuids)) {
             return;
         }
         $this->Relationship = ClassRegistry::init('Relationship');
         $seen = $visible['Relationship'] ?? [];
-        foreach (array_chunk(array_keys($visible['Note']), 1000) as $uuids) {
-            $bySource = $this->Relationship->fetchForNoteExport($user, $uuids);
+        foreach (array_chunk(array_keys($sourceUuids), 1000) as $uuids) {
+            $bySource = $this->Relationship->fetchForEventExport($user, $uuids);
             foreach ($bySource as $rows) {
                 foreach ($rows['Relationship'] as $link) {
-                    if ($link['object_type'] !== 'Note' || !isset($visible['Note'][$link['object_uuid']])
+                    if (!isset($sources[$link['object_type']][$link['object_uuid']])
                         || !isset($visible[$link['related_object_type']][$link['related_object_uuid']])
                         || isset($seen[$link['uuid']])) {
                         continue;
