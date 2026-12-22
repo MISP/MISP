@@ -65,6 +65,7 @@ if (!class_exists('EventCaptureFallbackModel', false)) {
 require_once __DIR__ . '/../Model/Event.php';
 require_once __DIR__ . '/../Lib/Tools/JsonTool.php';
 require_once __DIR__ . '/../Lib/Tools/JSONConverterTool.php';
+require_once __DIR__ . '/../Lib/Tools/AnalystDataClosureTool.php';
 
 class EventCaptureAnalystDataProbe extends Event
 {
@@ -77,17 +78,23 @@ class EventCaptureAnalystDataRecorder
 {
     const ANALYST_DATA_TYPES = ['Note', 'Opinion', 'Relationship'];
 
+    public $type;
     public $captured = [];
-    public $links = [];
+    public $rows = [];
     public $requests = [];
+
+    public function __construct($type)
+    {
+        $this->type = $type;
+    }
 
     public function fetchForExport(array $user, array $uuids): array
     {
         $this->requests[] = [$user, $uuids];
         $result = [];
-        foreach ($this->links as $link) {
-            if (in_array($link['object_uuid'], $uuids, true)) {
-                $result[$link['object_uuid']]['Relationship'][] = $link;
+        foreach ($this->rows as $row) {
+            if (in_array($row['object_uuid'], $uuids, true)) {
+                $result[$row['object_uuid']][$this->type][] = $row;
             }
         }
         return $result;
@@ -116,7 +123,7 @@ class EventCaptureAnalystDataTest extends TestCase
     {
         foreach (EventCaptureAnalystDataRecorder::ANALYST_DATA_TYPES as $type) {
             $this->saved[$type] = ClassRegistry::$instances[$type] ?? null;
-            $this->recorders[$type] = new EventCaptureAnalystDataRecorder();
+            $this->recorders[$type] = new EventCaptureAnalystDataRecorder($type);
             ClassRegistry::$instances[$type] = $this->recorders[$type];
         }
     }
@@ -197,10 +204,10 @@ class EventCaptureAnalystDataTest extends TestCase
             $this->link('b', 'Attribute', 'report'),
         ];
         $event['Attribute'][0]['RelationshipInbound'] = [$links[1]];
-        $this->recorders['Relationship']->links = $links;
+        $this->recorders['Relationship']->rows = $links;
         $model = new EventCaptureAnalystDataProbe();
-        $model->attachAnalystDataRelationships(['id' => 8], $event);
-        $model->attachAnalystDataRelationships(['id' => 8], $event);
+        $model->attachAnalystDataClosure(['id' => 8], $event);
+        $model->attachAnalystDataClosure(['id' => 8], $event);
         $payload = JSONConverterTool::convert($event, false, true)['Event'];
         $this->assertSame($links, $payload['Relationship']);
         $model->captureAnalystData(['id' => 1], $payload, 'Event', self::PARENT_UUID);
@@ -212,34 +219,37 @@ class EventCaptureAnalystDataTest extends TestCase
         }
     }
 
-    public static function analystRelationshipEndpoints(): array
+    public static function analystDataOnAnalystData(): array
     {
-        return [
-            'Note to Note' => ['Note', 'Note'],
-            'Note to Opinion' => ['Note', 'Opinion'],
-            'Opinion to Note' => ['Opinion', 'Note'],
-            'Opinion to Opinion' => ['Opinion', 'Opinion'],
-        ];
+        $cases = [];
+        foreach (EventCaptureAnalystDataRecorder::ANALYST_DATA_TYPES as $parent) {
+            foreach (EventCaptureAnalystDataRecorder::ANALYST_DATA_TYPES as $child) {
+                $cases["$child on $parent"] = [$parent, $child];
+            }
+        }
+        return $cases;
     }
 
-    /** @dataProvider analystRelationshipEndpoints */
-    public function testJsonRoundTripKeepsBothTypedEndpoints(string $sourceType, string $targetType): void
+    /** @dataProvider analystDataOnAnalystData */
+    public function testEveryTypeOnEveryTypeRoundTrips(string $parentType, string $childType): void
     {
-        $event = ['Event' => ['uuid' => self::PARENT_UUID]];
-        $event[$sourceType][] = ['uuid' => 'source'];
-        $event[$targetType][] = ['uuid' => 'target'];
-        $link = [
-            'uuid' => 'link', 'object_type' => $sourceType, 'object_uuid' => 'source',
-            'relationship_type' => 'supports', 'related_object_type' => $targetType, 'related_object_uuid' => 'target',
+        $fields = [
+            'Note' => ['note' => 'x'],
+            'Opinion' => ['opinion' => 50],
+            'Relationship' => [
+                'relationship_type' => 'supports', 'related_object_type' => 'Attribute', 'related_object_uuid' => self::OTHER_UUID,
+            ],
         ];
-        $recorder = $this->recorders['Relationship'];
-        $recorder->links = [$link];
+        $event = ['Event' => ['uuid' => self::PARENT_UUID]];
+        $event[$parentType][] = ['uuid' => 'parent', 'object_type' => 'Event', 'object_uuid' => self::PARENT_UUID] + $fields[$parentType];
+        $child = ['uuid' => 'child', 'object_type' => $parentType, 'object_uuid' => 'parent'] + $fields[$childType];
+        $this->recorders[$childType]->rows = [$child];
         $model = new EventCaptureAnalystDataProbe();
-        $model->attachAnalystDataRelationships(['id' => 8], $event);
+        $model->attachAnalystDataClosure(['id' => 8], $event);
         $payload = JsonTool::decode(JSONConverterTool::convert($event))['Event'];
-        $this->assertSame([$link], $payload['Relationship'] ?? []);
         $model->captureAnalystData(['id' => 1], $payload, 'Event', self::PARENT_UUID);
-        $this->assertSame([$link + ['note_type_name' => 'Relationship']], $recorder->captured);
+        $captured = array_column($this->recorders[$childType]->captured, null, 'uuid');
+        $this->assertSame($child + ['note_type_name' => $childType], $captured['child']);
     }
 
     private function link($uuid, $type, $target, $verb = 'supported-by'): array
@@ -250,52 +260,48 @@ class EventCaptureAnalystDataTest extends TestCase
         ];
     }
 
-    public function testExportOnlyAddsLinksBetweenIncludedTypedRecords(): void
+    public function testLinksKeepTheirTargetsAndGoBesideTheirRecord(): void
     {
         $reader = ['id' => 17];
         $event = [
             'Event' => ['uuid' => self::PARENT_UUID],
             'EventReport' => [['uuid' => 'report', 'Note' => [['uuid' => 'revision']]]],
-            'Object' => [
-                ['uuid' => 'file', 'Attribute' => [['uuid' => 'name']]],
-                ['uuid' => 'empty', 'Attribute' => []],
-            ],
-            'Attribute' => [['uuid' => 'gone', 'deleted' => true]],
             'Relationship' => [['uuid' => 'original']],
             'RelationshipInbound' => [['uuid' => 'inbound', 'related_object' => ['Note' => ['uuid' => 'external']]]],
         ];
-        $recorder = $this->recorders['Relationship'];
-        $valid = $this->link('keep', 'Attribute', 'name');
-        $recorder->links = [
-            $valid, $this->link('wrong-type', 'Object', 'name'), $this->link('hidden', 'Attribute', 'missing'),
-            $this->link('deleted', 'Attribute', 'gone'), $this->link('omitted', 'Object', 'empty'),
-            $this->link('preview', 'Note', 'external'),
-            ['uuid' => 'wrong-source', 'object_type' => 'Opinion'] + $valid,
-        ];
+        $links = [$this->link('elsewhere', 'Attribute', self::OTHER_UUID), $this->link('cluster', 'GalaxyCluster', 'cluster')];
+        $this->recorders['Relationship']->rows = $links;
         $model = new EventCaptureAnalystDataProbe();
-        $model->attachAnalystDataRelationships($reader, $event);
-        $this->assertSame([[$reader, ['revision']]], $recorder->requests);
-        $this->assertSame([['uuid' => 'original'], $valid], $event['Relationship']);
+        $model->attachAnalystDataClosure($reader, $event);
+        $this->assertSame($links, $event['EventReport'][0]['Relationship']);
+        $this->assertSame([['uuid' => 'original']], $event['Relationship']);
         $this->assertSame('inbound', $event['RelationshipInbound'][0]['uuid']);
+        foreach ($this->recorders as $recorder) {
+            // Parents only: no target is ever looked up
+            $this->assertSame([[$reader, ['original', 'revision']], [$reader, ['elsewhere', 'cluster']]], $recorder->requests);
+        }
     }
 
-    public function testOnlyIncludedNotesAndOpinionsShareLookupBatches(): void
+    public function testEachTypeIsFetchedInBatchesAndOnlyWhenThereIsAnalystData(): void
     {
-        $event = ['Event' => ['uuid' => self::PARENT_UUID]];
+        $event = ['Event' => ['uuid' => self::PARENT_UUID], 'Attribute' => [['uuid' => 'plain']]];
         $model = new EventCaptureAnalystDataProbe();
-        $model->attachAnalystDataRelationships(['id' => 1], $event);
-        $recorder = $this->recorders['Relationship'];
-        $this->assertSame([], $recorder->requests);
+        $model->attachAnalystDataClosure(['id' => 1], $event);
+        foreach ($this->recorders as $recorder) {
+            $this->assertSame([], $recorder->requests);
+        }
         for ($i = 0; $i < 999; $i++) {
             $event['Note'][] = ['uuid' => 'note-' . $i];
         }
         $event['Note'][0]['Opinion'] = [['uuid' => 'reply']];
-        $event['Opinion'] = [['uuid' => 'reply'], ['uuid' => 'last'], ['uuid' => 'gone', 'deleted' => true]];
-        $model->attachAnalystDataRelationships(['id' => 1], $event);
-        $this->assertCount(2, $recorder->requests);
-        $this->assertCount(1000, $recorder->requests[0][1]);
-        $this->assertSame('reply', $recorder->requests[0][1][999]);
-        $this->assertSame(['last'], $recorder->requests[1][1]);
+        $event['Opinion'] = [['uuid' => 'last']];
+        $model->attachAnalystDataClosure(['id' => 1], $event);
+        foreach ($this->recorders as $recorder) {
+            $this->assertCount(2, $recorder->requests);
+            $this->assertCount(1000, $recorder->requests[0][1]);
+            $this->assertSame('reply', $recorder->requests[0][1][1]);
+            $this->assertSame(['last'], $recorder->requests[1][1]);
+        }
         $this->assertArrayNotHasKey('Relationship', $event);
     }
 

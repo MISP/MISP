@@ -14450,7 +14450,7 @@ class Event extends AppModel
                     $event['Event']['signature_version'] = 2;
                 }
                 if ($returnFormat === 'json' && !empty($filters['includeAnalystData'])) {
-                    $this->attachAnalystDataRelationships($user, $event);
+                    $this->attachAnalystDataClosure($user, $event);
                 }
                 $temp = $exportTool->handler($event, $exportToolParams);
                 if ($temp !== '') {
@@ -14963,62 +14963,19 @@ class Event extends AppModel
     }
 
     /**
-     * Event JSON imports Relationship rows. Include outgoing links from
-     * exported Notes and Opinions once, preserving both typed endpoints.
+     * Event JSON is also the import and pull format: it carries every Note,
+     * Opinion and Relationship hanging off the analyst data it holds.
      */
-    public function attachAnalystDataRelationships(array $user, array &$event): void
+    public function attachAnalystDataClosure(array $user, array &$event): void
     {
-        $visible = [];
-        if (!empty($event['Event']['uuid'])) {
-            $visible['Event'][$event['Event']['uuid']] = true;
-        }
-        $this->indexAnalystDataEndpoints($event, $visible);
-        // The lookup uses UUIDs alone. Keep the type for checking each result.
-        $sources = [];
-        $sourceUuids = [];
-        foreach (['Note', 'Opinion'] as $type) {
-            $sources[$type] = $visible[$type] ?? [];
-            $sourceUuids += $sources[$type];
-        }
-        if (empty($sourceUuids)) {
-            return;
-        }
-        $this->Relationship = ClassRegistry::init('Relationship');
-        $seen = $visible['Relationship'] ?? [];
-        foreach (array_chunk(array_keys($sourceUuids), 1000) as $uuids) {
-            $bySource = $this->Relationship->fetchForExport($user, $uuids);
-            foreach ($bySource as $rows) {
-                foreach ($rows['Relationship'] as $link) {
-                    if (!isset($sources[$link['object_type']][$link['object_uuid']])
-                        || !isset($visible[$link['related_object_type']][$link['related_object_uuid']])
-                        || isset($seen[$link['uuid']])) {
-                        continue;
-                    }
-                    $event['Relationship'][] = $link;
-                    $seen[$link['uuid']] = true;
-                }
+        App::uses('AnalystDataClosureTool', 'Tools');
+        AnalystDataClosureTool::complete(
+            $event,
+            ['Attribute' => [], 'Object' => ['Attribute' => []], 'EventReport' => []],
+            function ($type, array $uuids) use ($user) {
+                return ClassRegistry::init($type)->fetchForExport($user, $uuids);
             }
-        }
-    }
-
-    /**
-     * Walk only records in the filtered event, including object attributes
-     * and replies. Embedded target previews are not part of this inventory.
-     */
-    private function indexAnalystDataEndpoints(array $record, array &$visible): void
-    {
-        foreach (['Attribute', 'Object', 'EventReport', 'Note', 'Opinion', 'Relationship'] as $type) {
-            foreach ($record[$type] ?? [] as $child) {
-                // JSONConverterTool drops objects with no attributes.
-                if ($type === 'Object' && empty($child['Attribute'])) {
-                    continue;
-                }
-                if (!empty($child['uuid']) && empty($child['deleted'])) {
-                    $visible[$type][$child['uuid']] = true;
-                    $this->indexAnalystDataEndpoints($child, $visible);
-                }
-            }
-        }
+        );
     }
 
     public function captureAnalystData($user, $data, $parentObjectType, $parentObjectUUID)
