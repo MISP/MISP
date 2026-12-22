@@ -4,7 +4,6 @@ use PHPUnit\Framework\TestCase;
 require_once __DIR__ . '/../Lib/Tools/EventOverview/EventEvidenceTool.php';
 require_once __DIR__ . '/ViewTemplateHarness.php';
 require_once __DIR__ . '/../Lib/Tools/DistributionLevel.php';
-require_once __DIR__ . '/../Lib/Tools/OvermindPages.php';
 
 class EventEvidenceToolTest extends TestCase
 {
@@ -293,7 +292,7 @@ class EventEvidenceToolTest extends TestCase
                 'related_object_type' => 'Event', 'related_object_uuid' => 'event',
             ]],
         ];
-        $review = EventEvidenceTool::review($this->event, ['id' => 7], $reader->models());
+        $review = EventEvidenceTool::review($this->event, ['id' => 7], $reader->models(), 'event');
         $this->assertEmpty($review['thread']['Relationship']);
         $this->assertEmpty($review['thread']['RelationshipInbound']);
         $html = $this->render($review, 7);
@@ -339,21 +338,70 @@ class EventEvidenceToolTest extends TestCase
         $this->assertCount(1, $reader->calls);
     }
 
+    public function testReviewTabIsOptInAndCarriesThePreviewUser(): void
+    {
+        $setting = 'MISP.event_evidence_review';
+        $original = Configure::read($setting);
+        try {
+            foreach ([false, true] as $enabled) {
+                Configure::write($setting, $enabled);
+                $view = new ViewTemplateHarness();
+                $view->helpers['request'] = (object)['params' => ['named' => ['viewAs' => 7, 'reviewLinked' => '1']]];
+                $view->render('Events/view2.ctp', [
+                    'event' => ['Event' => ['info' => 'Training event', 'id' => 42, 'distribution' => 0]],
+                    'isSiteAdmin' => true, 'baseurl' => '/misp',
+                ]);
+                $elements = array_column($view->elements, 1, 0);
+                $tabs = array_column($elements['genericElementsBS5/Layout/view_layout']['tabs'], null, 'id');
+                $this->assertSame($enabled, isset($tabs['review']));
+                $this->assertSame($enabled, in_array('event-evidence', $elements['genericElements/assetLoader']['js'], true));
+                if ($enabled) {
+                    $this->assertSame('/misp/events/viewEvidence/42/viewAs:7', $tabs['review']['left'][0]['ajax']);
+                }
+            }
+        } finally {
+            Configure::write($setting, $original);
+        }
+    }
+
+    public function testDefaultOpensFirstPendingRecordOrFallsBackToTheEvent(): void
+    {
+        $reader = $this->reader();
+        $review = EventEvidenceTool::review($this->event, ['id' => 7], $reader->models());
+        $this->assertSame('file', $review['selected']);
+        $this->assertSame(['name'], $review['targets']['file']['attributes']);
+        foreach ($review['targets'] as $uuid => $target) {
+            $reader->activity['Opinion'][] = ['Opinion' => ['object_type' => $target['type'], 'object_uuid' => $uuid]];
+        }
+        $review = EventEvidenceTool::review($this->event, ['id' => 7], $reader->models());
+        $this->assertSame('event', $review['selected']);
+        $this->assertTrue($review['targets']['event']['reviewed']);
+    }
+
+    private function queueRows($html)
+    {
+        $this->assertSame(1, preg_match('~id="queue-data">(.+?)</script>~', $html, $data));
+        return array_column(json_decode($data[1], true)['rows'], null, 'uuid');
+    }
+
     public function testQueueFiltersAndSeparateAddButtons(): void
     {
         $reader = $this->reader();
         $review = EventEvidenceTool::review($this->event, ['id' => 7], $reader->models(), 'name');
-        $this->assertTrue(OvermindPages::isMigrated('events', 'viewEvidence'));
         $this->assertSame('file', $review['targets']['name']['objectType']);
         $this->assertSame('filename', $review['targets']['name']['attributeType']);
         $this->assertFalse($review['targets']['name']['reviewed']);
         $html = $this->render($review);
         foreach (['Review queue', 'Pending', 'Reviewed', 'Next pending', 'Record type', 'Attribute type',
-            'Object type', 'value="filename"', 'value="file"', 'aria-current="page"', 'Add note', 'Add opinion',
-            'Add relationship', 'href="/events/view/42"', 'One &lt;capture&gt;'] as $label) {
+            'Object type', 'value="filename"', 'value="file"', 'data-current="name"', 'Add note', 'Add opinion',
+            'Add relationship', 'data-kind="Attribute" data-status="reviewed"', 'id="queue-page"'] as $label) {
             $this->assertStringContainsString($label, $html);
         }
-        foreach (['modal-header', 'dropdown-toggle', 'openModalChained', '<i>Bulletin</i>'] as $markup) {
+        $rows = $this->queueRows($html);
+        $this->assertSame('One <capture>', $rows['claim']['label']);
+        $this->assertSame('pending', $rows['name']['status']);
+        $this->assertSame('reviewed', $rows['event']['status']);
+        foreach (['modal-header', 'dropdown-toggle', 'openModalChained', '<i>Bulletin</i>', 'One <capture>'] as $markup) {
             $this->assertStringNotContainsString($markup, $html);
         }
         foreach (['Note', 'Opinion', 'Relationship'] as $kind) {
@@ -373,6 +421,9 @@ class EventEvidenceToolTest extends TestCase
         $review = EventEvidenceTool::review($event, ['id' => 7], $reader->models(), 'attr-1099');
         $this->assertTrue($review['targets']['attr-1099']['reviewed']);
         $this->assertFalse($review['targets']['attr-1098']['reviewed']);
+        $html = $this->render($review);
+        $this->assertCount(count($review['targets']), $this->queueRows($html));
+        $this->assertLessThan(10, substr_count($html, 'data-review-link'));
         $this->assertCount(6, $reader->queries);
         $this->assertCount(1, $reader->calls);
     }

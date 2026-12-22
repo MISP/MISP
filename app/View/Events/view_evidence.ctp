@@ -16,7 +16,8 @@ $types = [
     'GalaxyCluster' => __('Galaxy Cluster'), 'Opinion' => __('Opinion'), 'Relationship' => __('Relationship'),
 ];
 $label = function ($target) use ($types) {
-    return $types[$target['type']] . ' · ' . mb_strimwidth($target['label'], 0, 120, '…');
+    $type = $types[$target['type']] . (isset($target['attributeType']) ? ' · ' . $target['attributeType'] : '');
+    return $type . ' · ' . mb_strimwidth($target['label'], 0, 120, '…');
 };
 $focus = function ($uuid, $text) use ($url) {
     return sprintf(
@@ -49,14 +50,10 @@ $badge = function ($target) {
         ? '<span class="badge rounded-pill bg-success-subtle text-success-emphasis align-self-start">' . __('Reviewed') . '</span>'
         : '<span class="badge rounded-pill bg-warning-subtle text-warning-emphasis align-self-start">' . __('Pending') . '</span>';
 };
-$this->set('headerTitle', __('Review evidence'));
-$this->set('headerDescription', $targets[$review['eventUuid']]['label']);
 ?>
-<div class="container-fluid py-2 text-break" id="evidence-review">
-    <div class="d-flex flex-wrap gap-3 align-items-center mb-3">
-        <a href="<?= h($baseurl . '/events/view/' . (int)$eventId . ($preview ? '/viewAs:' . (int)$previewUserId : '')) ?>">
-            <i class="fas fa-arrow-left me-1" aria-hidden="true"></i><?= __('Event %s', (int)$eventId) ?>
-        </a>
+<div class="text-break" id="evidence-review">
+    <div class="d-flex flex-wrap gap-2 align-items-center mb-2">
+        <strong><?= __('Event %s', (int)$eventId) ?></strong>
         <?php if ($preview): ?>
             <strong><?= __('Read-only preview for user %s', (int)$previewUserId) ?></strong>
         <?php endif; ?>
@@ -68,16 +65,16 @@ $this->set('headerDescription', $targets[$review['eventUuid']]['label']);
         </div>
         <div class="col-lg-7 col-xl-8">
             <section class="border rounded p-3" id="review-detail" aria-labelledby="review-title"
-                     style="scroll-margin-top: calc(var(--ov-navbar-height, 58px) + .75rem)">
+                     style="scroll-margin-top: calc(var(--ov-navbar-height, 58px) + 4rem)">
                 <div class="d-flex flex-wrap align-items-center gap-2 mb-3">
-                    <h2 class="h5 mb-0" id="review-title"><?= h($types[$current['type']]) ?><?= isset($current['attributeType']) ? ' · ' . h($current['attributeType']) : '' ?></h2>
+                    <h2 class="h5 mb-0" id="review-title" tabindex="-1"><?= h($types[$current['type']]) ?><?= isset($current['attributeType']) ? ' · ' . h($current['attributeType']) : '' ?></h2>
                     <?= $badge($current) ?>
                     <button class="btn btn-sm btn-link ms-auto" type="button" id="queue-next" hidden>
                         <?= __('Next pending') ?> <i class="fas fa-arrow-right" aria-hidden="true"></i>
                     </button>
                     <button type="button" class="btn btn-sm btn-link d-lg-none" id="queue-back"><?= __('Back to queue') ?></button>
                 </div>
-                <p id="queue-outside" class="small text-body-secondary" hidden><?= __('The open record is outside the current filters.') ?></p>
+                <p id="queue-outside" class="small text-body-secondary" hidden><?= __('The open record is outside this page of results.') ?></p>
                 <?php if (in_array($current['type'], ['Event', 'Object'], true)): ?>
                     <p class="fw-semibold" dir="auto"><?= h($current['label']) ?></p>
                 <?php endif; ?>
@@ -175,4 +172,3 @@ $this->set('headerDescription', $targets[$review['eventUuid']]['label']);
         </div>
     </div>
 </div>
-<?= $this->element('genericElements/assetLoader', ['js' => ['event-evidence']]) ?>

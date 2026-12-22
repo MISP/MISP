@@ -10,7 +10,7 @@ class OvermindPages
     private static $pages = array(
         // Events and their content
         'events' => array(
-            'index', 'add', 'edit', 'delete', 'view', 'view1', 'view2', 'viewEvidence',
+            'index', 'add', 'edit', 'delete', 'view', 'view1', 'view2',
             'automation', 'getEventInfoById',
             'freeTextImport', 'importModule', 'proposalEventIndex',
             'merge'

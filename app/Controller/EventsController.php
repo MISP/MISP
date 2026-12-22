@@ -2901,6 +2901,17 @@ class EventsController extends AppController
         } else {
             throw new NotFoundException(__('Invalid event'));
         }
+        $selected = $this->request->params['named']['target'] ?? '';
+        // External record views run as the signed-in user. Never offer them in View as.
+        $includeLinked = !$preview && ($this->request->params['named']['linked'] ?? '') === '1';
+        // Bookmarks and links opened in a new tab land on the event, never a bare fragment.
+        if (!$this->request->is('ajax')) {
+            $path = '/events/view/' . $id . ($preview ? '/viewAs:' . (int)$user['id'] : '');
+            if (is_string($selected) && Validation::uuid($selected)) {
+                $path .= '/reviewTarget:' . $selected;
+            }
+            return $this->redirect($path . ($includeLinked ? '/reviewLinked:1' : '') . '#tab-review');
+        }
         $events = $this->Event->fetchEvent($user, $filter + [
             'deleted' => 0,
             'includeAttachments' => false,
@@ -2918,13 +2929,11 @@ class EventsController extends AppController
             $this->loadModel($model);
             $models[$model] = $this->{$model};
         }
-        $selected = $this->request->params['named']['target'] ?? '';
-        // External record views run as the signed-in user. Never offer them in View as.
-        $includeLinked = !$preview && ($this->request->params['named']['linked'] ?? '') === '1';
         $review = EventEvidenceTool::review($events[0], $user, $models, (string)$selected, $includeLinked);
         if (!$review) {
             throw new NotFoundException(__('Invalid record'));
         }
+        $this->layout = false;
         $this->response->disableCache();
         $this->set([
             'review' => $review,

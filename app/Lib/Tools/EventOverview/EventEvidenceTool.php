@@ -8,7 +8,7 @@ class EventEvidenceTool
 {
     public static function review(array $event, array $user, array $models, string $selected = '', bool $includeLinked = false): array
     {
-        $targets = self::records($event, $selected);
+        [$targets, $records] = self::records($event);
         $note = $models['Note'];
         $notes = self::rows($note, 'Note', $user, array_keys($targets), [
             'Note.uuid', 'Note.note', 'Note.authors', 'Note.modified', 'Note.distribution',
@@ -28,10 +28,7 @@ class EventEvidenceTool
             }
         }
         $eventUuid = $event['Event']['uuid'];
-        if ($selected === '') {
-            $selected = $eventUuid;
-        }
-        if (!isset($targets[$selected])) {
+        if ($selected !== '' && !isset($targets[$selected])) {
             return [];
         }
 
@@ -55,6 +52,16 @@ class EventEvidenceTool
             }
         }
 
+        if ($selected === '') {
+            $selected = $eventUuid;
+            foreach ($targets as $uuid => $target) {
+                if (!$target['reviewed']) {
+                    $selected = $uuid;
+                    break;
+                }
+            }
+        }
+        self::addContext($targets, $records[$selected] ?? [], $selected);
         $type = $targets[$selected]['type'];
         $thread = $note->fetchThreadForObject($user, $type, $selected);
         $linked = $includeLinked ? self::linkedRecords($thread, $targets, $type, $selected, $note, $user) : [];
@@ -156,40 +163,51 @@ class EventEvidenceTool
         return $linked;
     }
 
-    private static function records(array $event, string $selected): array
+    // Resolve only the open row's full value, sibling links and tags.
+    private static function addContext(array &$targets, array $row, string $uuid): void
+    {
+        $current = &$targets[$uuid];
+        $type = $current['type'];
+        if ($type === 'Object') {
+            foreach ($targets as $id => $target) {
+                if (($target['object'] ?? null) === $uuid) {
+                    $current['attributes'][] = $id;
+                }
+            }
+        } elseif ($type === 'Attribute' || $type === 'EventReport') {
+            if (isset($current['object'])) {
+                $current['detail'] = $row['object_relation'] . ' · ' . $row['value'];
+            }
+            foreach ($row[$type . 'Tag'] ?? [] as $link) {
+                if (isset($link['Tag']['name']) && empty($link['Tag']['hide_tag'])) {
+                    $current['tags'][] = [
+                        'name' => $link['Tag']['name'],
+                        'local' => !empty($link['local']) || !empty($link['Tag']['local_only']),
+                    ];
+                }
+            }
+        }
+    }
+
+    private static function records(array $event): array
     {
         $targets = [];
-        $add = function ($type, $row, $label, $objectUuid = null) use (&$targets, $selected) {
+        // Keep the source rows separate until the first pending UUID is known.
+        $records = [];
+        $add = function ($type, $row, $label, $objectUuid = null) use (&$targets, &$records) {
             if (!empty($row['deleted']) || empty($row['uuid'])) {
                 return;
             }
             $uuid = $row['uuid'];
+            $records[$uuid] = $row;
             $targets[$uuid] = ['type' => $type, 'label' => $label, 'reviewed' => false];
             if ($type === 'Object') {
                 $targets[$uuid]['objectType'] = $row['name'];
             } elseif ($type === 'Attribute') {
                 $targets[$uuid]['attributeType'] = $row['type'];
                 if (isset($targets[$objectUuid])) {
+                    $targets[$uuid]['object'] = $objectUuid;
                     $targets[$uuid]['objectType'] = $targets[$objectUuid]['objectType'];
-                }
-            }
-            if ($objectUuid === $selected && isset($targets[$objectUuid])) {
-                $targets[$objectUuid]['attributes'][] = $uuid;
-            }
-            if ($uuid !== $selected || !in_array($type, ['Attribute', 'EventReport'], true)) {
-                return;
-            }
-            if (isset($targets[$objectUuid])) {
-                $targets[$uuid]['object'] = $objectUuid;
-                $targets[$uuid]['detail'] = $row['object_relation'] . ' · ' . $row['value'];
-            }
-            // Only the selected record's own tags from the reader's event.
-            foreach ($row[$type . 'Tag'] ?? [] as $link) {
-                if (isset($link['Tag']['name']) && empty($link['Tag']['hide_tag'])) {
-                    $targets[$uuid]['tags'][] = [
-                        'name' => $link['Tag']['name'],
-                        'local' => !empty($link['local']) || !empty($link['Tag']['local_only']),
-                    ];
                 }
             }
         };
@@ -210,9 +228,9 @@ class EventEvidenceTool
         }
         foreach ($event['Attribute'] ?? [] as $attribute) {
             if (empty($attribute['object_id'])) {
-                $add('Attribute', $attribute, $attribute['type'] . ' · ' . $attribute['value']);
+                $add('Attribute', $attribute, $attribute['value']);
             }
         }
-        return $targets;
+        return [$targets, $records];
     }
 }

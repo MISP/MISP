@@ -183,18 +183,6 @@ if ($canEdit) {
 
 $actions[] = ['divider' => true, 'label' => __('Share')];
 
-if (Configure::read('MISP.event_evidence_review')) {
-    $preview = $isSiteAdmin && isset($this->request->params['named']['viewAs'])
-        ? '/viewAs:' . (int)$this->request->params['named']['viewAs'] : '';
-    $actions[] = [
-        'url' => "$baseurl/events/viewEvidence/$eventId$preview",
-        'icon' => 'fas fa-list-check',
-        'label' => __('Review evidence'),
-        'short' => __('Evidence'),
-        'entity' => 'analystData',
-    ];
-}
-
 // The Collections card carries the add control as a button; the menu lists it too.
 if ($this->Acl->canAccess('collectionElements', 'addItems')) {
     $actions = array_merge($actions, $this->IntelGraph->launchActions(

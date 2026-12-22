@@ -1,13 +1,13 @@
 # Review evidence with Analyst Data
 
-Enable `MISP.event_evidence_review` in Server Settings. It defaults to off. In an event's actions menu, select **Review evidence** to open the review queue. The page starts with the event selected. Follow the event number to return to the event.
+Enable `MISP.event_evidence_review` in Server Settings. It defaults to off. Open an event and select the **Review** tab. MISP loads the queue on demand for that event only, even in an extended view. It opens the first pending record. If everything has been reviewed, it opens the event under **Reviewed**.
 
 ## Work through a queue
 
-* Choose **Pending** to find records without visible review activity, or **Reviewed** to revisit earlier work. **All** includes both. The three totals cover the visible event. **Matching records** counts the rows left after combining filters.
-* Search the shortened labels or filter by record type, Attribute type and Object type. An Object type includes matching Objects and their fields. For example, choose `intelligence-judgment` and then select the Attribute type `text` to see its text fields. **Clear filters** restores the whole queue.
-* Select a row to inspect the full record label and its thread. **Next pending** moves through pending matches in queue order and wraps to the first. The current record stays open even when a filter or a new entry removes it from the list. On small screens, use **Back to queue** to return to the filters.
-* Filters travel in the page URL fragment. Clear sensitive search terms before copying a link. The server applies the reader's permissions again on each visit.
+* Select a count under **Pending**, **Reviewed** or **All**. Use **All records** for the whole queue or choose a row such as **Object** to narrow the results. Only record types present in the queue appear.
+* Search the shortened labels or filter by Attribute type and Object type. The counts update across the entire queue as you filter. For example, choose `intelligence-judgment` and then select the Attribute type `text` to see its text fields. **Clear filters** restores the whole queue.
+* Browse eight matches per page. Select a row to inspect its full label and discussion, or press Enter in the search field to open the first match. **Next pending** moves through pending matches and wraps to the first. On small screens, use **Back to queue** to return to the filters.
+* The selected record stays open even when a filter or a new entry removes it from the list. Saving refreshes the tab and its counts. Filters stay in memory while switching event tabs and reset on a full page load. Search terms stay out of the URL.
 
 ### What counts as reviewed?
 
