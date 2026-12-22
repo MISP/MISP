@@ -14986,7 +14986,7 @@ class Event extends AppModel
         $this->Relationship = ClassRegistry::init('Relationship');
         $seen = $visible['Relationship'] ?? [];
         foreach (array_chunk(array_keys($sourceUuids), 1000) as $uuids) {
-            $bySource = $this->Relationship->fetchForEventExport($user, $uuids);
+            $bySource = $this->Relationship->fetchForExport($user, $uuids);
             foreach ($bySource as $rows) {
                 foreach ($rows['Relationship'] as $link) {
                     if (!isset($sources[$link['object_type']][$link['object_uuid']])

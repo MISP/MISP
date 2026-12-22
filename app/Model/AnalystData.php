@@ -1052,6 +1052,23 @@ class AnalystData extends AppModel
         return $id;
     }
 
+    /**
+     * fetchForUuids() without child recursion: an export fetches each level
+     * itself.
+     *
+     * @return array [object uuid => [type => rows]]
+     */
+    public function fetchForExport(array $user, array $uuids): array
+    {
+        $recursive = $this->fetchRecursive ?? null;
+        $this->fetchRecursive = false;
+        try {
+            return $this->fetchForUuids($uuids, $user);
+        } finally {
+            $this->fetchRecursive = $recursive;
+        }
+    }
+
     public function fetchSimple(array $user, $id): array
     {
         $conditions = [

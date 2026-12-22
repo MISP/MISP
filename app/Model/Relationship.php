@@ -150,19 +150,16 @@ class Relationship extends AnalystData
     }
 
     /**
-     * Reuse the normal reader ACL and peer filtering. The caller checks
-     * endpoint membership, so do not load target previews or replies.
+     * Without the target previews: an export carries the link, not a copy
+     * of what it points at.
      */
-    public function fetchForEventExport(array $user, array $uuids): array
+    public function fetchForExport(array $user, array $uuids): array
     {
         $resolving = self::$resolvingTarget;
-        $recursive = $this->fetchRecursive ?? null;
         self::$resolvingTarget = true;
-        $this->fetchRecursive = false;
         try {
-            return $this->fetchForUuids($uuids, $user);
+            return parent::fetchForExport($user, $uuids);
         } finally {
-            $this->fetchRecursive = $recursive;
             self::$resolvingTarget = $resolving;
         }
     }

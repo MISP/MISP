@@ -81,7 +81,7 @@ class EventCaptureAnalystDataRecorder
     public $links = [];
     public $requests = [];
 
-    public function fetchForEventExport(array $user, array $uuids): array
+    public function fetchForExport(array $user, array $uuids): array
     {
         $this->requests[] = [$user, $uuids];
         $result = [];
