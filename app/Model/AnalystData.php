@@ -1365,7 +1365,8 @@ class AnalystData extends AppModel
         $this->Relationship = ClassRegistry::init('Relationship');
         $results = ['success' => false, 'imported' => 0, 'ignored' => 0, 'failed' => 0, 'errors' => []];
         $type = $this->deduceAnalystDataType($analystData);
-        if (!isset($analystData[$type])) {
+        // A list under the type's key is a flat row's replies of that type, not a wrapped row
+        if (!isset($analystData[$type]) || array_is_list($analystData[$type])) {
             $analystData = [$type => $analystData];
         }
         $analystModel = ClassRegistry::init($type);
