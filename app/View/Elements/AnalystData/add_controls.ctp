@@ -9,7 +9,7 @@
  *   $objectType : parent object type (Event, Attribute, Object, EventReport,
  *                 Galaxy, GalaxyCluster, SharingGroup, Note, Opinion, Relationship, …)
  *   $objectUuid : the parent object's UUID
- *   $mode       : 'dropdown' (default) | 'menu_items'
+ *   $mode       : 'dropdown' (default) | 'menu_items' | 'buttons' (add only)
  *   $showView   : include a "View analyst data" entry (default true)
  *   $viewCount  : optional int — total analyst data, shown as "(N)" on the View entry
  */
@@ -24,7 +24,7 @@ if ($objectType === '' || empty($objectUuid)) {
 }
 
 $canAdd = !empty($me['Role']['perm_analyst_data']);
-if (!$canAdd && !$showView) {
+if (!$canAdd && (!$showView || $mode === 'buttons')) {
     return;
 }
 
@@ -41,7 +41,16 @@ $viewUrl = $baseurl . '/analystData/viewForObject/' . h($objectType) . '/' . h($
 $viewLabel = __('View analyst data') . ($viewCount !== null ? ' (' . (int)$viewCount . ')' : '');
 ?>
 
-<?php if ($mode === 'menu_items'): ?>
+<?php if ($mode === 'buttons' && $canAdd): ?>
+    <div class="adr-card d-flex flex-wrap gap-2" role="group" aria-label="<?= __('Add analyst data') ?>">
+        <?php foreach ($types as $type => $meta): ?>
+            <button type="button" class="btn btn-sm btn-outline-<?= h($meta['color']) ?>"
+                    data-adr-open="<?= $addUrl($type) ?>">
+                <i class="<?= h($meta['icon']) ?> me-1" aria-hidden="true"></i><?= h($meta['label']) ?>
+            </button>
+        <?php endforeach; ?>
+    </div>
+<?php elseif ($mode === 'menu_items'): ?>
     <?php if ($canAdd): ?>
         <li><hr class="dropdown-divider"></li>
         <?php foreach ($types as $type => $meta): ?>

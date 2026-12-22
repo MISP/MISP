@@ -6694,7 +6694,7 @@ class Server extends AppModel
                 ],
                 'event_evidence_review' => array(
                     'level' => 2,
-                    'description' => __('Enable the evidence review overlay for Analyst Data on events and their records.'),
+                    'description' => __('Enable the evidence review queue for events and their Analyst Data.'),
                     'value' => false,
                     'test' => 'testBool',
                     'type' => 'boolean',

@@ -187,8 +187,7 @@ if (Configure::read('MISP.event_evidence_review')) {
     $preview = $isSiteAdmin && isset($this->request->params['named']['viewAs'])
         ? '/viewAs:' . (int)$this->request->params['named']['viewAs'] : '';
     $actions[] = [
-        'url' => '',
-        'onclick' => $modal("$baseurl/events/viewEvidence/$eventId$preview"),
+        'url' => "$baseurl/events/viewEvidence/$eventId$preview",
         'icon' => 'fas fa-list-check',
         'label' => __('Review evidence'),
         'short' => __('Evidence'),

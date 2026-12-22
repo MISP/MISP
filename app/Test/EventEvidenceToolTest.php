@@ -4,8 +4,7 @@ use PHPUnit\Framework\TestCase;
 require_once __DIR__ . '/../Lib/Tools/EventOverview/EventEvidenceTool.php';
 require_once __DIR__ . '/ViewTemplateHarness.php';
 require_once __DIR__ . '/../Lib/Tools/DistributionLevel.php';
-require_once __DIR__ . '/../Lib/Tools/ModalAccent.php';
-require_once __DIR__ . '/../View/Helper/ModalAccentHelper.php';
+require_once __DIR__ . '/../Lib/Tools/OvermindPages.php';
 
 class EventEvidenceToolTest extends TestCase
 {
@@ -18,7 +17,7 @@ class EventEvidenceToolTest extends TestCase
         ],
         'Object' => [[
             'uuid' => 'file', 'name' => 'file', 'id' => 6,
-            'Attribute' => [['uuid' => 'name', 'object_relation' => 'filename', 'value' => 'example.txt']],
+            'Attribute' => [['uuid' => 'name', 'type' => 'filename', 'object_relation' => 'filename', 'value' => 'example.txt']],
             'ObjectReference' => [['referenced_uuid' => 'a', 'relationship_type' => 'supports']],
         ]],
     ];
@@ -28,7 +27,14 @@ class EventEvidenceToolTest extends TestCase
         return new class {
             public $calls = [];
             public $thread = [];
+            public $queries = [];
+            public $activity = [];
             public $descriptions = [];
+
+            public function models()
+            {
+                return ['Note' => $this, 'Opinion' => $this, 'Relationship' => $this];
+            }
 
             public function describeTargets($user, $targets)
             {
@@ -49,8 +55,16 @@ class EventEvidenceToolTest extends TestCase
 
             public function find($method, $options)
             {
-                $this->calls[] = $options['conditions'];
-                return $this->notes;
+                $kind = explode('.', $options['fields'][0])[0];
+                $this->queries[] = $options;
+                $ids = $options['conditions']['AND'][1][$kind . '.object_uuid'];
+                $rows = $this->activity[$kind] ?? [];
+                if (in_array('Note.note', $options['fields'], true)) {
+                    $rows = $this->notes;
+                }
+                return array_filter($rows, function ($row) use ($ids, $kind) {
+                    return in_array($row[$kind]['object_uuid'], $ids, true);
+                });
             }
 
             public function fetchThreadForObject($user, $type, $uuid)
@@ -72,13 +86,16 @@ class EventEvidenceToolTest extends TestCase
 
             public function element($name, $data = [], $options = [])
             {
+                if ($name === 'genericElements/assetLoader') {
+                    return '';
+                }
                 return $this->render('Elements/' . $name . '.ctp', $data + [
                     'baseurl' => '', 'me' => ['Role' => ['perm_analyst_data' => true]],
                 ]);
             }
         };
         $view->allowed = $canAdd;
-        $view->helpers = ['Acl' => $view, 'ModalAccent' => new ModalAccentHelper()];
+        $view->helpers = ['Acl' => $view];
         return $view->render('Events/view_evidence.ctp', [
             'review' => $review, 'eventId' => 42, 'baseurl' => '', 'previewUserId' => $preview,
         ]);
@@ -89,12 +106,12 @@ class EventEvidenceToolTest extends TestCase
         $reader = $this->reader();
         $reader->notes = [];
         $event = $this->event;
-        $review = EventEvidenceTool::review($event, ['id' => 5], $reader);
+        $review = EventEvidenceTool::review($event, ['id' => 5], $reader->models());
         $this->assertSame($this->event, $event);
         $this->assertSame('event', $review['selected']);
         $this->assertSame(['event', 'report', 'file', 'name', 'a'], array_keys($review['targets']));
-        $this->assertSame(['reader' => 5], $reader->calls[0]['AND'][0]);
-        $this->assertSame([5, 'Event', 'event'], $reader->calls[1]);
+        $this->assertSame(['reader' => 5], $reader->queries[0]['conditions']['AND'][0]);
+        $this->assertSame([5, 'Event', 'event'], $reader->calls[0]);
         $html = $this->render($review);
         $this->assertStringContainsString('No notes, opinions or relationships are visible in this view.', $html);
         $this->assertStringNotContainsString('supports', $html);
@@ -123,8 +140,8 @@ class EventEvidenceToolTest extends TestCase
                 'related_object_type' => 'Note', 'related_object_uuid' => 'claim', 'relationship_type' => 'contradicts',
             ]],
         ];
-        $review = EventEvidenceTool::review($this->event, ['id' => 5], $reader, 'claim');
-        $this->assertSame([5, 'Note', 'claim'], $reader->calls[1]);
+        $review = EventEvidenceTool::review($this->event, ['id' => 5], $reader->models(), 'claim');
+        $this->assertSame([5, 'Note', 'claim'], $reader->calls[0]);
         $html = $this->render($review);
         foreach (['One &lt;capture&gt;', 'Strongly disagree', 'Dissent', 'Reply text', 'Study desk', 'Your organisation only',
             '/analystData/add/Relationship/claim/Note', 'target:old', 'target:report'] as $expected) {
@@ -154,15 +171,15 @@ class EventEvidenceToolTest extends TestCase
                 'related_object' => ['Event' => ['info' => 'Embedded copy']],
             ];
         }
-        $local = EventEvidenceTool::review($this->event, ['id' => 7], $reader, 'claim');
-        $this->assertCount(2, $reader->calls);
+        $local = EventEvidenceTool::review($this->event, ['id' => 7], $reader->models(), 'claim');
+        $this->assertCount(1, $reader->calls);
         $this->assertEmpty($local['summary']);
         $this->assertEmpty($local['thread']['Relationship']);
         $this->assertStringContainsString('/linked:1/target:claim', $this->render($local));
         $this->assertStringNotContainsString('/linked:1', $this->render($local, 7));
 
-        $review = EventEvidenceTool::review($this->event, ['id' => 7], $reader, 'claim', true);
-        $this->assertSame(7, $reader->calls[4][0]);
+        $review = EventEvidenceTool::review($this->event, ['id' => 7], $reader->models(), 'claim', true);
+        $this->assertSame(7, $reader->calls[2][0]);
         $this->assertCount(3, $review['thread']['Relationship']);
         $this->assertArrayNotHasKey('case', $review['targets']);
         $this->assertArrayNotHasKey('related_object', $review['thread']['Relationship'][0]);
@@ -189,7 +206,7 @@ class EventEvidenceToolTest extends TestCase
                 'related_object_type' => 'Attribute', 'related_object_uuid' => $uuid,
             ];
         }
-        $review = EventEvidenceTool::review($this->event, ['id' => 7], $reader, 'old');
+        $review = EventEvidenceTool::review($this->event, ['id' => 7], $reader->models(), 'old');
         $this->assertSame(['a'], array_keys($review['summary']['support']['Attribute']));
         $this->assertSame(['claim'], array_keys($review['summary']['later']['Note']));
         $this->assertArrayNotHasKey('earlier', $review['summary']);
@@ -209,14 +226,14 @@ class EventEvidenceToolTest extends TestCase
         $event['EventTag'] = [['Tag' => ['name' => 'Event-wide label']]];
         $event['Attribute'][1]['AttributeTag'] = [['Tag' => ['name' => 'Deleted label']]];
         $reader = $this->reader();
-        $html = $this->render(EventEvidenceTool::review($event, ['id' => 7], $reader, 'a'), 7);
+        $html = $this->render(EventEvidenceTool::review($event, ['id' => 7], $reader->models(), 'a'), 7);
         foreach (['&lt;end&gt;', 'admiralty-scale:information-credibility=&quot;5&quot;', '&lt;desk&gt; (local)'] as $term) {
             $this->assertStringContainsString($term, $html);
         }
         foreach (['Event-wide label', 'Hidden label', 'Deleted label', '<desk>', '/analystData/'] as $term) {
             $this->assertStringNotContainsString($term, $html);
         }
-        $note = $this->render(EventEvidenceTool::review($event, ['id' => 7], $reader, 'claim'));
+        $note = $this->render(EventEvidenceTool::review($event, ['id' => 7], $reader->models(), 'claim'));
         $this->assertStringNotContainsString('admiralty-scale', $note);
         $this->assertStringNotContainsString('&lt;end&gt;', $note);
     }
@@ -228,10 +245,10 @@ class EventEvidenceToolTest extends TestCase
             ['Tag' => ['name' => 'estimative-language:confidence-in-analytic-judgment="moderate"']],
         ];
         $reader = $this->reader();
-        $report = $this->render(EventEvidenceTool::review($event, ['id' => 7], $reader, 'report'));
+        $report = $this->render(EventEvidenceTool::review($event, ['id' => 7], $reader->models(), 'report'));
         $this->assertStringContainsString('Tags on this report', $report);
         $this->assertStringContainsString('confidence-in-analytic-judgment', $report);
-        $note = $this->render(EventEvidenceTool::review($event, ['id' => 7], $reader, 'old'));
+        $note = $this->render(EventEvidenceTool::review($event, ['id' => 7], $reader->models(), 'old'));
         $this->assertStringNotContainsString('confidence-in-analytic-judgment', $note);
         $this->assertStringContainsString('After transfer, verify the links', $note);
     }
@@ -244,12 +261,12 @@ class EventEvidenceToolTest extends TestCase
             'uuid' => 'removed', 'deleted' => true, 'object_relation' => 'text', 'value' => 'Deleted field',
         ];
         $reader = $this->reader();
-        $object = $this->render(EventEvidenceTool::review($event, ['id' => 7], $reader, 'file'), 7);
-        $this->assertStringContainsString('data-adr-open="/events/viewEvidence/42/viewAs:7/target:name"', $object);
+        $object = $this->render(EventEvidenceTool::review($event, ['id' => 7], $reader->models(), 'file'), 7);
+        $this->assertStringContainsString('href="/events/viewEvidence/42/viewAs:7/target:name"', $object);
         $this->assertStringNotContainsString('Deleted field', $object);
         $this->assertStringNotContainsString('Field label', $object);
-        $field = $this->render(EventEvidenceTool::review($event, ['id' => 7], $reader, 'name'), 7);
-        $this->assertStringContainsString('data-adr-open="/events/viewEvidence/42/viewAs:7/target:file"', $field);
+        $field = $this->render(EventEvidenceTool::review($event, ['id' => 7], $reader->models(), 'name'), 7);
+        $this->assertStringContainsString('href="/events/viewEvidence/42/viewAs:7/target:file"', $field);
         $this->assertStringContainsString('Field label', $field);
     }
 
@@ -257,8 +274,8 @@ class EventEvidenceToolTest extends TestCase
     {
         foreach (['gone', 'wrong', 'unknown'] as $target) {
             $reader = $this->reader();
-            $this->assertSame([], EventEvidenceTool::review($this->event, ['id' => 7], $reader, $target));
-            $this->assertCount(1, $reader->calls);
+            $this->assertSame([], EventEvidenceTool::review($this->event, ['id' => 7], $reader->models(), $target));
+            $this->assertEmpty($reader->calls);
         }
     }
 
@@ -276,7 +293,7 @@ class EventEvidenceToolTest extends TestCase
                 'related_object_type' => 'Event', 'related_object_uuid' => 'event',
             ]],
         ];
-        $review = EventEvidenceTool::review($this->event, ['id' => 7], $reader);
+        $review = EventEvidenceTool::review($this->event, ['id' => 7], $reader->models());
         $this->assertEmpty($review['thread']['Relationship']);
         $this->assertEmpty($review['thread']['RelationshipInbound']);
         $html = $this->render($review, 7);
@@ -286,6 +303,78 @@ class EventEvidenceToolTest extends TestCase
             $this->assertStringNotContainsString($term, $html);
         }
         $this->assertStringNotContainsString('/analystData/', $this->render($review, null, false));
+    }
+
+    public function testQueueOnlyCountsVisibleActivityOnTheTypedSubject(): void
+    {
+        $reader = $this->reader();
+        $reader->activity = [
+            'Note' => [['Note' => ['object_type' => 'Note', 'object_uuid' => 'claim']]],
+            'Opinion' => [
+                ['Opinion' => ['object_type' => 'Attribute', 'object_uuid' => 'name']],
+                ['Opinion' => ['object_type' => 'Event', 'object_uuid' => 'a']],
+            ],
+            'Relationship' => [
+                ['Relationship' => ['object_type' => 'Object', 'object_uuid' => 'file',
+                    'related_object_type' => 'Attribute', 'related_object_uuid' => 'a']],
+                ['Relationship' => ['object_type' => 'Note', 'object_uuid' => 'old',
+                    'related_object_type' => 'Event', 'related_object_uuid' => 'gone']],
+                ['Relationship' => ['object_type' => 'Attribute', 'object_uuid' => 'a',
+                    'related_object_type' => 'Note', 'related_object_uuid' => 'event']],
+            ],
+        ];
+        $review = EventEvidenceTool::review($this->event, ['id' => 7], $reader->models(), 'a', true);
+        $statuses = array_map(function ($target) {
+            return $target['reviewed'];
+        }, $review['targets']);
+        $this->assertSame([
+            'event' => true, 'report' => true, 'file' => true, 'name' => true,
+            'a' => false, 'claim' => true, 'old' => false,
+        ], $statuses);
+        $this->assertCount(4, $reader->queries);
+        foreach ($reader->queries as $query) {
+            $this->assertSame(['reader' => 7], $query['conditions']['AND'][0]);
+        }
+        $this->assertSame(['claim', 'old'], $reader->queries[1]['conditions']['AND'][1]['Note.object_uuid']);
+        $this->assertCount(1, $reader->calls);
+    }
+
+    public function testQueueFiltersAndSeparateAddButtons(): void
+    {
+        $reader = $this->reader();
+        $review = EventEvidenceTool::review($this->event, ['id' => 7], $reader->models(), 'name');
+        $this->assertTrue(OvermindPages::isMigrated('events', 'viewEvidence'));
+        $this->assertSame('file', $review['targets']['name']['objectType']);
+        $this->assertSame('filename', $review['targets']['name']['attributeType']);
+        $this->assertFalse($review['targets']['name']['reviewed']);
+        $html = $this->render($review);
+        foreach (['Review queue', 'Pending', 'Reviewed', 'Next pending', 'Record type', 'Attribute type',
+            'Object type', 'value="filename"', 'value="file"', 'aria-current="page"', 'Add note', 'Add opinion',
+            'Add relationship', 'href="/events/view/42"', 'One &lt;capture&gt;'] as $label) {
+            $this->assertStringContainsString($label, $html);
+        }
+        foreach (['modal-header', 'dropdown-toggle', 'openModalChained', '<i>Bulletin</i>'] as $markup) {
+            $this->assertStringNotContainsString($markup, $html);
+        }
+        foreach (['Note', 'Opinion', 'Relationship'] as $kind) {
+            $this->assertStringContainsString('data-adr-open="/analystData/add/' . $kind . '/name/Attribute"', $html);
+        }
+    }
+
+    public function testActivityQueriesAreBatchedAcrossLargeEvents(): void
+    {
+        $reader = $this->reader();
+        $reader->notes = [];
+        $event = $this->event;
+        for ($i = 0; $i < 1100; $i++) {
+            $event['Attribute'][] = ['uuid' => 'attr-' . $i, 'type' => 'text', 'value' => 'Value ' . $i];
+        }
+        $reader->activity['Opinion'][] = ['Opinion' => ['object_type' => 'Attribute', 'object_uuid' => 'attr-1099']];
+        $review = EventEvidenceTool::review($event, ['id' => 7], $reader->models(), 'attr-1099');
+        $this->assertTrue($review['targets']['attr-1099']['reviewed']);
+        $this->assertFalse($review['targets']['attr-1098']['reviewed']);
+        $this->assertCount(6, $reader->queries);
+        $this->assertCount(1, $reader->calls);
     }
 
     public function testOrdinaryThreadKeepsItsDefaultLinksAndActions(): void

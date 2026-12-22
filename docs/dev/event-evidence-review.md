@@ -1,15 +1,28 @@
 # Review evidence with Analyst Data
 
-Enable `MISP.event_evidence_review` in Server Settings. It defaults to off. Open an event and select **Review evidence** in the event actions menu. The modal starts with the event's Analyst Data. Search for a report, object, attribute or direct Note to inspect its thread.
+Enable `MISP.event_evidence_review` in Server Settings. It defaults to off. In an event's actions menu, select **Review evidence** to open the review queue. The page starts with the event selected. Follow the event number to return to the event.
+
+## Work through a queue
+
+* Choose **Pending** to find records without visible review activity, or **Reviewed** to revisit earlier work. **All** includes both. The three totals cover the visible event. **Matching records** counts the rows left after combining filters.
+* Search the shortened labels or filter by record type, Attribute type and Object type. An Object type includes matching Objects and their fields. For example, choose `intelligence-judgment` and then select the Attribute type `text` to see its text fields. **Clear filters** restores the whole queue.
+* Select a row to inspect the full record label and its thread. **Next pending** moves through pending matches in queue order and wraps to the first. The current record stays open even when a filter or a new entry removes it from the list. On small screens, use **Back to queue** to return to the filters.
+* Filters travel in the page URL fragment. Clear sensitive search terms before copying a link. The server applies the reader's permissions again on each visit.
+
+### What counts as reviewed?
+
+A row is **Reviewed** when you can see a Note or Opinion directly on it, or an outgoing Analyst Data Relationship to another visible queue record. A direct Note is also a row in its own right. A reply reviews that Note. An incoming citation, Object Reference or review of a sibling field leaves the row's status unchanged. Links outside the queue never change its totals, even when displayed in the thread.
+
+This is a view of activity by any visible contributor. It conveys no approval, assignment, or guarantee that someone reviewed the latest version. Two readers can see different statuses. Viewing a record writes nothing. If the only qualifying entry is deleted or becomes unavailable, the row returns to **Pending**.
 
 ## Example
 
-1. On an existing event, use **Analyst data → Add note** to record a claim and its limits. For example, two publications may quote a single capture.
-2. Select **Review this note**. Use **Add relationship** to link the Note to the source records. Follow either end of a visible relationship in the modal. The direction is the one the analyst recorded.
-3. Add an Opinion on the Note to express agreement or disagreement and explain why. Add a reply to record an alternative interpretation. Check distribution on each entry.
+1. On an existing event, use **Add note** to record a claim and its limits. For example, two publications may quote a single capture.
+2. Select **Review this note**. Use **Add relationship** to link the Note to the source records. Follow either end of a visible relationship on the page. The direction is the one the analyst recorded.
+3. Use **Add opinion** on the Note to express agreement or disagreement and explain why. Add a reply to record an alternative interpretation. Check distribution on each entry.
 4. To revise the claim while preserving its history, write a second Note on the event. Link it to the earlier Note with a Relationship such as `supersedes`. Explain the reason in the new Note. Review any affected briefings and notify recipients separately.
 
-These are ordinary Analyst Data entries. Reading the overlay does not change anything. The standard forms save only when submitted. No template, tag, schema, API or synchronization change is required. The overlay makes no inference about confidence, independence or approval.
+These are ordinary Analyst Data entries. The three buttons open the standard forms with the selected target already set. Clicking outside a form or pressing Escape leaves the draft open. Submit it to save, or choose **Discard** to return to the same queue without saving. No template, tag, schema, API or synchronization change is required. The queue makes no inference about confidence, independence or approval.
 
 ## Review the Lydora exercise
 
@@ -18,17 +31,17 @@ Use the [MISP book's disinformation chapter](https://github.com/MISP/misp-book/b
 * In [the Analyst Data example](https://github.com/MISP/misp-book/blob/main/disinformation/examples/lydora-analyst-data.json), open the 10:15 correction. **Supporting material** leads to C1 and R3. R3 confirms that both publications used C1, so there is one documented acquisition. Follow **Earlier versions** to the 09:35 Note. The Opinion of 15 disputes the inference of independence. **Later versions** returns to the correction. These links come from two `supported-by` Relationships and one `supersedes` Relationship.
 * In [the structured example](https://github.com/MISP/misp-book/blob/main/disinformation/examples/lydora-handover.json), select an `intelligence-judgment` Object. Expand **Attributes in this object** and select `judgment` to read the full text and its tags. Follow the Object link to inspect sibling fields. Use the event's Objects view for Object References. They do not create Analyst Data Relationships.
 
-The picker shortens labels. Selecting an Attribute or Event Report shows the full value or report title and the visible tags attached to that record. Local tags are marked. The overlay never copies these tags to a Note, sibling field or parent Object.
+The queue shortens labels. Selecting an Attribute or Event Report shows the full value or report title and the visible tags attached to that record. Local tags are marked. The queue never copies these tags to a Note, sibling field or parent Object.
 
 ### Keep the questions separate
 
 The book's source evaluation exercise asks a different question at 14:00. Check the publisher's URL and the Admiralty Scale tags on the `narrative-summary` Attribute. The issuer clarification and city log change the shutdown claim's credibility from 6 to 5. The publisher's reliability remains F. Record the reason and the next check in a Note on the Event Report. Review likelihood and confidence on that report separately from any Opinion on the Note.
 
-When using `fimi-evidence`, attach scope and claim type to the judgment Attribute. For example, `scope="incident"` and `claim-type="appearance"` describe the observation of the notice. Assess authenticity separately. Republication alone establishes neither attribution nor effect. The overlay assigns no FIMI classification.
+When using `fimi-evidence`, attach scope and claim type to the judgment Attribute. For example, `scope="incident"` and `claim-type="appearance"` describe the observation of the notice. Assess authenticity separately. Republication alone establishes neither attribution nor effect. The queue assigns no FIMI classification.
 
 ## Visibility and checks
 
-The record picker uses one visible event, excluding deleted records, and Notes attached directly to its visible records. Replies and Opinions appear in the standard thread. By default both ends of a Relationship must be in the picker. Choose **Include other visible relationship targets** to resolve directly linked events, attributes, objects, reports, Collections, Galaxy clusters and Analyst Data for your account. These links open the normal record views. They do not add records to the event or the picker. Choose **Show only this event** to return to local links. **View as** always stays local because a normal record view would open under the administrator's session.
+The review queue uses one visible event, excluding deleted records, and Notes attached directly to its visible records. Replies and Opinions appear in the standard thread. By default both ends of a Relationship must be in the queue. Choose **Include other visible relationship targets** to resolve directly linked events, attributes, objects, reports, Collections, Galaxy clusters and Analyst Data for your account. These links open the normal record views. They do not add records to the event or the queue. Choose **Show only this event** to return to local links. **View as** always stays local because a normal record view would open under the administrator's session.
 
 A selected Note groups explicit supporting, contrary, cited and revision links by direction. For example, an outgoing `supersedes` points to an earlier version and the same incoming link identifies a later version. Other verbs remain in the thread. A correlation creates no summary entry. Two supporting links may refer to a single acquisition. A missing link alone establishes nothing about the evidence.
 
@@ -36,7 +49,7 @@ Check the same event with two organisations and a restricted sharing group. A si
 
 ## Verify a handover on private instances
 
-**Check the recipient's Relationships even if both Notes arrived.** In a MISP 3.0.1 test, importing the original Analyst Data example with `POST /events/add` stored all six entries. A subsequent `POST /events/restSearch` with `includeAnalystData` enabled returned the two source links under `RelationshipInbound` on the Attributes and omitted `supersedes`. Importing that exported Event on a clean instance retained the Notes and Opinion but stored none of the three Relationships. A separate native Analyst Data push preserved all six entries on a shareable copy with the event and Attributes already present. The overlay displays the records available locally.
+**Check the recipient's Relationships even if both Notes arrived.** In a MISP 3.0.1 test, importing the original Analyst Data example with `POST /events/add` stored all six entries. A subsequent `POST /events/restSearch` with `includeAnalystData` enabled returned the two source links under `RelationshipInbound` on the Attributes and omitted `supersedes`. Importing that exported Event on a clean instance retained the Notes and Opinion but stored none of the three Relationships. A separate native Analyst Data push preserved all six entries on a shareable copy with the event and Attributes already present. The queue displays the records available locally.
 
 Use synthetic material and a restricted training group. Record the UUIDs, authors, timestamps, distribution and both typed endpoints of each link before testing. Include a dissent on the first Note, a correction linked to that Note and two source links, one restricted.
 

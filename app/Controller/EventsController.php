@@ -2888,7 +2888,7 @@ class EventsController extends AppController
     public function viewEvidence($id = null)
     {
         $this->request->allowMethod(['get']);
-        if (!Configure::read('MISP.event_evidence_review') || $this->_isRest() || !$this->request->is('ajax')) {
+        if (!Configure::read('MISP.event_evidence_review') || $this->_isRest()) {
             throw new NotFoundException(__('Evidence review unavailable'));
         }
         $user = $this->__viewAsUser(false);
@@ -2913,15 +2913,18 @@ class EventsController extends AppController
         if (empty($events[0])) {
             throw new NotFoundException(__('Invalid event'));
         }
-        $this->loadModel('Note');
+        $models = [];
+        foreach (['Note', 'Opinion', 'Relationship'] as $model) {
+            $this->loadModel($model);
+            $models[$model] = $this->{$model};
+        }
         $selected = $this->request->params['named']['target'] ?? '';
         // External record views run as the signed-in user. Never offer them in View as.
         $includeLinked = !$preview && ($this->request->params['named']['linked'] ?? '') === '1';
-        $review = EventEvidenceTool::review($events[0], $user, $this->Note, (string)$selected, $includeLinked);
+        $review = EventEvidenceTool::review($events[0], $user, $models, (string)$selected, $includeLinked);
         if (!$review) {
             throw new NotFoundException(__('Invalid record'));
         }
-        $this->layout = false;
         $this->response->disableCache();
         $this->set([
             'review' => $review,

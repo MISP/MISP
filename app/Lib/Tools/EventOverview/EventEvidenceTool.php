@@ -1,46 +1,58 @@
 <?php
 
 /**
- * Build a picker over the visible records of one event and their direct Notes.
+ * Build a review queue over the visible records of one event and their direct Notes.
  * The selected record's discussion is the regular Analyst Data thread.
  */
 class EventEvidenceTool
 {
-    public static function review(array $event, array $user, $note, string $selected = '', bool $includeLinked = false): array
+    public static function review(array $event, array $user, array $models, string $selected = '', bool $includeLinked = false): array
     {
         $targets = self::records($event, $selected);
-        // Use the effective reader explicitly, including during site-admin preview.
-        // Only fetch labels for the picker. Load a single full thread below.
-        $acl = $note->analystDataConditions($user);
-        foreach (array_chunk(array_keys($targets), 1000) as $chunk) {
-            $notes = $note->find('all', [
-                'conditions' => ['AND' => [$acl, ['Note.object_uuid' => $chunk]]],
-                'fields' => [
-                    'Note.uuid', 'Note.object_uuid', 'Note.object_type', 'Note.note',
-                    'Note.authors', 'Note.modified', 'Note.distribution',
-                ],
-                'recursive' => -1,
-                'callbacks' => false,
-                'order' => ['Note.created' => 'DESC', 'Note.id' => 'DESC'],
-            ]);
-            foreach ($notes as $row) {
-                $item = $row['Note'];
-                $parent = $item['object_uuid'];
-                if (($targets[$parent]['type'] ?? null) === $item['object_type']
-                    && $item['object_type'] !== 'Note' && !isset($targets[$item['uuid']])) {
-                    $targets[$item['uuid']] = [
-                        'type' => 'Note', 'label' => $item['note'], 'parent' => $parent,
-                        'authors' => $item['authors'] ?? '', 'modified' => $item['modified'] ?? '',
-                        'distribution' => $item['distribution'] ?? null,
-                    ];
-                }
+        $note = $models['Note'];
+        $notes = self::rows($note, 'Note', $user, array_keys($targets), [
+            'Note.uuid', 'Note.note', 'Note.authors', 'Note.modified', 'Note.distribution',
+        ]);
+        $direct = [];
+        foreach ($notes as $item) {
+            $parent = $item['object_uuid'];
+            if (($targets[$parent]['type'] ?? null) === $item['object_type']
+                && $item['object_type'] !== 'Note' && !isset($targets[$item['uuid']])) {
+                $targets[$parent]['reviewed'] = true;
+                $direct[] = $item['uuid'];
+                $targets[$item['uuid']] = [
+                    'type' => 'Note', 'label' => $item['note'], 'parent' => $parent,
+                    'authors' => $item['authors'] ?? '', 'modified' => $item['modified'] ?? '',
+                    'distribution' => $item['distribution'] ?? null, 'reviewed' => false,
+                ];
             }
         }
+        $eventUuid = $event['Event']['uuid'];
         if ($selected === '') {
-            $selected = $event['Event']['uuid'];
+            $selected = $eventUuid;
         }
         if (!isset($targets[$selected])) {
             return [];
+        }
+
+        // Review is visible activity on the subject, never a stored approval.
+        // Replies count on their direct Note. Being cited does not review the destination.
+        foreach (['Note', 'Opinion', 'Relationship'] as $kind) {
+            $subjects = $kind === 'Note' ? $direct : array_keys($targets);
+            $fields = $kind === 'Relationship'
+                ? ['Relationship.related_object_type', 'Relationship.related_object_uuid'] : [];
+            foreach (self::rows($models[$kind], $kind, $user, $subjects, $fields) as $item) {
+                $uuid = $item['object_uuid'];
+                if (($targets[$uuid]['type'] ?? null) !== $item['object_type']) {
+                    continue;
+                }
+                // A hidden or external endpoint must not affect the local queue.
+                if ($kind === 'Relationship'
+                    && ($targets[$item['related_object_uuid']]['type'] ?? null) !== $item['related_object_type']) {
+                    continue;
+                }
+                $targets[$uuid]['reviewed'] = true;
+            }
         }
 
         $type = $targets[$selected]['type'];
@@ -72,7 +84,28 @@ class EventEvidenceTool
                 }
             }
         }
-        return compact('targets', 'selected', 'thread', 'includeLinked', 'linked', 'summary');
+        return compact('eventUuid', 'targets', 'selected', 'thread', 'includeLinked', 'linked', 'summary');
+    }
+
+    // Match the thread's reader ACL without resolving a full thread per queue row.
+    private static function rows($model, string $kind, array $user, array $uuids, array $fields): Generator
+    {
+        if (!$uuids) {
+            return;
+        }
+        $acl = $model->analystDataConditions($user);
+        foreach (array_chunk($uuids, 1000) as $chunk) {
+            $rows = $model->find('all', [
+                'conditions' => ['AND' => [$acl, [$kind . '.object_uuid' => $chunk]]],
+                'fields' => array_merge([$kind . '.object_uuid', $kind . '.object_type'], $fields),
+                'recursive' => -1,
+                'callbacks' => false,
+                'order' => $kind === 'Note' && $fields ? ['Note.created' => 'DESC', 'Note.id' => 'DESC'] : [],
+            ]);
+            foreach ($rows as $row) {
+                yield $row[$kind];
+            }
+        }
     }
 
     private static function group(string $verb, bool $inbound): ?string
@@ -131,7 +164,15 @@ class EventEvidenceTool
                 return;
             }
             $uuid = $row['uuid'];
-            $targets[$uuid] = ['type' => $type, 'label' => $label];
+            $targets[$uuid] = ['type' => $type, 'label' => $label, 'reviewed' => false];
+            if ($type === 'Object') {
+                $targets[$uuid]['objectType'] = $row['name'];
+            } elseif ($type === 'Attribute') {
+                $targets[$uuid]['attributeType'] = $row['type'];
+                if (isset($targets[$objectUuid])) {
+                    $targets[$uuid]['objectType'] = $targets[$objectUuid]['objectType'];
+                }
+            }
             if ($objectUuid === $selected && isset($targets[$objectUuid])) {
                 $targets[$objectUuid]['attributes'][] = $uuid;
             }
