@@ -149,6 +149,21 @@ class Relationship extends AnalystData
         return false;
     }
 
+    /**
+     * Without the target previews: an export carries the link, not a copy
+     * of what it points at.
+     */
+    public function fetchForExport(array $user, array $uuids): array
+    {
+        $resolving = self::$resolvingTarget;
+        self::$resolvingTarget = true;
+        try {
+            return parent::fetchForExport($user, $uuids);
+        } finally {
+            self::$resolvingTarget = $resolving;
+        }
+    }
+
     public function afterFind($results, $primary = false)
     {
         $results = parent::afterFind($results, $primary);

@@ -14449,6 +14449,9 @@ class Event extends AppModel
                     // this event without the exact-byte signature
                     $event['Event']['signature_version'] = 2;
                 }
+                if ($returnFormat === 'json' && !empty($filters['includeAnalystData'])) {
+                    $this->attachAnalystDataClosure($user, $event);
+                }
                 $temp = $exportTool->handler($event, $exportToolParams);
                 if ($temp !== '') {
                     $tmpfile->writeWithSeparator($temp, $separator);
@@ -14957,6 +14960,22 @@ class Event extends AppModel
             $kafkaPubTool = $this->getKafkaPubTool();
             $kafkaPubTool->publishJson($kafkaTopic, $fullEvent[0], 'publish');
         }
+    }
+
+    /**
+     * Event JSON is also the import and pull format: it carries every Note,
+     * Opinion and Relationship hanging off the analyst data it holds.
+     */
+    public function attachAnalystDataClosure(array $user, array &$event): void
+    {
+        App::uses('AnalystDataClosureTool', 'Tools');
+        AnalystDataClosureTool::complete(
+            $event,
+            ['Attribute' => [], 'Object' => ['Attribute' => []], 'EventReport' => []],
+            function ($type, array $uuids) use ($user) {
+                return ClassRegistry::init($type)->fetchForExport($user, $uuids);
+            }
+        );
     }
 
     public function captureAnalystData($user, $data, $parentObjectType, $parentObjectUUID)

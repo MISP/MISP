@@ -1052,6 +1052,23 @@ class AnalystData extends AppModel
         return $id;
     }
 
+    /**
+     * fetchForUuids() without child recursion: an export fetches each level
+     * itself.
+     *
+     * @return array [object uuid => [type => rows]]
+     */
+    public function fetchForExport(array $user, array $uuids): array
+    {
+        $recursive = $this->fetchRecursive ?? null;
+        $this->fetchRecursive = false;
+        try {
+            return $this->fetchForUuids($uuids, $user);
+        } finally {
+            $this->fetchRecursive = $recursive;
+        }
+    }
+
     public function fetchSimple(array $user, $id): array
     {
         $conditions = [
@@ -1348,7 +1365,8 @@ class AnalystData extends AppModel
         $this->Relationship = ClassRegistry::init('Relationship');
         $results = ['success' => false, 'imported' => 0, 'ignored' => 0, 'failed' => 0, 'errors' => []];
         $type = $this->deduceAnalystDataType($analystData);
-        if (!isset($analystData[$type])) {
+        // A list under the type's key is a flat row's replies of that type, not a wrapped row
+        if (!isset($analystData[$type]) || array_is_list($analystData[$type])) {
             $analystData = [$type => $analystData];
         }
         $analystModel = ClassRegistry::init($type);
