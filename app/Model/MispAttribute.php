@@ -959,6 +959,7 @@ class MispAttribute extends AppModel
         if ($this->typeIsAttachment($attribute['Attribute']['type'])) {
             $this->loadAttachmentTool()->delete($attribute['Attribute']['event_id'], $attribute['Attribute']['id']);
         }
+        ClassRegistry::init('Review')->forget($attribute['Attribute']['uuid']);
         // update correlation..
         $this->Correlation->beforeSaveCorrelation($attribute['Attribute']);
 

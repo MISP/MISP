@@ -4,6 +4,8 @@ App::uses('Xml', 'Utility');
 App::uses('GalaxyColour', 'Tools');
 App::uses('ExtensionEventColour', 'Tools');
 App::uses('ValueLabelPriority', 'Tools/ValueIntelligence');
+App::uses('EventEvidenceTool', 'Tools/EventOverview');
+App::uses('EventReviewQueue', 'Tools/EventOverview');
 App::uses('EventOverviewTool', 'Tools/EventOverview');
 App::uses('EventObjectViewsTool', 'Tools/EventOverview');
 App::uses('EventContextTool', 'Tools/EventOverview');
@@ -2885,6 +2887,123 @@ class EventsController extends AppController
         $this->__setAttributeFilterOptions($extensionSet);
 
         $this->layout = false;
+    }
+
+    /**
+     * The Review tab. `part` asks for one half of it: the queue's results, or
+     * the record named by `record` or following it (`next`).
+     */
+    public function viewEvidence($id = null)
+    {
+        $this->request->allowMethod(['get']);
+        if (!Configure::read('MISP.event_evidence_review') || $this->_isRest()) {
+            throw new NotFoundException(__('Evidence review unavailable'));
+        }
+        $user = $this->__viewAsUser(false);
+        $preview = $this->_isSiteAdmin()
+            && isset($this->request->params['named']['viewAs']);
+        $event = $this->Event->fetchSimpleEvent($user, $id, [
+            'fields' => ['Event.id', 'Event.uuid', 'Event.org_id'],
+        ]);
+        if (empty($event)) {
+            throw new NotFoundException(__('Invalid event'));
+        }
+        $event = $event['Event'];
+        $query = array_filter($this->request->query, 'is_string');
+        $record = strtolower($query['record'] ?? $this->request->params['named']['target'] ?? '');
+        if (!Validation::uuid($record)) {
+            $record = '';
+        }
+        // Bookmarks and links opened in a new tab land on the event, never a bare fragment.
+        if (!$this->request->is('ajax')) {
+            return $this->redirect('/events/view/' . $event['id']
+                . ($preview ? '/viewAs:' . (int)$user['id'] : '')
+                . ($record !== '' ? '/reviewTarget:' . $record : '') . '#tab-review');
+        }
+
+        $part = $query['part'] ?? '';
+        $queue = new EventReviewQueue($user, $event, $query);
+        $kind = in_array($query['kind'] ?? '', EventReviewQueue::KINDS, true) ? $query['kind'] : '';
+        if ($part !== 'record') {
+            $status = in_array($query['status'] ?? '', ['reviewed', 'all'], true) ? $query['status'] : 'pending';
+            $counts = $queue->counts();
+            $this->set('totals', $queue->totals($counts));
+            $this->set('results', $queue->page($counts, $kind, $status, (int)($query['page'] ?? 1)));
+            $this->set(compact('kind', 'status'));
+        }
+        if ($part !== 'queue') {
+            $selected = $record === '' ? null : $queue->find($record);
+            if ($record !== '' && !$selected) {
+                throw new NotFoundException(__('Invalid record'));
+            }
+            if (!empty($query['next']) || !$selected) {
+                $selected = $queue->nextPending($kind, $selected) ?? $selected ?? $queue->find($event['uuid']);
+            }
+            $this->set('review', $this->__reviewRecord($user, $event, $queue, $selected));
+        }
+        if ($part === '') {
+            $this->set('choices', $queue->choices());
+        }
+        $this->layout = false;
+        $this->response->disableCache();
+        $this->set([
+            'part' => $part,
+            'eventId' => (int)$event['id'],
+            'previewUserId' => $preview ? (int)$user['id'] : null,
+        ]);
+    }
+
+    /**
+     * @param array $user
+     * @param array $event the Event fields
+     * @param EventReviewQueue $queue
+     * @param array $record as the queue returns it
+     * @return array the record with all the Review tab shows of it
+     */
+    private function __reviewRecord(array $user, array $event, EventReviewQueue $queue, array $record)
+    {
+        $this->loadModel('Note');
+        $type = $record['kind'];
+        $thread = $this->Note->fetchThreadForObject($user, $type, $record['uuid']);
+        $described = $this->Note->describeTargets(
+            $user,
+            EventEvidenceTool::linkedTargets($thread, $type, $record['uuid'])
+        );
+        if ($type === 'Note') {
+            $parent = $record['data']['object_uuid'];
+            $described += $this->Note->describeTargets($user, [
+                ['type' => $record['data']['object_type'], 'address' => $parent],
+            ]);
+        }
+        $review = EventEvidenceTool::resolve($thread, $type, $record['uuid'], $described);
+        $review['record'] = $record;
+        $review['described'] = $described;
+        $review['inEvent'] = $queue->findAll(array_filter(array_map('strval', array_keys($described)), ['Validation', 'uuid']));
+        $review['fields'] = $type === 'Object' ? $queue->fields($record['id']) : [];
+
+        $tags = [];
+        if ($type === 'Attribute') {
+            $rows = $this->Event->Attribute->fetchAttributes($user, [
+                'conditions' => ['Attribute.id' => $record['id']],
+                'flatten' => 1,
+            ]);
+            $tags = $rows[0]['AttributeTag'] ?? [];
+        } elseif ($type === 'EventReport') {
+            $tags = $this->Event->EventReport->EventReportTag->find('all', [
+                'conditions' => ['EventReportTag.event_report_id' => $record['id']],
+                'contain' => ['Tag'],
+                'recursive' => -1,
+            ]);
+            $tags = array_map(function ($row) {
+                return $row['EventReportTag'] + ['Tag' => $row['Tag']];
+            }, $tags);
+        }
+        $review['tags'] = array_filter($tags, function ($link) {
+            return isset($link['Tag']['name']) && empty($link['Tag']['hide_tag']);
+        });
+
+        $review['reviewer'] = $record['reviewer'] === null ? null : $this->User->field('email', ['User.id' => $record['reviewer']]);
+        return $review;
     }
 
     /**

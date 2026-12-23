@@ -379,6 +379,10 @@ class AnalystData extends AppModel
 
     public function afterSave($created, $options = array())
     {
+        if (!$created) {
+            // An edited note has to be read again
+            ClassRegistry::init('Review')->forget($this->field('uuid', [$this->alias . '.id' => $this->id]));
+        }
         $isTriggerCallable = $this->isTriggerCallable('analyst-data-after-save');
         if ($isTriggerCallable) {
             $data = $this->data[$this->alias];

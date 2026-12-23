@@ -365,6 +365,8 @@ class EventReport extends AppModel
             $deleted = $this->delete($report['EventReport']['id'], true);
             if (!$deleted) {
                 $errors[] = __('Failed to delete report');
+            } else {
+                ClassRegistry::init('Review')->forget($report['EventReport']['uuid']);
             }
         } else {
             $report['EventReport']['deleted'] = true;
