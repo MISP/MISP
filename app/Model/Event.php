@@ -2144,6 +2144,7 @@ class Event extends AppModel
             }
         }
         ClassRegistry::init('FuzzyCorrelateSsdeep')->purge($id);
+        ClassRegistry::init('Review')->forgetEvent($event['Event']);
         $connection = $db->getConnection();
         foreach ($relations as $relation) {
             $query = $connection->prepare('DELETE FROM ' . $db->name($relation['table']) . ' WHERE ' . $db->name($relation['foreign_key']) . ' = :value');

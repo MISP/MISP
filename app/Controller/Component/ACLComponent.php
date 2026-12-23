@@ -787,6 +787,10 @@ class ACLComponent extends Component
             'delete' => array('not_read_only_authkey'),
             'index' => array('not_read_only_authkey')
         ),
+        'reviews' => [
+            'add' => ['AND' => ['perm_add', 'not_read_only_authkey']],
+            'delete' => ['AND' => ['perm_add', 'not_read_only_authkey']],
+        ],
         'roles' => array(
             'admin_add' => array(),
             'admin_delete' => array(),

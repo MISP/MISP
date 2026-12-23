@@ -1,118 +1,81 @@
 <?php
 
 /**
- * Build a review queue over the visible records of one event and their direct Notes.
- * The selected record's discussion is the regular Analyst Data thread.
+ * The regular Analyst Data thread of a record under review, reduced to what
+ * the reader can resolve, with a note's explicit links grouped by meaning.
  */
 class EventEvidenceTool
 {
-    public static function review(array $event, array $user, array $models, string $selected = '', bool $includeLinked = false): array
+    /**
+     * @param array $thread as AnalystData::fetchThreadForObject() returns it
+     * @param string $type of the record under review
+     * @param string $uuid
+     * @return array [type, address] of the other end of each relationship
+     */
+    public static function linkedTargets(array $thread, string $type, string $uuid): array
     {
-        [$targets, $records] = self::records($event);
-        $note = $models['Note'];
-        $notes = self::rows($note, 'Note', $user, array_keys($targets), [
-            'Note.uuid', 'Note.note', 'Note.authors', 'Note.modified', 'Note.distribution',
-        ]);
-        $direct = [];
-        foreach ($notes as $item) {
-            $parent = $item['object_uuid'];
-            if (($targets[$parent]['type'] ?? null) === $item['object_type']
-                && $item['object_type'] !== 'Note' && !isset($targets[$item['uuid']])) {
-                $targets[$parent]['reviewed'] = true;
-                $direct[] = $item['uuid'];
-                $targets[$item['uuid']] = [
-                    'type' => 'Note', 'label' => $item['note'], 'parent' => $parent,
-                    'authors' => $item['authors'] ?? '', 'modified' => $item['modified'] ?? '',
-                    'distribution' => $item['distribution'] ?? null, 'reviewed' => false,
-                ];
+        $targets = [];
+        foreach (['Relationship', 'RelationshipInbound'] as $kind) {
+            foreach ($thread[$kind] ?? [] as $item) {
+                if (self::isOn($item, $kind, $type, $uuid)) {
+                    $target = self::otherEnd($item, $kind);
+                    $targets[$target['type'] . $target['address']] = $target;
+                }
             }
         }
-        $eventUuid = $event['Event']['uuid'];
-        if ($selected !== '' && !isset($targets[$selected])) {
-            return [];
-        }
+        return array_values($targets);
+    }
 
-        // Review is visible activity on the subject, never a stored approval.
-        // Replies count on their direct Note. Being cited does not review the destination.
-        foreach (['Note', 'Opinion', 'Relationship'] as $kind) {
-            $subjects = $kind === 'Note' ? $direct : array_keys($targets);
-            $fields = $kind === 'Relationship'
-                ? ['Relationship.related_object_type', 'Relationship.related_object_uuid'] : [];
-            foreach (self::rows($models[$kind], $kind, $user, $subjects, $fields) as $item) {
-                $uuid = $item['object_uuid'];
-                if (($targets[$uuid]['type'] ?? null) !== $item['object_type']) {
-                    continue;
-                }
-                // A hidden or external endpoint must not affect the local queue.
-                if ($kind === 'Relationship'
-                    && ($targets[$item['related_object_uuid']]['type'] ?? null) !== $item['related_object_type']) {
-                    continue;
-                }
-                $targets[$uuid]['reviewed'] = true;
-            }
-        }
-
-        if ($selected === '') {
-            $selected = $eventUuid;
-            foreach ($targets as $uuid => $target) {
-                if (!$target['reviewed']) {
-                    $selected = $uuid;
-                    break;
-                }
-            }
-        }
-        self::addContext($targets, $records[$selected] ?? [], $selected);
-        $type = $targets[$selected]['type'];
-        $thread = $note->fetchThreadForObject($user, $type, $selected);
-        $linked = $includeLinked ? self::linkedRecords($thread, $targets, $type, $selected, $note, $user) : [];
+    /**
+     * @param array $thread
+     * @param string $type of the record under review
+     * @param string $uuid
+     * @param array $described the targets visible to the reader, as
+     *                         AnalystData::describeTargets() returns them
+     * @return array ['thread' => array, 'summary' => group => address => type]
+     */
+    public static function resolve(array $thread, string $type, string $uuid, array $described): array
+    {
         $summary = [];
         foreach ($thread as $kind => $items) {
-            $inbound = $kind === 'RelationshipInbound';
-            $here = $inbound ? 'related_object' : 'object';
-            $other = $inbound ? 'object' : 'related_object';
             foreach ($items as $i => $item) {
-                if ($item[$here . '_type'] !== $type || $item[$here . '_uuid'] !== $selected) {
+                if (!self::isOn($item, $kind, $type, $uuid)) {
                     unset($thread[$kind][$i]);
                     continue;
                 }
-                if ($kind === 'Relationship' || $inbound) {
-                    // Discard embedded copies, which may have been resolved for a different reader.
-                    unset($thread[$kind][$i]['related_object']);
-                    $uuid = $item[$other . '_uuid'] ?? '';
-                    $target = $targets[$uuid] ?? $linked[$item[$other . '_type']][$uuid] ?? null;
-                    if (!$target || $target['type'] !== $item[$other . '_type']) {
-                        unset($thread[$kind][$i]);
-                        continue;
-                    }
-                    $group = self::group($item['relationship_type'] ?? '', $inbound);
-                    if ($type === 'Note' && $group !== null) {
-                        $summary[$group][$target['type']][$uuid] = true;
-                    }
+                if ($kind !== 'Relationship' && $kind !== 'RelationshipInbound') {
+                    continue;
+                }
+                // The embedded copy was resolved for the signed-in user, who may be previewing another
+                unset($thread[$kind][$i]['related_object']);
+                $target = self::otherEnd($item, $kind);
+                $found = $described[$target['address']] ?? null;
+                // A described value has no type
+                if (!$found || ($found['type'] ?? 'AttributeValue') !== $target['type']) {
+                    unset($thread[$kind][$i]);
+                    continue;
+                }
+                $group = self::group($item['relationship_type'] ?? '', $kind === 'RelationshipInbound');
+                if ($type === 'Note' && $group !== null) {
+                    $summary[$group][$target['address']] = $target['type'];
                 }
             }
         }
-        return compact('eventUuid', 'targets', 'selected', 'thread', 'includeLinked', 'linked', 'summary');
+        return ['thread' => $thread, 'summary' => $summary];
     }
 
-    // Match the thread's reader ACL without resolving a full thread per queue row.
-    private static function rows($model, string $kind, array $user, array $uuids, array $fields): Generator
+    private static function isOn(array $item, string $kind, string $type, string $uuid): bool
     {
-        if (!$uuids) {
-            return;
-        }
-        $acl = $model->analystDataConditions($user);
-        foreach (array_chunk($uuids, 1000) as $chunk) {
-            $rows = $model->find('all', [
-                'conditions' => ['AND' => [$acl, [$kind . '.object_uuid' => $chunk]]],
-                'fields' => array_merge([$kind . '.object_uuid', $kind . '.object_type'], $fields),
-                'recursive' => -1,
-                'callbacks' => false,
-                'order' => $kind === 'Note' && $fields ? ['Note.created' => 'DESC', 'Note.id' => 'DESC'] : [],
-            ]);
-            foreach ($rows as $row) {
-                yield $row[$kind];
-            }
-        }
+        $here = $kind === 'RelationshipInbound' ? 'related_object' : 'object';
+        return ($item[$here . '_type'] ?? null) === $type && ($item[$here . '_uuid'] ?? null) === $uuid;
+    }
+
+    private static function otherEnd(array $item, string $kind): array
+    {
+        $other = $kind === 'RelationshipInbound' ? 'object' : 'related_object';
+        // A value is addressed by its SHA-256
+        $address = $item[$other . '_uuid'] ?? strtolower($item[$other . '_sha256'] ?? '');
+        return ['type' => (string)($item[$other . '_type'] ?? ''), 'address' => (string)$address];
     }
 
     private static function group(string $verb, bool $inbound): ?string
@@ -126,111 +89,5 @@ class EventEvidenceTool
             'supersedes' => 'earlier', 'superseded-by' => 'later', 'cites' => 'context',
         ];
         return $groups[$verb] ?? null;
-    }
-
-    private static function linkedRecords(array $thread, array $targets, string $type, string $selected, $note, array $user): array
-    {
-        $allowed = ['Event', 'EventReport', 'Attribute', 'Object', 'Collection', 'GalaxyCluster', 'Note', 'Opinion', 'Relationship'];
-        $requests = [];
-        foreach (['Relationship', 'RelationshipInbound'] as $kind) {
-            $here = $kind === 'Relationship' ? 'object' : 'related_object';
-            $other = $kind === 'Relationship' ? 'related_object' : 'object';
-            foreach ($thread[$kind] ?? [] as $item) {
-                if ($item[$here . '_type'] !== $type || $item[$here . '_uuid'] !== $selected) {
-                    continue;
-                }
-                $otherType = $item[$other . '_type'] ?? '';
-                $uuid = $item[$other . '_uuid'] ?? '';
-                if ($uuid !== '' && !isset($targets[$uuid]) && in_array($otherType, $allowed, true)) {
-                    $requests[$otherType][$uuid] = ['type' => $otherType, 'address' => $uuid];
-                }
-            }
-        }
-        // describeTargets keys its results by UUID. Keep types separate even
-        // when a UUID is reused, and retain only the label and navigation ID.
-        $linked = [];
-        foreach ($requests as $otherType => $rows) {
-            foreach (array_chunk($rows, 500, true) as $chunk) {
-                foreach ($note->describeTargets($user, array_values($chunk)) as $uuid => $row) {
-                    if (isset($chunk[$uuid]) && ($row['type'] ?? '') === $otherType && !empty($row['record']['id'])) {
-                        $linked[$otherType][$uuid] = [
-                            'type' => $otherType, 'label' => $row['label'], 'id' => (int)$row['record']['id'],
-                        ];
-                    }
-                }
-            }
-        }
-        return $linked;
-    }
-
-    // Resolve only the open row's full value, sibling links and tags.
-    private static function addContext(array &$targets, array $row, string $uuid): void
-    {
-        $current = &$targets[$uuid];
-        $type = $current['type'];
-        if ($type === 'Object') {
-            foreach ($targets as $id => $target) {
-                if (($target['object'] ?? null) === $uuid) {
-                    $current['attributes'][] = $id;
-                }
-            }
-        } elseif ($type === 'Attribute' || $type === 'EventReport') {
-            if (isset($current['object'])) {
-                $current['detail'] = $row['object_relation'] . ' · ' . $row['value'];
-            }
-            foreach ($row[$type . 'Tag'] ?? [] as $link) {
-                if (isset($link['Tag']['name']) && empty($link['Tag']['hide_tag'])) {
-                    $current['tags'][] = [
-                        'name' => $link['Tag']['name'],
-                        'local' => !empty($link['local']) || !empty($link['Tag']['local_only']),
-                    ];
-                }
-            }
-        }
-    }
-
-    private static function records(array $event): array
-    {
-        $targets = [];
-        // Keep the source rows separate until the first pending UUID is known.
-        $records = [];
-        $add = function ($type, $row, $label, $objectUuid = null) use (&$targets, &$records) {
-            if (!empty($row['deleted']) || empty($row['uuid'])) {
-                return;
-            }
-            $uuid = $row['uuid'];
-            $records[$uuid] = $row;
-            $targets[$uuid] = ['type' => $type, 'label' => $label, 'reviewed' => false];
-            if ($type === 'Object') {
-                $targets[$uuid]['objectType'] = $row['name'];
-            } elseif ($type === 'Attribute') {
-                $targets[$uuid]['attributeType'] = $row['type'];
-                if (isset($targets[$objectUuid])) {
-                    $targets[$uuid]['object'] = $objectUuid;
-                    $targets[$uuid]['objectType'] = $targets[$objectUuid]['objectType'];
-                }
-            }
-        };
-        $add('Event', $event['Event'], $event['Event']['info']);
-        foreach ($event['EventReport'] ?? [] as $report) {
-            $add('EventReport', $report, $report['name']);
-        }
-        foreach ($event['Object'] ?? [] as $object) {
-            if (!empty($object['deleted'])) {
-                continue;
-            }
-            $name = $object['name'] . ' #' . (int)$object['id'];
-            $add('Object', $object, $name);
-            foreach ($object['Attribute'] ?? [] as $attribute) {
-                $label = $name . ' · ' . $attribute['object_relation'] . ' · ' . $attribute['value'];
-                $add('Attribute', $attribute, $label, $object['uuid'] ?? null);
-            }
-        }
-        foreach ($event['Attribute'] ?? [] as $attribute) {
-            if (empty($attribute['object_id'])) {
-                $add('Attribute', $attribute, $attribute['value']);
-            }
-        }
-        return [$targets, $records];
     }
 }

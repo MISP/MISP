@@ -6694,7 +6694,7 @@ class Server extends AppModel
                 ],
                 'event_evidence_review' => array(
                     'level' => 2,
-                    'description' => __('Enable the Review tab on events to review evidence using Analyst Data.'),
+                    'description' => __('Enable the Review tab on events, where each organisation marks the records it has reviewed.'),
                     'value' => false,
                     'test' => 'testBool',
                     'type' => 'boolean',

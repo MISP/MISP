@@ -49,8 +49,6 @@
         $named = $this->request->params['named'];
         if ($isSiteAdmin && isset($named['viewAs'])) {
             $reviewUrl .= '/viewAs:' . (int)$named['viewAs'];
-        } elseif (($named['reviewLinked'] ?? '') === '1') {
-            $reviewUrl .= '/linked:1';
         }
         if (isset($named['reviewTarget']) && Validation::uuid($named['reviewTarget'])) {
             $reviewUrl .= '/target:' . rawurlencode($named['reviewTarget']);
