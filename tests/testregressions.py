@@ -1845,7 +1845,7 @@ class HiddenRecordsAnswerLikeMissing(unittest.TestCase):
 class DelegationRequestVisibility(unittest.TestCase):
     """The event view shows a pending delegation request only to an organisation it involves.
 
-    view2() and the classic event view (removed since) looked the request up unrestricted for a
+    The event page and the classic event view (removed since) looked the request up unrestricted for a
     viewer whose role lacked perm_publish, so on the classic view a third organisation's user saw
     "You have requested that <org> take over this event." for a request between two other
     organisations.
@@ -1947,23 +1947,23 @@ class DelegationRequestVisibility(unittest.TestCase):
 
     ACTIONS = ('Accept Delegation Request', 'Discard Delegation Request')
 
-    def _assert_no_view2_request(self, name: str):
-        text = self._page(self.users[name], 'events/view2')
+    def _assert_no_view_request(self, name: str):
+        text = self._page(self.users[name], 'events/view')
         for label in self.ACTIONS:
-            self.assertNotIn(label, text, 'events/view2 offered %r to %s' % (label, name))
+            self.assertNotIn(label, text, 'events/view offered %r to %s' % (label, name))
 
     def test_third_org_without_publish_sees_no_request(self):
-        self._assert_no_view2_request('c_plain')
+        self._assert_no_view_request('c_plain')
 
     def test_third_org_with_publish_sees_no_request(self):
-        self._assert_no_view2_request('c_publish')
+        self._assert_no_view_request('c_publish')
 
     def test_target_org_sees_request(self):
-        text = self._page(self.users['b_publish'], 'events/view2')
+        text = self._page(self.users['b_publish'], 'events/view')
         self.assertIn('Accept Delegation Request', text)
 
     def test_requester_org_sees_request(self):
-        text = self._page(self.users['a'], 'events/view2')
+        text = self._page(self.users['a'], 'events/view')
         self.assertIn('Discard Delegation Request', text)
         self.assertNotIn('Accept Delegation Request', text)
 
@@ -9733,7 +9733,7 @@ class OvermindHeaderDescriptionIsText(unittest.TestCase):
         self.assertIn('&lt;b data-n39-regression=&quot;1&quot;&gt;k&lt;/b&gt; &amp; co', body)
 
     def test_event_header_markup_still_renders(self):
-        body = self._page('events/view2/%s' % self.event.id)
+        body = self._page('events/view/%s' % self.event.id)
         self.assertIn(self.event.info, body)
         self.assertIn('<i class="fas fa-calendar', body)
         self.assertNotIn('&lt;span class=&quot;d-inline-flex', body)
