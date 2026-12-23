@@ -174,7 +174,7 @@ class TaxiiServersController extends AppController
             if (!$this->request->data['skip_proxy']) {
                 $proxy = Configure::read('Proxy');
                 if (isset($proxy['host']) && !empty($proxy['host'])) {
-                    $HttpSocket->configProxy($proxy['host'], $proxy['port'], $proxy['method'], $proxy['user'], $proxy['password']);
+                    $HttpSocket->configProxy($proxy['host'], $proxy['port'] ?? 3128, $proxy['method'] ?? null, $proxy['user'] ?? null, $proxy['password'] ?? null);
                 }
             }
             $request = [
