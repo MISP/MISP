@@ -29,6 +29,36 @@ class EventTag extends AppModel
     public function beforeSave($options = array())
     {
         $this->Tag->enforceLocalOnly($this);
+        $triggerId = 'event-tag-before-save';
+        if ($this->isTriggerCallable($triggerId)) {
+            $link = $this->data[$this->alias];
+            // A partial update (for example changing locality) can omit both IDs.
+            if ($this->id && !isset($link['event_id'], $link['tag_id'], $link['local'])) {
+                $stored = $this->find('first', [
+                    'recursive' => -1,
+                    'conditions' => ['EventTag.id' => $this->id],
+                    'fields' => ['event_id', 'tag_id', 'local'],
+                ]);
+                $link += $stored['EventTag'] ?? [];
+            }
+            $data = ['EventTag' => [
+                'id' => $this->id,
+                'event_id' => $link['event_id'] ?? null,
+                'tag_id' => $link['tag_id'] ?? null,
+                'local' => !empty($link['local']),
+            ]];
+            $errors = [];
+            $logging = [
+                'model' => 'Event',
+                'action' => 'tag',
+                'id' => $data['EventTag']['event_id'],
+                'message' => __('A workflow blocked the event tag save.'),
+            ];
+            if (!$this->executeTrigger($triggerId, $data, $errors, $logging)) {
+                $this->invalidate('tag_id', __('A workflow blocked the event tag save.'));
+                return false;
+            }
+        }
         return parent::beforeSave($options);
     }
 
