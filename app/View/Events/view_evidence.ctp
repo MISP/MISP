@@ -61,4 +61,5 @@ $scroll = 'scroll-margin-top: calc(var(--ov-navbar-height, 58px) + 4rem)';
             <section class="border rounded p-3" id="review-detail" aria-labelledby="review-title" style="<?= $scroll ?>"><?= $recordHtml ?></section>
         </div>
     </div>
+    <?= in_array(date('md'), ['1223', '1224', '1225', '1226'], true) ? $this->element('Events/View/evidence_footer') : '' ?>
 </div>
