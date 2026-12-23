@@ -77,6 +77,10 @@
     $canModify = !empty($me['Role']['perm_site_admin']) || !empty($me['Role']['perm_modify']);
     $text = [
         'structure' => __('Structure'),
+        'extend' => __('Extend card'),
+        'collapse' => __('Collapse card'),
+        'comment' => __('Comment'),
+        'more' => __('+%s more'),
         'structureSub' => __('The event’s objects and how they reference each other'),
         'savedHead' => __('Saved graphs on this event'),
         'none' => __('None yet: Save as graph, on the canvas, keeps one.'),
@@ -103,7 +107,7 @@
     // Behaviour lives in webroot/js/event-pivot-explorer.js, which reads its
     // config from the data-pe-* attributes on #pe-card below.
     echo $this->element('genericElements/assetLoader', [
-        'js'  => ['pivotick.iife', 'misp-pivot-nodes', 'pivot-sidebar-model', 'pivot-sidebar-view', 'pivot-explorer', 'intel-graph-bar', 'event-pivot-explorer'],
+        'js'  => ['pivotick.iife', 'misp-pivot-nodes', 'pivot-sidebar-model', 'pivot-sidebar-view', 'pivot-explorer', 'pivot-attack-flow', 'intel-graph-bar', 'event-pivot-explorer'],
         'css' => $css,
     ]);
 ?>

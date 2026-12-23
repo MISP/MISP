@@ -95,9 +95,10 @@ class EventSeenTimelineTool
         $items = [];
         $capped = false;
         $inWindow = 0;
+        $seenBounds = null;
         if ($window !== null) {
             $acl = $this->acl($user, self::filterEvents(array_column($events, 'id'), $options['events'] ?? []));
-            list($items, $capped, $inWindow) = $this->items($user, $acl, $window, $options);
+            list($items, $capped, $inWindow, $seenBounds) = $this->items($user, $acl, $window, $options);
         }
 
         return [
@@ -114,6 +115,7 @@ class EventSeenTimelineTool
             'items' => $items,
             'capped' => $capped,
             'in_window' => $inWindow,
+            'seen_bounds' => $seenBounds,
             'counts' => [
                 'attributes' => $merged['attributes'],
                 'objects' => $merged['objects'],
@@ -432,12 +434,12 @@ class EventSeenTimelineTool
     /**
      * The rows overlapping the window, earliest first, at most ITEM_CAP.
      *
-     * @return array [items, capped, rows in window]
+     * @return array [items, capped, rows in window, seen bounds in microseconds]
      */
     private function items(array $user, array $acl, array $window, array $options)
     {
         if ($acl['events'] === '0') {
-            return [[], false, 0];
+            return [[], false, 0, null];
         }
         $basis = self::basis($options);
         $lower = $window[0] * self::DAY_US;
@@ -488,11 +490,30 @@ class EventSeenTimelineTool
         $merged = self::mergeRows($attributes, $objects, self::ITEM_CAP, $analyst);
         $capped = count($attributes) + count($objects) + count($analyst) > self::ITEM_CAP;
         $inWindow = count($merged);
+        // Analyst timestamps belong to the full activity span only. When
+        // capped, include unseen rows in the existing count queries.
+        $starts = array_column($attributes, 's');
+        $ends = array_column($attributes, 'e');
+        foreach ($objects as $object) {
+            $starts[] = $object['s'];
+            $ends[] = $object['e'];
+        }
         if ($capped) {
             $inWindow = 0;
-            foreach ($parts as $part) {
+            foreach ($parts as $kind => $part) {
                 list($sql, $params) = $part;
-                $inWindow += (int)($this->rows('SELECT COUNT(*) AS n ' . $sql, $params)[0]['n'] ?? 0);
+                $select = 'SELECT COUNT(*) AS n';
+                if ($basis === self::BASIS_SEEN) {
+                    $start = $kind === 'objects' ? 'env.s' : self::dateSql($basis, $a, 's');
+                    $end = $kind === 'objects' ? 'env.e' : self::dateSql($basis, $a, 'e');
+                    $select .= ", MIN($start) AS earliest, MAX($end) AS latest";
+                }
+                $summary = $this->rows($select . ' ' . $sql, $params)[0];
+                $inWindow += (int)$summary['n'];
+                if (isset($summary['earliest'])) {
+                    $starts[] = $summary['earliest'];
+                    $ends[] = $summary['latest'];
+                }
             }
             if ($want['analyst']) {
                 $inWindow += $this->analyst->countInWindow($user, $acl['ids'], $column, $first, $last, $q);
@@ -510,6 +531,7 @@ class EventSeenTimelineTool
                 $childTotal += (int)$row['dated_children'];
             }
         }
+        $titles = $this->objectTitles($acl, $objectIds);
         $children = [];
         if (!empty($objectIds) && $childTotal <= self::CHILD_INLINE_CAP) {
             $children = $this->children($acl, $basis, $objectIds, self::CHILD_INLINE_CAP + 1);
@@ -527,10 +549,14 @@ class EventSeenTimelineTool
                 continue;
             }
             $item = self::objectItem($row);
+            $item['title'] = $titles[(int)$row['id']] ?? null;
             $item['children'] = $inline ? ($children[(int)$row['id']] ?? []) : null;
             $items[] = $item;
         }
-        return [$items, $capped, $inWindow];
+        $seenBounds = $basis === self::BASIS_SEEN && $starts
+            ? ['from' => (int)min($starts), 'to' => (int)max($ends)]
+            : null;
+        return [$items, $capped, $inWindow, $seenBounds];
     }
 
     /**
@@ -641,6 +667,58 @@ class EventSeenTimelineTool
             $params[] = $like;
         }
         return [$sql, $params];
+    }
+
+    /**
+     * Match Pivot Explorer's card title, including when children are lazy
+     * or the identifying attribute has no date. Resolve only winning values.
+     */
+    private function objectTitles(array $acl, array $ids)
+    {
+        if (!$ids) {
+            return [];
+        }
+        list($a, $o, $e) = $this->overview->aliases();
+        // For equal priority and IDS status the earliest attribute wins.
+        $rows = $this->rows(
+            "SELECT $o.id AS object_id, $o.template_uuid, $o.template_version,"
+            . " $a.object_relation, $a.to_ids, MIN($a.id) AS lead_id"
+            . " FROM attributes $a JOIN events $e ON $e.id = $a.event_id"
+            . " JOIN objects $o ON $o.id = $a.object_id AND $o.event_id = $a.event_id"
+            . " WHERE $o.id IN (" . self::placeholders($ids) . ')'
+            . " AND $a.deleted = FALSE AND $o.deleted = FALSE AND $a.value1_id IS NOT NULL"
+            . ' AND ' . $acl['attribute'] . ' AND ' . $acl['object']
+            . " GROUP BY $o.id, $o.template_uuid, $o.template_version, $a.object_relation, $a.to_ids",
+            $ids
+        );
+        $priorities = ClassRegistry::init('ObjectTemplate')->uiPrioritiesFor($rows);
+        $best = [];
+        foreach ($rows as $row) {
+            $id = (int)$row['object_id'];
+            $key = $row['template_uuid'] . '.' . (int)$row['template_version'];
+            $priority = $priorities[$key][$row['object_relation']] ?? 0;
+            $score = [$priority, (int)$row['to_ids'], -(int)$row['lead_id']];
+            if (!isset($best[$id]) || $score > $best[$id]['score']) {
+                $best[$id] = ['score' => $score, 'id' => (int)$row['lead_id']];
+            }
+        }
+        if (!$best) {
+            return [];
+        }
+        $values = $this->rows(
+            "SELECT $a.object_id, $a.value1_id, $a.value2_id FROM attributes $a"
+            . " JOIN events $e ON $e.id = $a.event_id"
+            . " JOIN objects $o ON $o.id = $a.object_id"
+            . " WHERE $a.id IN (" . self::placeholders($best) . ')'
+            . " AND $a.deleted = FALSE AND $o.deleted = FALSE"
+            . ' AND ' . $acl['attribute'] . ' AND ' . $acl['object'],
+            array_column($best, 'id')
+        );
+        $titles = [];
+        foreach ($this->withValues($values) as $row) {
+            $titles[(int)$row['object_id']] = self::label($row['value1'], $row['value2']);
+        }
+        return $titles;
     }
 
     /**

@@ -1865,7 +1865,7 @@ test('nothing carries a pending flag any more', async () => {
 test('physics is auto, seeded by the hand-tuned link distance', async () => {
     const g = await buildGraph(ev({ Attribute: [attr({ uuid: 'e1' })] }));
     eq('both set: a d3 value alone would pin physics to manual',
-       g.opts.simulation, { physics: 'auto', d3LinkDistance: 200 });
+       g.opts.simulation, { physics: 'auto', d3LinkDistance: 320 });
 });
 
 /* ──────────── deleting an edge deletes the reference ──────────── */
@@ -2525,13 +2525,52 @@ test('sidebar: several elements go back to pivotick\'s own table, one gets the d
     ok('nor for several links', shared.render([{ from: {}, to: {}, getData: () => ({}) }]) === undefined);
 });
 
+test('event structure: cards extend independently and keep the identifying value', async () => {
+    const g = await buildGraph(ev({ Object: [obj({ uuid: 'A' })] }));
+    const render = g.opts.render.nodeStyleMap.object.html;
+    const node = Object.assign(pnode({ type: 'object', name: 'custom', comment: '<plain text>' }), {
+        id: 'A', markDirty() {}, children: [
+            pnode({ object_relation: 'count', value: '0' }),
+            pnode({ object_relation: 'name', value: 'Full label', ui_priority: 10 })
+        ]
+    });
+    const toggle = card => card.children.at(-1)._listeners.click[0]({ stopPropagation() {} });
+    const card = render(node);
+    ok('tint uses the template accent', card.style.backgroundColor.includes(card.style.borderLeftColor));
+    ok('only the lead is visible', card.textContent.includes('Full label') && !card.textContent.includes('count'));
+    toggle(card);
+    const open = render(node);
+    ok('comment and second value', open.textContent.includes('<plain text>') && open.textContent.includes('count0'));
+    ok('other cards stay closed', !render({ ...node, id: 'B' }).textContent.includes('count'));
+    toggle(open);
+    eq('collapses to the original label', render(node).textContent, card.textContent);
+});
+
+test('card previews bound large values without changing the source data', async () => {
+    const g = await buildGraph(ev({ Object: [obj({ uuid: 'A' })] }));
+    const render = g.opts.render.nodeStyleMap.object.html;
+    const data = { type: 'object', name: 'custom', comment: 'line\n'.repeat(1000) };
+    const lead = { object_relation: 'name', value: '😀'.repeat(161), ui_priority: 10 };
+    const other = { object_relation: 'x'.repeat(100), value: 'A'.repeat(100000) };
+    const node = Object.assign(pnode(data), { id: 'long', markDirty() {}, children: [pnode(lead), pnode(other)] });
+    const card = render(node);
+    eq('whole code points', card.children[1].textContent, '😀'.repeat(159) + '…');
+    card.children.at(-1)._listeners.click[0]({ stopPropagation() {} });
+    const open = render(node);
+    eq('comment preview', open.children[2].children[1].textContent, data.comment.slice(0, 299) + '…');
+    eq('bounded relation and value', open.children[3].textContent, 'x'.repeat(63) + '…' + 'A'.repeat(119) + '…');
+    eq('originals untouched', [data.comment.length, lead.value.length, other.value.length], [5000, 322, 100000]);
+    lead.value = 'B'.repeat(160);
+    eq('exact limit unchanged', render(node).children[1].textContent, lead.value);
+});
+
 test('sidebar: the neighbour graph draws small nodes and does not zoom in', async () => {
     const g = await buildGraph(ev({ Object: [obj({ uuid: 'A' })] }));
     const r = g.opts.UI.neighborsPanel.graph.render;
     eq('never past 1×', r.maxZoom, 1);
     const styles = Object.keys(r.nodeStyleMap).map(k => r.nodeStyleMap[k]);
     ok('no card tiers, no focus card', styles.every(s => !s.tiers && !s.focusTier));
-    ok('the canvas has both, so this is its own map', !!g.opts.render.nodeStyleMap.attribute.tiers);
+    ok('only the canvas uses cards', !!g.opts.render.nodeStyleMap.attribute.html && !r.nodeStyleMap.attribute.html);
     // An event's own provenance mark is a badge of its drawing; the pivot badges are not.
     const pivotBadges = g.opts.render.defaultNodeStyle.badges;
     ok('no pivot badges', !r.defaultNodeStyle.badges && styles.every(s => s.badges !== pivotBadges));
@@ -2983,24 +3022,14 @@ test('5b: a feed and a server sharing an id are two nodes', async () => {
 test('5b: sources are styled, iconed and keyed like the other elements', async () => {
     const g = await buildGraph(feedEvent());
     const r = g.opts.render;
-    const feed = r.nodeStyleMap.feed;
-    eq('a feed is drawn by misp-pivot-nodes: composed at rest, the authority card as its chip',
-       [feed.shape, typeof feed.svgIcon, feed.tiers[0].width, feed.tiers[0].height,
-        typeof feed.tiers[0].style.html],
-       ['none', 'function', 140, 44, 'function']);
-    const server = r.nodeStyleMap.server;
-    eq('so is a server',
-       [server.shape, typeof server.svgIcon, server.tiers[0].width, server.tiers[0].height,
-        typeof server.tiers[0].style.html],
-       ['none', 'function', 140, 44, 'function']);
-    const srv = pnode({ type: 'server', label: 'Partner MISP', provider: 'CIRCL',
-                        url: 'https://misp.example.org', scope: 'foreign' });
-    const rest = server.svgIcon(srv);
-    ok('at rest it is a hexagon in the server hue, in a dashed ring',
-       /fill="#D0539F"/.test(rest) && /stroke-dasharray="3 3"/.test(rest));
-    const chip = server.tiers[0].style.html(srv).innerHTML;
-    ok('its chip names the server and its provider, in the server hue',
-       /Partner MISP/.test(chip) && /CIRCL/.test(chip) && /#D0539F/.test(chip));
+    for (const [type, colour] of [['feed', '#D4A017'], ['server', '#D0539F']]) {
+        const style = r.nodeStyleMap[type];
+        const label = 'Partner MISP with a long descriptive name';
+        const card = style.html(pnode({ type, label, scope: 'foreign' }));
+        eq(type + ' keeps its full label and source colour at every zoom',
+           [!!style.tiers, card.children[1].textContent, card.style.borderLeftColor],
+           [false, label, colour]);
+    }
     eq('its edges take the same hue', r.edgeStyleMap['server-correlation'].strokeColor, '#D0539F');
     eq('a feed\'s edges take the feed\'s hue',
        [r.edgeStyleMap['feed-correlation'].strokeColor, r.edgeStyleMap['feed-event'].strokeColor],

@@ -77,6 +77,7 @@
             orgUuid:        d.peOrgUuid || '',
             siteAdmin:      d.peSiteAdmin === '1',
             text: {
+                extend: text.extend, collapse: text.collapse, comment: text.comment, more: text.more,
                 libMissing: d.peLibMissing || 'Graph library failed to load.',
                 loadFailed: d.peLoadFailed || 'Failed to load event graph.'
             }
@@ -110,6 +111,7 @@
             cardEl:      card,
             loaderEl:    document.getElementById('pivot-explorer-loader'),
             containerEl: document.getElementById('pivot-explorer-graph'),
+            cards:       true,
             collect:     true,
             openGraph:   open,
             config:      config
