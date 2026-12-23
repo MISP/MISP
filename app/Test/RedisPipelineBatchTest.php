@@ -10,9 +10,6 @@ use PHPUnit\Framework\TestCase;
  */
 class RedisPipelineBatchTest extends TestCase
 {
-    /** @var array size of each pipeline sent */
-    private $sent = [];
-
     protected function setUp(): void
     {
         if (!class_exists('Redis')) {
@@ -21,22 +18,66 @@ class RedisPipelineBatchTest extends TestCase
         require_once __DIR__ . '/../Lib/Tools/RedisTool.php';
     }
 
-    private function redis(?callable $exec = null, $error = null)
+    // Hand-written: PHPUnit 8 cannot mock the union types of phpredis 6
+    private function redis($failure = null)
     {
-        $queued = 0;
-        $redis = $this->createMock(Redis::class);
-        $redis->method('sAdd')->willReturnCallback(function () use (&$queued, $redis) {
-            $queued++;
-            return $redis;
-        });
-        $redis->method('exec')->willReturnCallback(function () use (&$queued, $exec) {
-            $this->sent[] = $queued;
-            $replies = array_fill(0, $queued, 1);
-            $queued = 0;
-            return $exec ? $exec($replies, count($this->sent)) : $replies;
-        });
-        $redis->method('getLastError')->willReturn($error);
-        return $redis;
+        return new class($failure) extends Redis {
+            /** @var array size of each pipeline sent */
+            public $sent = [];
+            public $pipelines = 0;
+            public $closed = 0;
+            private $queued = 0;
+            private $failure;
+
+            public function __construct($failure)
+            {
+                $this->failure = $failure;
+            }
+
+            public function pipeline(): Redis
+            {
+                $this->pipelines++;
+                return $this;
+            }
+
+            public function sAdd($key, $value, ...$other): Redis
+            {
+                $this->queued++;
+                return $this;
+            }
+
+            public function exec(): array|false
+            {
+                $this->sent[] = $this->queued;
+                $replies = array_fill(0, $this->queued, 1);
+                $this->queued = 0;
+                switch ($this->failure) {
+                    case 'not sent':
+                        return false;
+                    case 'reply missing':
+                        return array_slice($replies, 1);
+                    case 'connection lost':
+                        throw new RedisException('gone');
+                }
+                return $replies;
+            }
+
+            public function getLastError(): ?string
+            {
+                return $this->failure === 'refused' ? 'OOM command not allowed' : null;
+            }
+
+            public function clearLastError(): bool
+            {
+                return true;
+            }
+
+            public function close(): bool
+            {
+                $this->closed++;
+                return true;
+            }
+        };
     }
 
     private function commands($count)
@@ -49,25 +90,25 @@ class RedisPipelineBatchTest extends TestCase
     public function testCommandsGoOutInBoundedPipelines()
     {
         $redis = $this->redis();
-        $redis->expects($this->never())->method('close');
         RedisTool::pipelineInBatches($redis, $this->commands(12), 5);
-        $this->assertSame([5, 5, 2], $this->sent);
+        $this->assertSame([5, 5, 2], $redis->sent);
+        $this->assertSame(0, $redis->closed);
     }
 
     public function testAFullLastBatchIsNotFollowedByAnEmptyOne()
     {
         $redis = $this->redis();
-        $redis->expects($this->exactly(2))->method('pipeline');
         RedisTool::pipelineInBatches($redis, $this->commands(10), 5);
-        $this->assertSame([5, 5], $this->sent);
+        $this->assertSame([5, 5], $redis->sent);
+        $this->assertSame(2, $redis->pipelines);
     }
 
     public function testNoCommandsSendNothing()
     {
         $redis = $this->redis();
-        $redis->expects($this->never())->method('pipeline');
         RedisTool::pipelineInBatches($redis, []);
-        $this->assertSame([], $this->sent);
+        $this->assertSame(0, $redis->pipelines);
+        $this->assertSame([], $redis->sent);
     }
 
     /**
@@ -75,25 +116,16 @@ class RedisPipelineBatchTest extends TestCase
      */
     public function testAFailureStopsAndClosesTheConnection($failure)
     {
-        $exec = function ($replies) use ($failure) {
-            switch ($failure) {
-                case 'not sent':
-                    return false;
-                case 'reply missing':
-                    return array_slice($replies, 1);
-                case 'connection lost':
-                    throw new RedisException('gone');
-            }
-            return $replies;
-        };
-        $redis = $this->redis($exec, $failure === 'refused' ? 'OOM command not allowed' : null);
-        $redis->expects($this->once())->method('close');
+        $redis = $this->redis($failure);
+        $caught = null;
         try {
             RedisTool::pipelineInBatches($redis, $this->commands(12), 5);
-            $this->fail('The failure was not reported.');
         } catch (RedisException $e) {
-            $this->assertCount(1, $this->sent);
+            $caught = $e;
         }
+        $this->assertNotNull($caught, 'The failure was not reported.');
+        $this->assertSame([5], $redis->sent);
+        $this->assertSame(1, $redis->closed);
     }
 
     public static function failures()
@@ -103,17 +135,16 @@ class RedisPipelineBatchTest extends TestCase
 
     public function testAFailureDropsTheSharedConnection()
     {
-        $redis = $this->redis(function () { return false; });
+        $redis = $this->redis('not sent');
         $shared = new ReflectionProperty(RedisTool::class, 'connection');
-        $before = $shared->getValue();
         $shared->setValue(null, $redis);
+        $caught = null;
         try {
             RedisTool::pipelineInBatches($redis, $this->commands(1));
-            $this->fail('The failure was not reported.');
         } catch (RedisException $e) {
-            $this->assertNull($shared->getValue());
-        } finally {
-            $shared->setValue(null, $before);
+            $caught = $e;
         }
+        $this->assertNotNull($caught, 'The failure was not reported.');
+        $this->assertNull($shared->getValue());
     }
 }
