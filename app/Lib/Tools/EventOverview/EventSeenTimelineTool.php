@@ -680,11 +680,13 @@ class EventSeenTimelineTool
         }
         list($a, $o, $e) = $this->overview->aliases();
         // For equal priority and IDS status the earliest attribute wins.
+        // No event_id in the objects join: MariaDB would then read the whole
+        // event once per object.
         $rows = $this->rows(
             "SELECT $o.id AS object_id, $o.template_uuid, $o.template_version,"
             . " $a.object_relation, $a.to_ids, MIN($a.id) AS lead_id"
             . " FROM attributes $a JOIN events $e ON $e.id = $a.event_id"
-            . " JOIN objects $o ON $o.id = $a.object_id AND $o.event_id = $a.event_id"
+            . " JOIN objects $o ON $o.id = $a.object_id"
             . " WHERE $o.id IN (" . self::placeholders($ids) . ')'
             . " AND $a.deleted = FALSE AND $o.deleted = FALSE AND $a.value1_id IS NOT NULL"
             . ' AND ' . $acl['attribute'] . ' AND ' . $acl['object']
