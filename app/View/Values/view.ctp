@@ -77,11 +77,18 @@ foreach ($profile['types'] as $type) {
         . '</span></button>';
 }
 
-foreach ($profile['warninglists'] as $warninglist) {
+if (!empty($profile['warninglists'])) {
+    $listNames = array_column($profile['warninglists'], 'name');
+    $listCount = count($listNames);
     $titleHtml .= '<span class="vp-warninglist-chip" title="'
-        . h($warninglist['name']) . '">'
+        . h(implode("\n", $listNames)) . '">'
         . '<i class="fas fa-exclamation-triangle"></i>'
-        . h(__('Warninglist hit')) . '</span>';
+        . h(__n(
+            'Warninglist hit',
+            '%s warninglist hits',
+            $listCount,
+            $listCount
+        )) . '</span>';
 }
 
 $description = null;
