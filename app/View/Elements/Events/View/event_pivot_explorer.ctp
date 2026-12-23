@@ -146,6 +146,10 @@
             </div>
             <span class="igw-page-say" data-pe-say><?= h($text['structureSub']) ?></span>
         </div>
+        <button type="button" class="btn btn-sm btn-outline-secondary pe-head-cards" data-pe-cards aria-pressed="false" disabled
+                title="<?= h(__('Draw nodes as cards showing their values, and offer the Attack Path layout. Slower on large events.')) ?>">
+            <i class="fas fa-id-card me-1" aria-hidden="true"></i><?= __('Cards') ?>
+        </button>
         <div class="pe-head-bar" data-pe-bar hidden>
             <?= $this->element('AnalystGraphs/graph_bar', ['barClass' => 'is-head']) ?>
         </div>

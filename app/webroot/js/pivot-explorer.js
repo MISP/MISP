@@ -89,6 +89,8 @@
         var _ready       = null;
         var _graph       = null;
         var extendedCards = new Set();
+        var _cards       = false;   // cards or icons, see setCards()
+        var _attackFlow  = null;
         var _event       = null;
         // What /events/graph said about the seed; null when the host handed
         // its own payload, which then holds the whole event.
@@ -1241,6 +1243,27 @@
             });
         }
 
+        // Redraws the live canvas as cards or as icons, keeping what is on it.
+        function setCards(on) {
+            on = !!on;
+            if (!_graph || on === _cards) return;
+            _cards = on;
+            // Leaves the Attack Path layout before its cards go
+            if (_attackFlow && !on) _attackFlow.offer(false);
+            Object.assign(_graph.renderer.nodeDrawer.rendererOptions.nodeStyleMap,
+                          mispNodeStyles(), otherNodeStyles());
+            _graph.getMutableNodes().forEach(function (n) { n.markDirty(); });
+            _graph.renderer.update();
+            if (on) installCardClearance(_graph.simulation);
+            else _graph.simulation.getSimulation().force('cardClearance', null);
+            if (on && _attackFlow) _attackFlow.offer(true);
+            else if (on && window.MispAttackFlow) {
+                _attackFlow = window.MispAttackFlow(_graph, selectedNodes, pivotCard) || null;
+            }
+            _graph.simulation.refreshForcesAndReheat(0.7);
+            _graph.renderer.fitAndCenterWhenSettled();
+        }
+
         function mispNodeStyles() {
             var N = window.MispPivotNodes;
             var rest = N.options({
@@ -1248,7 +1271,7 @@
                 theme:   mispTheme(),
                 fontUrl: baseurl + '/webfonts/misp-iconify.woff2'
             }).nodeStyleMap;
-            if (host.cards) {
+            if (_cards) {
                 Object.keys(rest).forEach(function (entity) {
                     rest[entity] = withBadges({
                         shape: 'none', size: 36, layoutSize: 120, text: '',
@@ -5953,7 +5976,7 @@
                 // there, since a seed can be 20 nodes or 1,500 (D7).
                 simulation: {
                     physics:        'auto',
-                    d3LinkDistance: host.cards ? 320 : 200
+                    d3LinkDistance: 200
                 },
                 // A one-click pivot (a context-menu row, a single-pivot rim badge)
                 // lands this many new candidates without Review; more go to Review.
@@ -6164,12 +6187,6 @@
                         opts
                     );
 
-                    if (host.cards && _graph.simulation) {
-                        installCardClearance(_graph.simulation);
-                        if (window.MispAttackFlow) {
-                            _graph.on('ready', function () { window.MispAttackFlow(_graph, selectedNodes, pivotCard); });
-                        }
-                    }
                     if (editor) {
                         try { editor.attach(_graph); }
                         catch (e) { console.error('[pivot-explorer] editor attach failed:', e); }
@@ -6631,7 +6648,7 @@
             }
         };
 
-        return { init: initGraph, kit: kit, graph: function () { return _graph; }, collect: collectDialog };
+        return { init: initGraph, kit: kit, graph: function () { return _graph; }, collect: collectDialog, setCards: setCards };
     }
 
     window.MispPivotExplorer = { create: createExplorer };

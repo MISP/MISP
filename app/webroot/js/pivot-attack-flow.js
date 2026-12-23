@@ -1199,5 +1199,13 @@
                 watch.initialize();
             }
         });
+
+        return {
+            // Withdrawing the layout while it is on goes back to the force one.
+            offer: function (on) {
+                if (!on && active) layouts.querySelector('[data-layout="force"]').click();
+                trigger.hidden = !on;
+            }
+        };
     }
 }());

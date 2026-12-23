@@ -73,6 +73,7 @@ function makeEl(tag) {
             _s: new Set(),
             add(c) { this._s.add(c); }, remove(c) { this._s.delete(c); },
             contains(c) { return this._s.has(c); },
+            toggle(c, on) { if (on) this._s.add(c); else this._s.delete(c); },
         },
         get textContent() { return this.children.map(c => c.textContent).join(''); },
         set textContent(v) { this.children = [textNode(v)]; },
@@ -167,6 +168,7 @@ function buildGraph(payload, options) {
                     const vouched = new Set(sources || ['seed']);
                     return live[raw.id] = {
                         id: raw.id, getData: () => raw.data,
+                        dirty: 0, markDirty() { this.dirty++; },
                         setPotential(pivotId, count) {
                             if (count) potentials.set(pivotId, count); else potentials.delete(pivotId);
                         },
@@ -202,7 +204,11 @@ function buildGraph(payload, options) {
                     nodes.forEach(n => delete live[n.id]);
                     return { nodes, edges };
                 };
-                this.renderer = { updates: 0, update() { this.updates++; } };
+                this.renderer = { updates: 0, update() { this.updates++; }, fitAndCenterWhenSettled() {},
+                                  nodeDrawer: { rendererOptions: opts.render } };
+                const forces = this.forces = {};
+                this.simulation = { refreshForcesAndReheat() {}, getLayoutType: () => 'force', getSimulation: () => ({
+                    force(name, f) { if (f === undefined) return forces[name]; forces[name] = f; } }) };
                 this.dataUpdates = [];
                 this.updateData = nodes => { this.dataUpdates.push((nodes || []).map(n => n.id)); };
                 this.listeners = {};
@@ -285,13 +291,16 @@ function buildGraph(payload, options) {
             opts: constructed.opts,
             graph: constructed.graph,
             win: sandbox.window,
-            graphEl, resizers,
+            graphEl, resizers, card,
             fetchLog,
             tray, errors,
         };
         });
     });
 }
+
+// Presses the head's Cards button.
+const showCards = g => g.card.querySelector('[data-pe-cards]')._listeners.click[0]({});
 
 /* ─────────────────────── fixture builders ─────────────────────── */
 
@@ -1865,7 +1874,7 @@ test('nothing carries a pending flag any more', async () => {
 test('physics is auto, seeded by the hand-tuned link distance', async () => {
     const g = await buildGraph(ev({ Attribute: [attr({ uuid: 'e1' })] }));
     eq('both set: a d3 value alone would pin physics to manual',
-       g.opts.simulation, { physics: 'auto', d3LinkDistance: 320 });
+       g.opts.simulation, { physics: 'auto', d3LinkDistance: 200 });
 });
 
 /* ──────────── deleting an edge deletes the reference ──────────── */
@@ -2525,8 +2534,35 @@ test('sidebar: several elements go back to pivotick\'s own table, one gets the d
     ok('nor for several links', shared.render([{ from: {}, to: {}, getData: () => ({}) }]) === undefined);
 });
 
+test('the canvas opens on icons; the Cards button swaps them and back', async () => {
+    const g = await buildGraph(ev({ Object: [obj({ uuid: 'A' })] }));
+    const map = g.opts.render.nodeStyleMap;
+    const isIcon = () => !!map.object.tiers && !map.object.html;
+    ok('icons first, no card force', isIcon() && !g.graph.forces.cardClearance);
+    showCards(g);
+    ok('cards', !map.object.tiers && typeof map.object.html === 'function' && !!g.graph.forces.cardClearance);
+    ok('every live node repaints', g.graph.getMutableNodes().every(n => n.dirty === 1));
+    showCards(g);
+    ok('icons again, force removed', isIcon() && !g.graph.forces.cardClearance);
+});
+
+test('a feed\'s and a server\'s card keep their label and source colour', async () => {
+    const g = await buildGraph(feedEvent());
+    showCards(g);
+    const r = g.opts.render;
+    for (const [type, colour] of [['feed', '#D4A017'], ['server', '#D0539F']]) {
+        const style = r.nodeStyleMap[type];
+        const label = 'Partner MISP with a long descriptive name';
+        const card = style.html(pnode({ type, label, scope: 'foreign' }));
+        eq(type + ' keeps its full label and source colour at every zoom',
+           [!!style.tiers, card.children[1].textContent, card.style.borderLeftColor],
+           [false, label, colour]);
+    }
+});
+
 test('event structure: cards extend independently and keep the identifying value', async () => {
     const g = await buildGraph(ev({ Object: [obj({ uuid: 'A' })] }));
+    showCards(g);
     const render = g.opts.render.nodeStyleMap.object.html;
     const node = Object.assign(pnode({ type: 'object', name: 'custom', comment: '<plain text>' }), {
         id: 'A', markDirty() {}, children: [
@@ -2548,6 +2584,7 @@ test('event structure: cards extend independently and keep the identifying value
 
 test('card previews bound large values without changing the source data', async () => {
     const g = await buildGraph(ev({ Object: [obj({ uuid: 'A' })] }));
+    showCards(g);
     const render = g.opts.render.nodeStyleMap.object.html;
     const data = { type: 'object', name: 'custom', comment: 'line\n'.repeat(1000) };
     const lead = { object_relation: 'name', value: '😀'.repeat(161), ui_priority: 10 };
@@ -2570,7 +2607,9 @@ test('sidebar: the neighbour graph draws small nodes and does not zoom in', asyn
     eq('never past 1×', r.maxZoom, 1);
     const styles = Object.keys(r.nodeStyleMap).map(k => r.nodeStyleMap[k]);
     ok('no card tiers, no focus card', styles.every(s => !s.tiers && !s.focusTier));
-    ok('only the canvas uses cards', !!g.opts.render.nodeStyleMap.attribute.html && !r.nodeStyleMap.attribute.html);
+    ok('the canvas has both, so this is its own map', !!g.opts.render.nodeStyleMap.attribute.tiers);
+    showCards(g);
+    ok('only the canvas turns to cards', !!g.opts.render.nodeStyleMap.attribute.html && !r.nodeStyleMap.attribute.html);
     // An event's own provenance mark is a badge of its drawing; the pivot badges are not.
     const pivotBadges = g.opts.render.defaultNodeStyle.badges;
     ok('no pivot badges', !r.defaultNodeStyle.badges && styles.every(s => s.badges !== pivotBadges));
@@ -3022,14 +3061,24 @@ test('5b: a feed and a server sharing an id are two nodes', async () => {
 test('5b: sources are styled, iconed and keyed like the other elements', async () => {
     const g = await buildGraph(feedEvent());
     const r = g.opts.render;
-    for (const [type, colour] of [['feed', '#D4A017'], ['server', '#D0539F']]) {
-        const style = r.nodeStyleMap[type];
-        const label = 'Partner MISP with a long descriptive name';
-        const card = style.html(pnode({ type, label, scope: 'foreign' }));
-        eq(type + ' keeps its full label and source colour at every zoom',
-           [!!style.tiers, card.children[1].textContent, card.style.borderLeftColor],
-           [false, label, colour]);
-    }
+    const feed = r.nodeStyleMap.feed;
+    eq('a feed is drawn by misp-pivot-nodes: composed at rest, the authority card as its chip',
+       [feed.shape, typeof feed.svgIcon, feed.tiers[0].width, feed.tiers[0].height,
+        typeof feed.tiers[0].style.html],
+       ['none', 'function', 140, 44, 'function']);
+    const server = r.nodeStyleMap.server;
+    eq('so is a server',
+       [server.shape, typeof server.svgIcon, server.tiers[0].width, server.tiers[0].height,
+        typeof server.tiers[0].style.html],
+       ['none', 'function', 140, 44, 'function']);
+    const srv = pnode({ type: 'server', label: 'Partner MISP', provider: 'CIRCL',
+                        url: 'https://misp.example.org', scope: 'foreign' });
+    const rest = server.svgIcon(srv);
+    ok('at rest it is a hexagon in the server hue, in a dashed ring',
+       /fill="#D0539F"/.test(rest) && /stroke-dasharray="3 3"/.test(rest));
+    const chip = server.tiers[0].style.html(srv).innerHTML;
+    ok('its chip names the server and its provider, in the server hue',
+       /Partner MISP/.test(chip) && /CIRCL/.test(chip) && /#D0539F/.test(chip));
     eq('its edges take the same hue', r.edgeStyleMap['server-correlation'].strokeColor, '#D0539F');
     eq('a feed\'s edges take the feed\'s hue',
        [r.edgeStyleMap['feed-correlation'].strokeColor, r.edgeStyleMap['feed-event'].strokeColor],

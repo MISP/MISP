@@ -207,6 +207,7 @@
 .pe-head-bar { flex: 0 1 auto; min-width: 0; }
 .pe-head-bar:has([data-ig-bar-conflict]:not([hidden])) { flex-basis: 100%; }
 .pe-head-readonly { white-space: nowrap; }
+.pe-head-cards { flex: none; padding: .1rem .5rem; font-size: .8125rem; }
 
 .pe-flow-active .pvt-physicsflyout-card,
 .pe-flow-active .pvt-physicsflyout-spacing,

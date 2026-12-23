@@ -111,10 +111,18 @@
             cardEl:      card,
             loaderEl:    document.getElementById('pivot-explorer-loader'),
             containerEl: document.getElementById('pivot-explorer-graph'),
-            cards:       true,
             collect:     true,
             openGraph:   open,
             config:      config
+        });
+
+        // Icons until asked: cards cost more to draw and lay out on a large event.
+        var cardsBtn = head.querySelector('[data-pe-cards]');
+        cardsBtn.addEventListener('click', function () {
+            var on = cardsBtn.getAttribute('aria-pressed') !== 'true';
+            cardsBtn.setAttribute('aria-pressed', String(on));
+            cardsBtn.classList.toggle('active', on);
+            structure.setCards(on);
         });
 
         var bar = window.IntelGraphBar.create(barWrap.querySelector('[data-ig-bar]'), {
@@ -167,6 +175,7 @@
             whatIcon.className = saved ? 'misp-icon misp-icon-analyst-graph misp-simple' : 'fas fa-circle-nodes';
             pickName.textContent = saved ? (shownName() || text.loading) : text.structure;
             barWrap.hidden = !saved;
+            cardsBtn.hidden = saved;
             say.textContent = '';
             if (!saved) {
                 say.textContent = text.structureSub;
@@ -263,7 +272,7 @@
             stopSaved();
             savedEl.hidden = true;
             structureEl.hidden = false;
-            structure.init();
+            structure.init().then(function (drawn) { cardsBtn.disabled = !drawn; });
         }
 
         function stopSaved() {
