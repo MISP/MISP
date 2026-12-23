@@ -592,7 +592,10 @@ echo $this->Form->create('Feed', [
         var fmt = el('FeedSourceFormat');
         if (fmt) {
             if (gathering) { fmt.value = 'misp'; }
-            fmt.disabled = gathering;
+            // CakePHP expects source_format in the POST even when it is fixed.
+            fmt.querySelectorAll('option').forEach(function (option) {
+                option.disabled = gathering && option.value !== 'misp';
+            });
         }
         var cache = el('FeedCachingEnabled');
         if (cache) {
