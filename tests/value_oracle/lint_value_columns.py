@@ -139,6 +139,16 @@ ALLOW = [Entry(*e) for e in [
     ('app/Test/CidrCorrelationFloorTest.php', 'CidrCorrelationFloorTest::cidr',
      'a hydrated row handed to cidrCorrelation, read in PHP',
      ('dynamic',), 1),
+    ('app/Lib/Tools/EventOverview/EventReviewQueue.php',
+     'EventReviewQueue::source',
+     'a condition of MispAttribute finds; its hook rewrites it',
+     ('dynamic',), 1),
+    ('app/Lib/Tools/EventOverview/EventReviewQueue.php',
+     'EventReviewQueue::objectFilter',
+     'the subquery hook rewrites', ('condition',), 1),
+    ('app/Lib/Tools/EventOverview/EventReviewQueue.php',
+     'EventReviewQueue::label',
+     'value key of a hydrated row, read in PHP', ('fields',), 1),
 ]]
 
 # Sites still reading the text columns, by the task that moves them. That

@@ -603,7 +603,15 @@ class EventShell extends AppShell
             $job['Job']['message'] = __('Generating top correlations list.');
             $this->Job->save($job);
         }
-        $this->Correlation->generateTopCorrelations($jobId);
+        try {
+            $this->Correlation->generateTopCorrelations($jobId);
+        } catch (RedisException $e) {
+            CakeLog::error('Could not generate the top correlations: ' . $e->getMessage());
+            if ($jobId) {
+                $this->Job->saveStatus($jobId, false, __('Job failed. See error logs for more details.'));
+            }
+            $this->error('Could not generate the top correlations.', $e->getMessage());
+        }
         if ($jobId) {
             $job['Job']['progress'] = 100;
             $job['Job']['date_modified'] = date("Y-m-d H:i:s");

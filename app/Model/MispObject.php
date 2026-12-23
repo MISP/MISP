@@ -440,6 +440,7 @@ class MispObject extends AppModel
 
     public function beforeDelete($cascade = true)
     {
+        ClassRegistry::init('Review')->forget($this->field('uuid', ['Object.id' => $this->id]));
         if (!empty($this->data['Object']['id'])) {
             $pubToZmq = $this->pubToZmq('object');
             $kafkaTopic = $this->kafkaTopic('object');
