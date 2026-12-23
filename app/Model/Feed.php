@@ -1662,7 +1662,14 @@ class Feed extends AppModel
 
         $results = array('successes' => 0, 'fails' => 0);
         foreach ($feeds as $k => $feed) {
-            if ($this->__cacheFeed($feed, $redis, $jobId)) {
+            try {
+                $cached = $this->__cacheFeed($feed, $redis, $jobId);
+            } catch (RedisException $e) {
+                $this->logException("Could not store the cache of feed {$feed['Feed']['id']}.", $e);
+                $cached = false;
+                $redis = $this->setupRedisWithException();
+            }
+            if ($cached) {
                 $message = 'Feed ' . $feed['Feed']['id'] . ' cached.';
                 $results['successes']++;
             } else {
@@ -1795,27 +1802,28 @@ class Feed extends AppModel
             }
 
             if (!empty($event['Event']['Attribute'])) {
-                $pipe = $redis->pipeline();
-                foreach ($event['Event']['Attribute'] as $attribute) {
-                    if (!in_array($attribute['type'], MispAttribute::NON_CORRELATING_TYPES, true)) {
-                        if (in_array($attribute['type'], $this->Attribute->getCompositeTypes(), true)) {
-                            $value = explode('|', $attribute['value']);
-                            if (in_array($attribute['type'], MispAttribute::PRIMARY_ONLY_CORRELATING_TYPES, true)) {
-                                unset($value[1]);
+                $commands = function () use ($event, $feedId) {
+                    foreach ($event['Event']['Attribute'] as $attribute) {
+                        if (!in_array($attribute['type'], MispAttribute::NON_CORRELATING_TYPES, true)) {
+                            if (in_array($attribute['type'], $this->Attribute->getCompositeTypes(), true)) {
+                                $value = explode('|', $attribute['value']);
+                                if (in_array($attribute['type'], MispAttribute::PRIMARY_ONLY_CORRELATING_TYPES, true)) {
+                                    unset($value[1]);
+                                }
+                            } else {
+                                $value = [$attribute['value']];
                             }
-                        } else {
-                            $value = [$attribute['value']];
-                        }
 
-                        foreach ($value as $v) {
-                            $md5 = md5($v);
-                            $redis->sAdd('misp:feed_cache:' . $feedId, $md5);
-                            $redis->sAdd('misp:feed_cache:combined', $md5);
-                            $redis->sAdd('misp:feed_cache:event_uuid_lookup:' . $md5, $feedId . '/' . $event['Event']['uuid']);
+                            foreach ($value as $v) {
+                                $md5 = md5($v);
+                                yield ['sAdd', 'misp:feed_cache:' . $feedId, $md5];
+                                yield ['sAdd', 'misp:feed_cache:combined', $md5];
+                                yield ['sAdd', 'misp:feed_cache:event_uuid_lookup:' . $md5, $feedId . '/' . $event['Event']['uuid']];
+                            }
                         }
                     }
-                }
-                $pipe->exec();
+                };
+                RedisTool::pipelineInBatches($redis, $commands());
             }
 
             $k++;
@@ -1844,15 +1852,16 @@ class Feed extends AppModel
             return false;
         }
 
-        $pipe = $redis->pipeline();
-        $redis->del('misp:feed_cache:' . $feedId);
-        foreach ($cache as $v) {
-            list($hash, $eventUuid) = $v;
-            $redis->sAdd('misp:feed_cache:' . $feedId, $hash);
-            $redis->sAdd('misp:feed_cache:combined', $hash);
-            $redis->sAdd('misp:feed_cache:event_uuid_lookup:' . $hash, "$feedId/$eventUuid");
-        }
-        $pipe->exec();
+        $commands = function () use ($cache, $feedId) {
+            yield ['del', 'misp:feed_cache:' . $feedId];
+            foreach ($cache as $v) {
+                list($hash, $eventUuid) = $v;
+                yield ['sAdd', 'misp:feed_cache:' . $feedId, $hash];
+                yield ['sAdd', 'misp:feed_cache:combined', $hash];
+                yield ['sAdd', 'misp:feed_cache:event_uuid_lookup:' . $hash, "$feedId/$eventUuid"];
+            }
+        };
+        RedisTool::pipelineInBatches($redis, $commands());
         $this->jobProgress($jobId, "Feed $feedId: cached via quick cache.");
         return true;
     }
