@@ -73,6 +73,7 @@ function makeEl(tag) {
             _s: new Set(),
             add(c) { this._s.add(c); }, remove(c) { this._s.delete(c); },
             contains(c) { return this._s.has(c); },
+            toggle(c, on) { if (on) this._s.add(c); else this._s.delete(c); },
         },
         get textContent() { return this.children.map(c => c.textContent).join(''); },
         set textContent(v) { this.children = [textNode(v)]; },
@@ -167,6 +168,7 @@ function buildGraph(payload, options) {
                     const vouched = new Set(sources || ['seed']);
                     return live[raw.id] = {
                         id: raw.id, getData: () => raw.data,
+                        dirty: 0, markDirty() { this.dirty++; },
                         setPotential(pivotId, count) {
                             if (count) potentials.set(pivotId, count); else potentials.delete(pivotId);
                         },
@@ -202,7 +204,11 @@ function buildGraph(payload, options) {
                     nodes.forEach(n => delete live[n.id]);
                     return { nodes, edges };
                 };
-                this.renderer = { updates: 0, update() { this.updates++; } };
+                this.renderer = { updates: 0, update() { this.updates++; }, fitAndCenterWhenSettled() {},
+                                  nodeDrawer: { rendererOptions: opts.render } };
+                const forces = this.forces = {};
+                this.simulation = { refreshForcesAndReheat() {}, getLayoutType: () => 'force', getSimulation: () => ({
+                    force(name, f) { if (f === undefined) return forces[name]; forces[name] = f; } }) };
                 this.dataUpdates = [];
                 this.updateData = nodes => { this.dataUpdates.push((nodes || []).map(n => n.id)); };
                 this.listeners = {};
@@ -285,13 +291,16 @@ function buildGraph(payload, options) {
             opts: constructed.opts,
             graph: constructed.graph,
             win: sandbox.window,
-            graphEl, resizers,
+            graphEl, resizers, card,
             fetchLog,
             tray, errors,
         };
         });
     });
 }
+
+// Presses the head's Cards button.
+const showCards = g => g.card.querySelector('[data-pe-cards]')._listeners.click[0]({});
 
 /* ─────────────────────── fixture builders ─────────────────────── */
 
@@ -2525,6 +2534,73 @@ test('sidebar: several elements go back to pivotick\'s own table, one gets the d
     ok('nor for several links', shared.render([{ from: {}, to: {}, getData: () => ({}) }]) === undefined);
 });
 
+test('the canvas opens on icons; the Cards button swaps them and back', async () => {
+    const g = await buildGraph(ev({ Object: [obj({ uuid: 'A' })] }));
+    const map = g.opts.render.nodeStyleMap;
+    const isIcon = () => !!map.object.tiers && !map.object.html;
+    ok('icons first, no card force', isIcon() && !g.graph.forces.cardClearance);
+    showCards(g);
+    ok('cards', !map.object.tiers && typeof map.object.html === 'function' && !!g.graph.forces.cardClearance);
+    ok('every live node repaints', g.graph.getMutableNodes().every(n => n.dirty === 1));
+    showCards(g);
+    ok('icons again, force removed', isIcon() && !g.graph.forces.cardClearance);
+});
+
+test('a feed\'s and a server\'s card keep their label and source colour', async () => {
+    const g = await buildGraph(feedEvent());
+    showCards(g);
+    const r = g.opts.render;
+    for (const [type, colour] of [['feed', '#D4A017'], ['server', '#D0539F']]) {
+        const style = r.nodeStyleMap[type];
+        const label = 'Partner MISP with a long descriptive name';
+        const card = style.html(pnode({ type, label, scope: 'foreign' }));
+        eq(type + ' keeps its full label and source colour at every zoom',
+           [!!style.tiers, card.children[1].textContent, card.style.borderLeftColor],
+           [false, label, colour]);
+    }
+});
+
+test('event structure: cards extend independently and keep the identifying value', async () => {
+    const g = await buildGraph(ev({ Object: [obj({ uuid: 'A' })] }));
+    showCards(g);
+    const render = g.opts.render.nodeStyleMap.object.html;
+    const node = Object.assign(pnode({ type: 'object', name: 'custom', comment: '<plain text>' }), {
+        id: 'A', markDirty() {}, children: [
+            pnode({ object_relation: 'count', value: '0' }),
+            pnode({ object_relation: 'name', value: 'Full label', ui_priority: 10 })
+        ]
+    });
+    const toggle = card => card.children.at(-1)._listeners.click[0]({ stopPropagation() {} });
+    const card = render(node);
+    ok('tint uses the template accent', card.style.backgroundColor.includes(card.style.borderLeftColor));
+    ok('only the lead is visible', card.textContent.includes('Full label') && !card.textContent.includes('count'));
+    toggle(card);
+    const open = render(node);
+    ok('comment and second value', open.textContent.includes('<plain text>') && open.textContent.includes('count0'));
+    ok('other cards stay closed', !render({ ...node, id: 'B' }).textContent.includes('count'));
+    toggle(open);
+    eq('collapses to the original label', render(node).textContent, card.textContent);
+});
+
+test('card previews bound large values without changing the source data', async () => {
+    const g = await buildGraph(ev({ Object: [obj({ uuid: 'A' })] }));
+    showCards(g);
+    const render = g.opts.render.nodeStyleMap.object.html;
+    const data = { type: 'object', name: 'custom', comment: 'line\n'.repeat(1000) };
+    const lead = { object_relation: 'name', value: '😀'.repeat(161), ui_priority: 10 };
+    const other = { object_relation: 'x'.repeat(100), value: 'A'.repeat(100000) };
+    const node = Object.assign(pnode(data), { id: 'long', markDirty() {}, children: [pnode(lead), pnode(other)] });
+    const card = render(node);
+    eq('whole code points', card.children[1].textContent, '😀'.repeat(159) + '…');
+    card.children.at(-1)._listeners.click[0]({ stopPropagation() {} });
+    const open = render(node);
+    eq('comment preview', open.children[2].children[1].textContent, data.comment.slice(0, 299) + '…');
+    eq('bounded relation and value', open.children[3].textContent, 'x'.repeat(63) + '…' + 'A'.repeat(119) + '…');
+    eq('originals untouched', [data.comment.length, lead.value.length, other.value.length], [5000, 322, 100000]);
+    lead.value = 'B'.repeat(160);
+    eq('exact limit unchanged', render(node).children[1].textContent, lead.value);
+});
+
 test('sidebar: the neighbour graph draws small nodes and does not zoom in', async () => {
     const g = await buildGraph(ev({ Object: [obj({ uuid: 'A' })] }));
     const r = g.opts.UI.neighborsPanel.graph.render;
@@ -2532,6 +2608,8 @@ test('sidebar: the neighbour graph draws small nodes and does not zoom in', asyn
     const styles = Object.keys(r.nodeStyleMap).map(k => r.nodeStyleMap[k]);
     ok('no card tiers, no focus card', styles.every(s => !s.tiers && !s.focusTier));
     ok('the canvas has both, so this is its own map', !!g.opts.render.nodeStyleMap.attribute.tiers);
+    showCards(g);
+    ok('only the canvas turns to cards', !!g.opts.render.nodeStyleMap.attribute.html && !r.nodeStyleMap.attribute.html);
     // An event's own provenance mark is a badge of its drawing; the pivot badges are not.
     const pivotBadges = g.opts.render.defaultNodeStyle.badges;
     ok('no pivot badges', !r.defaultNodeStyle.badges && styles.every(s => s.badges !== pivotBadges));

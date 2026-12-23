@@ -88,6 +88,9 @@
         var _initialized = false;
         var _ready       = null;
         var _graph       = null;
+        var extendedCards = new Set();
+        var _cards       = false;   // cards or icons, see setCards()
+        var _attackFlow  = null;
         var _event       = null;
         // What /events/graph said about the seed; null when the host handed
         // its own payload, which then holds the whole event.
@@ -610,6 +613,7 @@
             return Object.assign({
                 type:            'object',
                 label:           obj.name || 'Object',
+                comment:         obj.comment,
                 description:     obj['meta-category'] ? (obj['meta-category'] + ' object') : 'Object',
                 name:            obj.name,
                 'meta-category': obj['meta-category'],
@@ -1037,6 +1041,229 @@
             } }) });
         }
 
+        function attributePriority(a, b) {
+            return (b.ui_priority || 0) - (a.ui_priority || 0) || Number(!!b.to_ids) - Number(!!a.to_ids);
+        }
+
+        // Use only the template name so the hue stays stable across events.
+        function objectAccent(name) {
+            var hue = 0;
+            for (var i = 0; i < name.length; i++) {
+                hue = (31 * hue + name.charCodeAt(i)) % 360;
+            }
+            return 'hsl(' + hue + ', 75%, ' + (mispTheme() === 'dark' ? '74%' : '30%') + ')';
+        }
+
+        function objectMark(name, accent) {
+            var helpers = window.MispPivotNodes.helpers;
+            var icon = helpers.objectIcon(name, false);
+            var mark = document.createElement('span');
+            mark.setAttribute('aria-hidden', 'true');
+            mark.style.cssText = 'flex:none;width:20px;line-height:1';
+            mark.innerHTML = helpers.svg(20, 20, helpers.use(icon.ref, {
+                x: 1, y: 1, size: 18, color: accent, fallback: 'fallback-object'
+            }));
+            return mark;
+        }
+
+        // Bound only the preview. Stop reading at the limit even for large
+        // payloads and iterate by code point to avoid splitting surrogate pairs.
+        var cardLimits = { heading: 64, label: 160, comment: 300, value: 120 };
+        function cardText(value, field) {
+            var span = document.createElement('span');
+            span.className = 'pe-card-text pe-card-' + field;
+            var chars = [];
+            for (var ch of String(value == null ? '' : value)) {
+                if (chars.length === cardLimits[field]) {
+                    chars[chars.length - 1] = '…';
+                    break;
+                }
+                chars.push(ch);
+            }
+            span.textContent = chars.join('');
+            return span;
+        }
+
+        // Keep identifying values visible at every zoom level. Pivotick measures
+        // the HTML box for edge endpoints, including any wrapped lines.
+        function pivotCard(node, preview) {
+            var d = node.getData();
+            var kind = elementOf(node);
+            var palette = window.MispPivotNodes.palette();
+            var title = d['attr-type'] || ELEMENT_LABELS[kind] || kind;
+            var label = d.label || d.value || d.name || d.info || d.uuid;
+            var attributes = [];
+            if (kind === 'object') {
+                attributes = (node.children || []).map(function (child) {
+                    return child.getData ? child.getData() : child.data;
+                }).filter(function (attr) {
+                    return attr && attr.value != null && attr.value !== '';
+                }).sort(attributePriority);
+                var lead = attributes[0];
+                if (lead) {
+                    title = d.name + (lead.object_relation ? ' · ' + lead.object_relation : '');
+                    label = lead.value;
+                }
+            }
+            var card = document.createElement('div');
+            card.className = 'misp-pivot-card';
+            card.style.cssText = 'box-sizing:border-box;width:216px;padding:9px 12px;border:1px solid;' +
+                'border-left-width:4px;border-radius:8px;text-align:left;white-space:pre-wrap;' +
+                'overflow-wrap:anywhere;font:600 14px/1.35 system-ui,sans-serif';
+            card.style.backgroundColor = palette.surface;
+            card.style.color = palette.ink;
+            card.style.borderColor = palette.line;
+            var name = d.name || 'object';
+            var accent = kind === 'object' ? objectAccent(name) : elementColour(kind);
+            card.style.borderLeftColor = accent;
+            if (kind === 'object') {
+                card.style.backgroundColor = 'color-mix(in srgb, ' + accent + ' 9%, ' + palette.surface + ')';
+            }
+            var heading = document.createElement('div');
+            heading.style.cssText = 'display:flex;align-items:center;gap:6px;font-size:12px;margin-bottom:6px';
+            heading.style.color = kind === 'object' ? accent : palette.ink2;
+            if (kind === 'object') heading.appendChild(objectMark(name, accent));
+            heading.appendChild(cardText(title, 'heading'));
+            card.appendChild(heading);
+            card.appendChild(cardText(label == null ? title : label, 'label'));
+            if (d.comment || attributes.length > 1) {
+                appendCardDetails(card, node, d.comment, attributes.slice(1), accent, preview);
+            }
+            return card;
+        }
+
+        function appendCardDetails(card, node, comment, others, accent, preview) {
+            var state = preview instanceof Set ? preview : extendedCards;
+            var open = state.has(node.id);
+            var limit = 4;
+            function row(key, value, field) {
+                var line = document.createElement('div');
+                line.className = 'pe-detail-row';
+                var caption = document.createElement('strong');
+                caption.appendChild(cardText(key, 'heading'));
+                line.appendChild(caption);
+                if (value !== '') line.appendChild(cardText(value, field || 'value'));
+                card.appendChild(line);
+            }
+            if (open) {
+                if (comment) row(text.comment || 'Comment', comment, 'comment');
+                others.slice(0, limit).forEach(function (attr) {
+                    row(attr.object_relation || attr['attr-type'], attr.value);
+                });
+                if (others.length > limit) {
+                    row((text.more || '+%s more').replace('%s', others.length - limit), '');
+                }
+            }
+
+            var button = document.createElement('button');
+            button.type = 'button';
+            button.className = 'pe-card-extend';
+            button.style.color = accent;
+            button.title = open ? (text.collapse || 'Collapse card') : (text.extend || 'Extend card');
+            button.setAttribute('aria-label', button.title);
+            button.setAttribute('aria-expanded', String(open));
+            var icon = document.createElement('i');
+            icon.className = open ? 'fas fa-angle-double-up' : 'fas fa-angle-double-down';
+            icon.setAttribute('aria-hidden', 'true');
+            button.appendChild(icon);
+            // Keep the strip independent from graph selection and dragging.
+            ['pointerdown', 'mousedown', 'touchstart', 'dblclick', 'keydown'].forEach(function (type) {
+                button.addEventListener(type, function (event) { event.stopPropagation(); });
+            });
+            button.addEventListener('click', function (event) {
+                event.stopPropagation();
+                if (open) state.delete(node.id);
+                else state.add(node.id);
+                if (state !== extendedCards) {
+                    card.replaceWith(pivotCard(node, state));
+                    return;
+                }
+                node.markDirty();
+                _graph.renderer.update();
+            });
+            card.appendChild(button);
+        }
+
+        // Pivotick's collision force separates nodes, but a straight link
+        // can still cut through a third card. Use the live D3 links so that
+        // folding, filtering and pivoting change the obstacles immediately.
+        function installCardClearance(layout) {
+            var simulation = layout.getSimulation();
+            simulation.force('cardClearance', function () {
+                if (layout.getLayoutType() !== 'force') return;
+                var link = simulation.force('link');
+                if (!link) return;
+                var gap = 30;
+                var boxes = [];
+                var reach = 0;
+                simulation.nodes().forEach(function (node) {
+                    var box = node.getBorderBox && node.getBorderBox();
+                    if (!box) return;
+                    reach = Math.max(reach, Math.hypot(box.halfWidth, box.halfHeight) + gap);
+                    boxes.push({ node: node, box: box });
+                });
+                // Search only the horizontal span of each link.
+                boxes.sort(function (a, b) { return a.node.x - b.node.x; });
+                link.links().forEach(function (edge) {
+                    var a = edge.source, b = edge.target;
+                    var dx = b.x - a.x, dy = b.y - a.y;
+                    var length = Math.hypot(dx, dy);
+                    if (!length) return;
+                    var nx = -dy / length, ny = dx / length;
+                    var left = Math.min(a.x, b.x) - reach, right = Math.max(a.x, b.x) + reach;
+                    var top = Math.min(a.y, b.y) - reach, bottom = Math.max(a.y, b.y) + reach;
+                    var lo = 0, hi = boxes.length;
+                    while (lo < hi) {
+                        var mid = (lo + hi) >>> 1;
+                        if (boxes[mid].node.x < left) lo = mid + 1;
+                        else hi = mid;
+                    }
+                    for (var i = lo; i < boxes.length; i++) {
+                        var n = boxes[i].node, box = boxes[i].box;
+                        if (n.x > right) break;
+                        if (n === a || n === b || n.y < top || n.y > bottom) continue;
+                        var x = n.x - a.x, y = n.y - a.y;
+                        var t = (x * dx + y * dy) / (length * length);
+                        if (t <= 0 || t >= 1) continue;
+                        // Project the rectangle onto the link normal. Share the
+                        // correction with the endpoints, weighted by proximity.
+                        var distance = x * nx + y * ny;
+                        var overlap = Math.abs(nx) * box.halfWidth + Math.abs(ny) * box.halfHeight + gap - Math.abs(distance);
+                        if (overlap <= 0) continue;
+                        var push = Math.min(18, overlap * 0.32) * (distance < 0 ? -1 : 1);
+                        move(n, push);
+                        move(a, -push * (1 - t));
+                        move(b, -push * t);
+                    }
+                    function move(node, amount) {
+                        if (node.fx == null) node.vx += amount * nx;
+                        if (node.fy == null) node.vy += amount * ny;
+                    }
+                });
+            });
+        }
+
+        // Redraws the live canvas as cards or as icons, keeping what is on it.
+        function setCards(on) {
+            on = !!on;
+            if (!_graph || on === _cards) return;
+            _cards = on;
+            // Leaves the Attack Path layout before its cards go
+            if (_attackFlow && !on) _attackFlow.offer(false);
+            Object.assign(_graph.renderer.nodeDrawer.rendererOptions.nodeStyleMap,
+                          mispNodeStyles(), otherNodeStyles());
+            _graph.getMutableNodes().forEach(function (n) { n.markDirty(); });
+            _graph.renderer.update();
+            if (on) installCardClearance(_graph.simulation);
+            else _graph.simulation.getSimulation().force('cardClearance', null);
+            if (on && _attackFlow) _attackFlow.offer(true);
+            else if (on && window.MispAttackFlow) {
+                _attackFlow = window.MispAttackFlow(_graph, selectedNodes, pivotCard) || null;
+            }
+            _graph.simulation.refreshForcesAndReheat(0.7);
+            _graph.renderer.fitAndCenterWhenSettled();
+        }
+
         function mispNodeStyles() {
             var N = window.MispPivotNodes;
             var rest = N.options({
@@ -1044,6 +1271,15 @@
                 theme:   mispTheme(),
                 fontUrl: baseurl + '/webfonts/misp-iconify.woff2'
             }).nodeStyleMap;
+            if (_cards) {
+                Object.keys(rest).forEach(function (entity) {
+                    rest[entity] = withBadges({
+                        shape: 'none', size: 36, layoutSize: 120, text: '',
+                        color: 'transparent', strokeWidth: 0, html: pivotCard
+                    });
+                });
+                return rest;
+            }
             var chip = N.styleMap('M'), focus = N.styleMap('XL');
             ['taxonomy', 'cluster'].forEach(function (entity) {
                 var label = labelChipStyle(entity);
@@ -5157,9 +5393,7 @@
                     var key = c['attr-type'] + '|' + c.value;
                     return seen[key] ? false : (seen[key] = true);
                 })
-                .sort(function (a, b) {
-                    return (b.ui_priority || 0) - (a.ui_priority || 0) || (b.to_ids ? 1 : 0) - (a.to_ids ? 1 : 0);
-                });
+                .sort(attributePriority);
             return kids.map(function (c, i) {
                 return { value: String(c.value), type: c['attr-type'], relation: c.object_relation || '', lead: i === 0,
                          uuid: c.uuid };
@@ -6414,7 +6648,7 @@
             }
         };
 
-        return { init: initGraph, kit: kit, graph: function () { return _graph; }, collect: collectDialog };
+        return { init: initGraph, kit: kit, graph: function () { return _graph; }, collect: collectDialog, setCards: setCards };
     }
 
     window.MispPivotExplorer = { create: createExplorer };

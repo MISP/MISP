@@ -16,7 +16,7 @@ $styles = [
         'color' => 'success',
         'icon'  => 'misp-icon misp-icon-analyst-opinion misp-simple',
         'label' => __('Opinion'),
-        'desc'  => __('Rate your confidence (0–100) in a data point, with a justification.'),
+        'desc'  => __('Rate your agreement (0–100) with the selected item and explain why.'),
     ],
     'Relationship' => [
         'color' => 'correlation',

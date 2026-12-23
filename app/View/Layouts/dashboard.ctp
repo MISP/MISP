@@ -28,6 +28,7 @@
  * midnight overlay) is loaded after mainOvermind so its tokens
  * and selectors win where they overlap.
  */
+App::uses('JsonTool', 'Tools');
 App::uses('MispLanguage', 'Tools');
 App::uses('MispTheme', 'Lib/MispTheme');
 $bootstrapTheme = $bootstrapTheme ?? MispTheme::bootstrapTheme($me ?? null);
@@ -178,7 +179,7 @@ $useRail = $bootstrapTheme['navbar'] === 'rail';
                     $here = $baseurl . '/' . $this->params['controller']
                         . '/' . $this->params['action'];
                 }
-                echo json_encode($here, JSON_UNESCAPED_SLASHES);
+                echo JsonTool::encodeForScript($here);
             ?>;
     </script>
 </body>

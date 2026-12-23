@@ -42,6 +42,24 @@
     $viewCss = ['event-overview', 'misp-matrix', 'misp-brush', 'misp-timeline', 'value-widgets', 'tile-drawer',
         'event-object-views', 'objects-index', 'attributes-index', 'event-reports-index',
         'event-correlations', 'event-pictures'];
+    $reviewTabs = [];
+    if (Configure::read('MISP.event_evidence_review')) {
+        $viewJs[] = 'event-evidence';
+        $reviewUrl = $baseurl . '/events/viewEvidence/' . (int)$event['Event']['id'];
+        $named = $this->request->params['named'];
+        if ($isSiteAdmin && isset($named['viewAs'])) {
+            $reviewUrl .= '/viewAs:' . (int)$named['viewAs'];
+        }
+        if (isset($named['reviewTarget']) && Validation::uuid($named['reviewTarget'])) {
+            $reviewUrl .= '/target:' . rawurlencode($named['reviewTarget']);
+        }
+        $reviewTabs[] = [
+            'id' => 'review',
+            'title' => __('Review'),
+            'icon' => 'fas fa-list-check',
+            'left' => [['id' => 'event-review-panel', 'ajax' => $reviewUrl]],
+        ];
+    }
     if (Configure::read('Plugin.Geolocation_enabled')) {
         $viewJs = array_merge($viewJs, ['leaflet', 'object-map']);
         $viewCss[] = 'leaflet';
@@ -182,6 +200,7 @@
                     ]
                 ],
             ],
+            ...$reviewTabs,
             [
                 'id' => 'correlation',
                 'title' => __('Correlation'),

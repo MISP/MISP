@@ -207,3 +207,254 @@
 .pe-head-bar { flex: 0 1 auto; min-width: 0; }
 .pe-head-bar:has([data-ig-bar-conflict]:not([hidden])) { flex-basis: 100%; }
 .pe-head-readonly { white-space: nowrap; }
+.pe-head-cards { flex: none; padding: .1rem .5rem; font-size: .8125rem; }
+
+.pe-flow-active .pvt-physicsflyout-card,
+.pe-flow-active .pvt-physicsflyout-spacing,
+.pe-flow-active .pvt-physicsflyout-rootrow { display: none; }
+.pe-flow-controls:not([hidden]) {
+    display: grid;
+    grid-template-columns: repeat(2, 1fr);
+    gap: 5px;
+    padding: 6px 3px;
+}
+.pe-flow-controls [role="status"] { grid-column: 1 / -1; }
+.pe-flow-main .misp-pivot-card { box-shadow: inset 0 0 0 2px var(--bs-info); }
+
+/* Bound visual height too, including explicit newlines and wide glyphs. */
+.misp-pivot-card .pe-card-text {
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 4;
+    min-width: 0;
+    overflow: hidden;
+    overflow-wrap: anywhere;
+}
+.misp-pivot-card .pe-card-heading { -webkit-line-clamp: 2; }
+.misp-pivot-card .pe-card-label { -webkit-line-clamp: 6; }
+.misp-pivot-card .pe-card-comment { -webkit-line-clamp: 8; }
+
+/* Details stay inside the node box measured by Pivotick. */
+.misp-pivot-card .pe-detail-row {
+    border-top: 1px solid color-mix(in srgb, currentColor 14%, transparent);
+    margin-top: 7px;
+    padding-top: 6px;
+    font: 400 12px/1.4 system-ui, sans-serif;
+}
+.pe-detail-row strong { display: block; opacity: .8; }
+.misp-pivot-card .pe-card-extend {
+    display: block;
+    width: calc(100% + 24px);
+    margin: 8px -12px -9px;
+    padding: 0;
+    height: 24px;
+    background: color-mix(in srgb, currentColor 7%, transparent);
+    border: 0;
+    border-top: 1px solid color-mix(in srgb, currentColor 20%, transparent);
+    border-radius: 0 0 7px 4px;
+    pointer-events: auto;
+    cursor: pointer;
+    font-size: 14px;
+}
+.pe-card-extend:hover, .pe-card-extend:focus-visible {
+    background: color-mix(in srgb, currentColor 18%, transparent);
+}
+
+/* Attack Flow keeps the sequence visible during one-hop inspection. */
+.pe-flow-tracing .pvt-node:not(.pe-flow-related) { opacity: .22 !important; }
+.pe-flow-tracing .pvt-edge-group:not(.pe-flow-related) { opacity: .09 !important; }
+.pe-flow-tracing .pvt-node.pe-flow-main:not(.pe-flow-related),
+.pe-flow-tracing .pvt-edge-group.pe-flow-spine:not(.pe-flow-related) { opacity: .55 !important; }
+.pe-flow-tracing .pe-flow-related { opacity: 1 !important; }
+.pe-flow-tracing .pvt-edge-group.pe-flow-related > path {
+    stroke-width: 3px;
+    stroke-opacity: 1;
+}
+.pe-flow-tracing .pe-flow-related .misp-pivot-card {
+    box-shadow: inset 0 0 0 2px var(--bs-info);
+}
+.pe-flow-tracing .pe-flow-related .label-container rect { fill: var(--bs-body-bg); }
+
+/* Pivotick's arrowheads inherit the path stroke. Keep the sequence
+   heavier than the branches, even when tracing one relationship. */
+.pvt-edge-group[data-flow-role="spine"] > path {
+    stroke: var(--bs-info, #21c9d8);
+    stroke-width: 3.5px;
+}
+.pe-flow-tracing .pvt-edge-group.pe-flow-related.pe-flow-spine > path { stroke-width: 4px; }
+.pvt-edge-group[data-flow-role="branch"] > path { stroke: #498ed1; }
+.pvt-edge-group[data-flow-role="response"] > path {
+    stroke: #dc799d;
+    stroke-dasharray: 8 5;
+}
+.pvt-edge-group[data-flow-role="detection"] > path {
+    stroke: #df9f36;
+    stroke-dasharray: 3 4;
+}
+.pvt-edge-group[data-flow-role="use"] > path { stroke: #9984cb; }
+.pvt-edge-group[data-flow-role="support"] > path {
+    stroke: #8995a5;
+    stroke-width: 1.5px;
+}
+.pvt-edge-group[data-flow-role] .label-container rect {
+    fill: var(--bs-body-bg, #fff);
+    fill-opacity: 1;
+}
+
+.pe-flow-folded { display: none !important; }
+.pe-flow-detail {
+    grid-column: 1 / -1;
+    width: 100%;
+    padding: 5px 8px;
+    color: var(--bs-body-color);
+    background: var(--bs-body-bg);
+    border: 1px solid var(--bs-border-color);
+    border-radius: 5px;
+}
+.pe-flow-count { cursor: pointer; pointer-events: all; }
+.pe-flow-count rect { fill: #164454; stroke: #64d8de; stroke-width: 1px; }
+.pe-flow-count:hover rect, .pe-flow-count:focus rect { fill: #086b7a; stroke: white; }
+.pe-flow-count text { font: 600 12px system-ui, sans-serif; fill: white; }
+.pe-flow-zoomed-out .pvt-edge-group:not(.pe-flow-spine):not(.pe-flow-related) .label-container { visibility: hidden; }
+
+/* Screen-space copies leave the SVG layout, zoom and card sizes alone. */
+.pe-cluster-layer {
+    position: absolute;
+    inset: 0;
+    z-index: 10;
+    display: grid;
+    place-items: center;
+    padding: calc(var(--pvt-mainheader-height, 48px) + 5px) 10px 6px;
+    background: rgb(5 14 24 / 79%);
+    color: #fff;
+    font: 13px/1.4 system-ui, sans-serif;
+    overflow: auto;
+    overscroll-behavior: contain;
+    container-type: size;
+}
+.pe-cluster-close {
+    position: absolute;
+    top: calc(var(--pvt-mainheader-height, 48px) + 4px);
+    z-index: 1;
+    cursor: pointer;
+    right: 12px;
+    border-radius: 6px;
+    padding: 3px 10px;
+    border: 1px solid #ffffff66;
+    background: #142938;
+    color: white;
+}
+.pe-cluster-close:hover { background: #225577; }
+.pe-cluster-cards {
+    position: relative;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 34px;
+    max-width: 100%;
+    min-width: 0;
+}
+.pe-cluster-wires {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    pointer-events: none;
+}
+.pe-cluster-side, .pe-cluster-focus {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    max-height: 99cqh;
+    min-width: 0;
+}
+.pe-cluster-focus { overflow: auto; padding: 5px; flex: none; gap: 8px; }
+.pe-cluster-focus .misp-pivot-card {
+    outline: 2px solid #60d9ec;
+    outline-offset: 2px;
+    box-shadow: 0 0 24px #39b9db66;
+}
+.pe-cluster-heading {
+    background: #112734;
+    border-radius: 6px;
+    padding: 2px 9px;
+    color: #effaff;
+}
+.pe-cluster-focus .pe-cluster-heading { color: #70e8ff; }
+.pe-cluster-list {
+    margin-top: 5px;
+    display: grid;
+    grid-template-columns: repeat(var(--columns, 1), 186px);
+    gap: 0 22px;
+    padding: 0 4px;
+    overflow: auto;
+    overscroll-behavior: contain;
+    scrollbar-width: thin;
+    scrollbar-color: #92c6da transparent;
+}
+.pe-cluster-entry {
+    --pe-link: #b3c4d8;
+    align-self: start;
+    padding-top: 6px;
+}
+.pe-cluster-entry[data-link-role="branch"] { --pe-link: #71b5ff; }
+.pe-cluster-entry[data-link-role="detection"] { --pe-link: #ffc25a; }
+.pe-cluster-entry[data-link-role="response"] { --pe-link: #ff97b7; }
+.pe-cluster-entry[data-link-role="use"] { --pe-link: #c7afff; }
+.pe-cluster-list .pe-cluster-entry { cursor: pointer; }
+.pe-cluster-list .pe-cluster-entry:is(:hover, :focus-within) .misp-pivot-card {
+    outline: 2px solid var(--pe-link);
+    outline-offset: 1px;
+}
+.pe-cluster-labels {
+    width: 100%;
+    background: transparent;
+    border: 0;
+    padding: 0;
+    cursor: pointer;
+    font: inherit;
+    display: flex;
+    justify-content: center;
+    flex-wrap: wrap;
+    gap: 4px;
+    color: var(--pe-link);
+    font-weight: 600;
+    font-size: 12px;
+    overflow-wrap: anywhere;
+}
+.pe-cluster-link { background: #101e29; padding: 0 6px; border-radius: 4px; }
+.pe-cluster-entry .misp-pivot-card {
+    position: relative;
+    width: 100% !important;
+    padding: 5px 8px !important;
+    font-size: 13px !important;
+    line-height: 1.25 !important;
+}
+.pe-cluster-entry .misp-pivot-card > div:first-child {
+    margin-bottom: 2px !important;
+    padding-right: 18px;
+    font-size: 11px !important;
+    gap: 4px !important;
+}
+.pe-cluster-entry .misp-pivot-card > div:first-child > span[aria-hidden] { width: 15px !important; }
+.pe-cluster-entry .pe-card-extend {
+    position: absolute;
+    top: 2px;
+    right: 2px;
+    width: 22px;
+    height: 20px;
+    margin: 0;
+    border: none;
+    border-radius: 4px;
+    font-size: 12px;
+}
+@container (width < 720px) {
+    .pe-cluster-cards { flex-direction: column; gap: 12px; padding-top: 30px; }
+    .pe-cluster-focus { order: -1; }
+    .pe-cluster-side, .pe-cluster-focus { max-height: none; }
+    .pe-cluster-list { display: flex; flex-wrap: wrap; justify-content: center; }
+    .pe-cluster-entry { width: 186px; }
+    .pe-cluster-wires { display: none; }
+    .pe-cluster-link::after { content: ' ↓'; }
+    .pe-cluster-incoming .pe-cluster-link::after { content: ' ↑'; }
+}
