@@ -5014,12 +5014,27 @@ class Server extends AppModel
                 $jobId = false;
             }
         }
+        $failed = [];
         foreach ($servers as $k => $server) {
-            $this->__cacheInstance($server, $redis, $jobId);
+            $message = 'Server ' . $server['Server']['id'] . ' cached.';
+            try {
+                $this->__cacheInstance($server, $redis, $jobId);
+            } catch (RedisException $e) {
+                $this->logException("Could not store the cache of server {$server['Server']['id']}.", $e);
+                $failed[] = $server['Server']['id'];
+                $message = 'Failed to cache server ' . $server['Server']['id'] . '.';
+                $redis = $this->setupRedis();
+                if ($redis === false) {
+                    return 'Redis not reachable.';
+                }
+            }
             if ($jobId) {
                 $job->saveField('progress', 100 * $k / count($servers));
-                $job->saveField('message', 'Server ' . $server['Server']['id'] . ' cached.');
+                $job->saveField('message', $message);
             }
+        }
+        if (!empty($failed)) {
+            return 'Could not store the cache of server ' . implode(', ', $failed) . '. See error logs for more details.';
         }
         return true;
     }
@@ -5084,16 +5099,17 @@ class Server extends AppModel
             if ($fastCaching) {
                 $count += count($data);
             }
-            $pipe = $redis->pipeline();
-            foreach ($data as $entry) {
-                list($value, $uuid) = explode(',', $entry);
-                if (!empty($value)) {
-                    $redis->sAdd('misp:server_cache:' . $serverId, $value);
-                    $redis->sAdd('misp:server_cache:combined', $value);
-                    $redis->sAdd('misp:server_cache:event_uuid_lookup:' . $value, $serverId . '/' . $uuid);
+            $commands = function () use ($data, $serverId) {
+                foreach ($data as $entry) {
+                    list($value, $uuid) = explode(',', $entry);
+                    if (!empty($value)) {
+                        yield ['sAdd', 'misp:server_cache:' . $serverId, $value];
+                        yield ['sAdd', 'misp:server_cache:combined', $value];
+                        yield ['sAdd', 'misp:server_cache:event_uuid_lookup:' . $value, $serverId . '/' . $uuid];
+                    }
                 }
-            }
-            $pipe->exec();
+            };
+            RedisTool::pipelineInBatches($redis, $commands());
             if ($jobId) {
                 if ($fastCaching) {
                     $job->saveProgress($jobId, 'Server ' . $server['Server']['id'] . ': ' . $count . ' attributes cached.');

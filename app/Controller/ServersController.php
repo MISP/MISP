@@ -2924,7 +2924,7 @@ class ServersController extends AppController
             $message = 'Server caching job initiated.';
         } else {
             $result = $this->Server->cacheServerInitiator($this->Auth->user(), $id);
-            if (!$result) {
+            if ($result !== true) {
                 $this->Flash->error(__('Caching the servers has failed.'));
                 $this->redirect(array('action' => 'index'));
             }

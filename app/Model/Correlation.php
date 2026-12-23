@@ -1053,11 +1053,12 @@ class Correlation extends AppModel
             ]);
             $newElements = count($correlations);
             $correlations = array_count_values($correlations);
-            $pipeline = $redis->pipeline();
-            foreach ($correlations as $correlation => $count) {
-                $pipeline->zIncrBy(self::CACHE_NAME, $count, $correlation);
-            }
-            $pipeline->exec();
+            $commands = function () use ($correlations) {
+                foreach ($correlations as $correlation => $count) {
+                    yield ['zIncrBy', self::CACHE_NAME, $count, $correlation];
+                }
+            };
+            RedisTool::pipelineInBatches($redis, $commands());
             if ($jobId) {
                 $this->Job->saveProgress($jobId, __('Generating top correlations. Processed %s IDs.', ($page * $chunkSize) + $newElements), floor(100 * $page / $maxPage));
             }
