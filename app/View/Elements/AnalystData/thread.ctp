@@ -17,6 +17,9 @@
  *                  nothing, for a host with an empty state of its own
  *   $reply       : offer the reply buttons (default true); edit and delete
  *                  stay either way
+ *   $threadReadOnly: suppress authoring and session-specific continuation links
+ *   $renderThreadTarget: optional callable($type, $uuid, $resolved): HTML for the
+ *                  other end of a relationship within a host's context
  *   $entryContext: optional callable($type, $item, $nested): HTML for a line
  *                  under an entry's body, for what the host knows about it
  *
@@ -43,7 +46,8 @@ if (!isset($analystData) && ($objectType === '' || $objectUuid === '')) {
 $thread = ($analystData ?? ClassRegistry::init('Note')->fetchThreadForObject($me, $objectType, $objectUuid))
     + ['Note' => [], 'Opinion' => [], 'Relationship' => [], 'RelationshipInbound' => []];
 
-$canAdd = !empty($me['Role']['perm_analyst_data']);
+$threadReadOnly = !empty($threadReadOnly);
+$canAdd = !$threadReadOnly && !empty($me['Role']['perm_analyst_data']);
 
 $newestFirst = function ($a, $b) {
     return strcmp($b['item']['created'] ?? '', $a['item']['created'] ?? '')
@@ -207,7 +211,7 @@ $meta = function ($item) use ($ago) {
     );
 };
 
-$target = function ($type, $uuid, $resolved) use ($targets, $baseurl) {
+$target = $renderThreadTarget ?? function ($type, $uuid, $resolved) use ($targets, $baseurl) {
     $spec = $targets[$type] ?? null;
     $record = $resolved[$type] ?? null;
     if (in_array($type, ['Note', 'Opinion', 'Relationship'], true) && !empty($uuid)) {
@@ -240,7 +244,7 @@ $relationship = function ($item, $inbound) use ($target, $selfNoun) {
     return '<p class="adr-rel"><i class="fas fa-diagram-project adr-rel-ico" aria-hidden="true"></i>' . $sentence . '</p>';
 };
 
-$entry = function ($type, $item, $depth, $hidden = false) use (&$entry, $meta, $gauge, $actions, $relationship, $initials, $peek, $peekLabels, $baseurl, $entryContext) {
+$entry = function ($type, $item, $depth, $hidden = false) use (&$entry, $meta, $gauge, $actions, $relationship, $initials, $peek, $peekLabels, $baseurl, $entryContext, $threadReadOnly) {
     $nested = $depth > 0;
     $inbound = $type === 'RelationshipInbound';
     $clamp = $nested ? '' : ' adr-clamp';
@@ -298,7 +302,7 @@ $entry = function ($type, $item, $depth, $hidden = false) use (&$entry, $meta, $
                 . '<i class="fas fa-chevron-down adr-replies-ico" aria-hidden="true"></i></button>'
                 . $list . '</div>';
         }
-    } elseif (!empty($item['_max_depth_reached']) && !empty($item['uuid'])) {
+    } elseif (!$threadReadOnly && !empty($item['_max_depth_reached']) && !empty($item['uuid'])) {
         $replies = '<div class="adr-replies-wrap">'
             . '<button type="button" class="adr-replies-toggle" data-adr-open="'
             . h($baseurl . '/analystData/viewForObject/' . ($inbound ? 'Relationship' : $type) . '/' . rawurlencode($item['uuid'])) . '">'

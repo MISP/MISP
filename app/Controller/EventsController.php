@@ -4,6 +4,7 @@ App::uses('Xml', 'Utility');
 App::uses('GalaxyColour', 'Tools');
 App::uses('ExtensionEventColour', 'Tools');
 App::uses('ValueLabelPriority', 'Tools/ValueIntelligence');
+App::uses('EventEvidenceTool', 'Tools/EventOverview');
 App::uses('EventOverviewTool', 'Tools/EventOverview');
 App::uses('EventObjectViewsTool', 'Tools/EventOverview');
 App::uses('EventContextTool', 'Tools/EventOverview');
@@ -2885,6 +2886,63 @@ class EventsController extends AppController
         $this->__setAttributeFilterOptions($extensionSet);
 
         $this->layout = false;
+    }
+
+    public function viewEvidence($id = null)
+    {
+        $this->request->allowMethod(['get']);
+        if (!Configure::read('MISP.event_evidence_review') || $this->_isRest()) {
+            throw new NotFoundException(__('Evidence review unavailable'));
+        }
+        $user = $this->__viewAsUser(false);
+        $preview = $this->_isSiteAdmin()
+            && isset($this->request->params['named']['viewAs']);
+        if (ctype_digit((string)$id) && (int)$id > 0) {
+            $filter = ['eventid' => (int)$id];
+        } elseif (is_string($id) && Validation::uuid($id)) {
+            $filter = ['event_uuid' => $id];
+        } else {
+            throw new NotFoundException(__('Invalid event'));
+        }
+        $selected = $this->request->params['named']['target'] ?? '';
+        // External record views run as the signed-in user. Never offer them in View as.
+        $includeLinked = !$preview && ($this->request->params['named']['linked'] ?? '') === '1';
+        // Bookmarks and links opened in a new tab land on the event, never a bare fragment.
+        if (!$this->request->is('ajax')) {
+            $path = '/events/view/' . $id . ($preview ? '/viewAs:' . (int)$user['id'] : '');
+            if (is_string($selected) && Validation::uuid($selected)) {
+                $path .= '/reviewTarget:' . $selected;
+            }
+            return $this->redirect($path . ($includeLinked ? '/reviewLinked:1' : '') . '#tab-review');
+        }
+        $events = $this->Event->fetchEvent($user, $filter + [
+            'deleted' => 0,
+            'includeAttachments' => false,
+            'includeAnalystData' => false,
+            'includeEventCorrelations' => false,
+            'fetchFullClusters' => false,
+            'noShadowAttributes' => true,
+            'noSightings' => true,
+        ]);
+        if (empty($events[0])) {
+            throw new NotFoundException(__('Invalid event'));
+        }
+        $models = [];
+        foreach (['Note', 'Opinion', 'Relationship'] as $model) {
+            $this->loadModel($model);
+            $models[$model] = $this->{$model};
+        }
+        $review = EventEvidenceTool::review($events[0], $user, $models, (string)$selected, $includeLinked);
+        if (!$review) {
+            throw new NotFoundException(__('Invalid record'));
+        }
+        $this->layout = false;
+        $this->response->disableCache();
+        $this->set([
+            'review' => $review,
+            'eventId' => (int)$events[0]['Event']['id'],
+            'previewUserId' => $preview ? (int)$user['id'] : null,
+        ]);
     }
 
     /**
