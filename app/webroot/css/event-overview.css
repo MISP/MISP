@@ -487,6 +487,14 @@ button.eo-on.is-only:hover, button.eo-on.is-only:focus-visible { background: col
     display: inline-block; width: .6rem; height: .6rem; margin-right: .3rem;
     border-radius: 1px; background: var(--misp-timeline-analyst); vertical-align: -.05rem;
 }
+.tl-cell-label .etl-object-title {
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+    white-space: normal;
+    overflow-wrap: anywhere;
+    line-height: 14px;
+}
 .etl-chip-obj {
     color: color-mix(in srgb, var(--misp-timeline-object) 80%, var(--bs-body-color));
     background: color-mix(in srgb, var(--misp-timeline-object) 13%, transparent);

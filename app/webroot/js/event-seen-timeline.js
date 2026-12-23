@@ -324,6 +324,7 @@
         this.overview = null;
         this.overviewShown = false;
         this.domain = null;
+        this.wholeSpan = false;
         this.response = null;
     };
 
@@ -500,6 +501,9 @@
             var undated = e.target.closest('[data-etl-undated]');
             if (undated) {
                 openTab(undated.getAttribute('data-etl-undated'), { seen: 2 });
+            } else if (e.target.closest('[data-etl-toggle-span]')) {
+                self.wholeSpan = !self.wholeSpan;
+                self.show(self.response);
             } else if (e.target.closest('[data-etl-reset-window]')) {
                 self.resetWindow();
             } else if (e.target.closest('[data-etl-clear]')) {
@@ -658,8 +662,9 @@
         if (analyst) {
             parts.push(plural(analyst, 'analyst entry', 'analyst entries'));
         }
-        return parts.join(' + ') + ', '
-            + rangeText(this.span.from, this.span.to) + ' UTC'
+        return parts.join(' + ')
+            + (this.state.basis === 'seen' ? ''
+                : ', ' + rangeText(this.span.from, this.span.to) + ' UTC')
             + '<span class="etl-sub-events">' + across + '</span>';
     };
 
@@ -1050,7 +1055,7 @@
             start: ms(o.start),
             end: ms(o.end),
             envelope: true,
-            data: o,
+            data: Object.assign({}, o, { template: o.label, label: o.title || o.label }),
             childCount: o.children_count || 0,
             cue: this.cue(o),
             children: o.children
@@ -1095,6 +1100,24 @@
             from: parseDay(data.window.from),
             to: parseDay(data.window.to) + DAY
         } : this.initialWindow;
+        // An explicit brush selection always takes precedence. Keep the
+        // full response so outlying notes can be restored without a fetch.
+        var bounds = data.seen_bounds;
+        this.canFitSeen = !!bounds && !this.state.win;
+        this.fitted = this.canFitSeen && !this.wholeSpan;
+        this.rowCount = data.in_window;
+        if (this.fitted) {
+            var first = Math.max(win.from, ms(bounds.from));
+            var last = Math.min(win.to, ms(bounds.to));
+            rows = rows.filter(function (row) {
+                return row.data.kind !== 'analyst' || (row.start >= first && row.start <= last);
+            });
+            this.rowCount -= data.items.length - rows.length;
+            // Centre a single observation on a one-minute axis.
+            win = first === last
+                ? { from: first - 30000, to: last + 30000 }
+                : { from: first, to: last };
+        }
         this.shortWindow = win.to - win.from <= 3 * DAY;
         if (!this.domain || this.domain.from !== win.from
             || this.domain.to !== win.to) {
@@ -1107,8 +1130,8 @@
         this.noticeEl.innerHTML = this.noticeHtml();
         var count = this.scope.querySelector('[data-etl-count]');
         if (count) {
-            count.innerHTML = '<b>' + num(data.in_window) + '</b> '
-                + (data.in_window === 1 ? 'row' : 'rows') + ' in the window'
+            count.innerHTML = '<b>' + num(this.rowCount) + '</b> '
+                + (this.rowCount === 1 ? 'row' : 'rows') + ' in the window'
                 + (this.filtersOn() ? ', filtered' : '');
         }
         this.syncFilterUi();
@@ -1128,14 +1151,23 @@
         if (live) {
             meta = 'release to set the window';
         } else {
-            meta = plural(this.response.in_window, 'row', 'rows')
+            if (this.fitted) {
+                range = longDay(win.from) + ' ' + hms(win.from) + ' – '
+                    + (isoDay(win.from) === isoDay(win.to) ? '' : longDay(win.to) + ' ')
+                    + hms(win.to);
+            }
+            meta = plural(this.rowCount, 'row', 'rows')
                 + (this.filtersOn() ? ' match the filters' : '');
         }
         this.windowEl.innerHTML = '<span class="etl-window-range">' + range
             + '</span><span class="etl-window-meta">UTC · ' + meta + '</span>'
+            + (!live && this.canFitSeen
+                ? '<button type="button" class="btn btn-link" data-etl-toggle-span>'
+                    + (this.fitted ? 'Show the whole span' : 'Fit seen dates') + '</button>'
+                : '')
             + (!live && this.state.win
                 ? '<button type="button" class="btn btn-link"'
-                    + ' data-etl-reset-window>Show the whole span</button>'
+                    + ' data-etl-reset-window>Reset window</button>'
                 : '');
     };
 
@@ -1283,6 +1315,7 @@
 
     Tab.prototype.resetWindow = function () {
         this.state.win = null;
+        this.wholeSpan = false;
         if (this.overview) {
             this.overview.set(null);
         }
@@ -1339,15 +1372,15 @@
             return this.analystLabelHtml(r);
         }
         if (r.envelope) {
-            var n = r.childCount;
-            return '<span class="tl-val" title="' + esc(it.label) + '">'
-                + esc(it.label)
-                + (n ? '<span class="tl-val-count">'
-                    + plural(n, 'attribute', 'attributes') + '</span>' : '')
-                + '</span><span class="etl-chip etl-chip-obj">object</span>'
-                + this.originBadge(it.event_id)
-                + '<span class="etl-cat" title="' + esc(it.category) + '">'
-                + esc(it.category) + '</span>' + this.seenButton(r);
+            var count = r.childCount;
+            var type = it.title ? it.template : 'object';
+            var detail = it.template + ' · ' + it.category + ' · '
+                + plural(count, 'dated attribute', 'dated attributes');
+            return '<span class="tl-val etl-object-title" title="' + esc(it.label) + '">'
+                + esc(it.label) + '</span><span class="etl-chip etl-chip-obj"'
+                + ' title="' + esc(detail) + '" aria-label="' + esc(detail) + '">'
+                + esc(type) + (count ? ' · ' + num(count) : '') + '</span>'
+                + this.originBadge(it.event_id) + this.seenButton(r);
         }
         var tail = ctx.depth > 0
             ? (it.relation ? 'as ' + it.relation : '')
@@ -1592,7 +1625,7 @@
                 + '</div></div>';
         }
         var chip = r.envelope
-            ? '<span class="etl-chip etl-chip-obj">object</span>'
+            ? '<span class="etl-chip etl-chip-obj">' + esc(it.template) + '</span>'
             : '<span class="etl-chip etl-chip-attr">' + esc(it.type)
                 + '</span>';
         var el = document.createElement('div');
@@ -1880,7 +1913,7 @@
         }
         var sub;
         if (r.envelope) {
-            sub = 'object · ' + esc(it.category) + ' · '
+            sub = esc(it.template) + ' · ' + esc(it.category) + ' · '
                 + plural(r.childCount, 'dated attribute', 'dated attributes');
         } else {
             sub = esc(it.type) + ' · ' + esc(it.category)

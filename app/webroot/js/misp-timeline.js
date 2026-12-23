@@ -10,6 +10,9 @@
     var MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug',
         'Sep', 'Oct', 'Nov', 'Dec'];
     var STEPS = [
+        ['second', 1, 1000], ['second', 5, 5000], ['second', 15, 15000],
+        ['second', 30, 30000], ['minute', 1, 60000], ['minute', 5, 300000],
+        ['minute', 15, 900000], ['minute', 30, 1800000],
         ['hour', 1, HOUR], ['hour', 3, 3 * HOUR], ['hour', 6, 6 * HOUR],
         ['hour', 12, 12 * HOUR], ['day', 1, DAY], ['day', 2, 2 * DAY],
         ['week', 1, 7 * DAY], ['week', 2, 14 * DAY],
@@ -59,6 +62,11 @@
         var p = prev == null ? null : new Date(prev);
         var newYear = p === null || p.getUTCFullYear() !== d.getUTCFullYear();
         var dayMonth = d.getUTCDate() + ' ' + MONTHS[d.getUTCMonth()];
+        if (unit === 'minute' || unit === 'second') {
+            var time = pad(d.getUTCHours()) + ':' + pad(d.getUTCMinutes());
+            return { text: unit === 'second' ? time + ':' + pad(d.getUTCSeconds()) : time,
+                major: d.getUTCMinutes() === 0 && d.getUTCSeconds() === 0 };
+        }
         if (unit === 'hour') {
             if (d.getUTCHours() === 0) {
                 return { text: dayMonth, major: true };
@@ -105,7 +113,10 @@
         var d = new Date(from);
         var y = d.getUTCFullYear();
         var t;
-        if (unit === 'hour') {
+        var subhour = unit === 'minute' || unit === 'second';
+        if (subhour) {
+            t = Math.floor(from / s[2]) * s[2];
+        } else if (unit === 'hour') {
             t = Date.UTC(y, d.getUTCMonth(), d.getUTCDate(),
                 Math.floor(d.getUTCHours() / n) * n);
         } else if (unit === 'day') {
@@ -126,7 +137,7 @@
                 out.push({ t: t, text: label.text, major: label.major });
                 prev = t;
             }
-            t = advance(t, unit, n);
+            t = subhour ? t + s[2] : advance(t, unit, n);
         }
         return { unit: unit, ticks: out };
     }
