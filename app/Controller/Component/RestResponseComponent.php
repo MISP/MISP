@@ -828,7 +828,7 @@ class RestResponseComponent extends Component
             $headers["Access-Control-Allow-Headers"] =  "Origin, Content-Type, Authorization, Accept";
             $headers["Access-Control-Allow-Methods"] = "*";
             $headers["Access-Control-Allow-Origin"] = explode(',', Configure::read('Security.cors_origins'));
-            $headers["Access-Control-Expose-Headers"] = ["X-Result-Count", "X-Result-Page-Limit", "X-Result-Offset", "X-Skipped-Elements-Count"];
+            $headers["Access-Control-Expose-Headers"] = ["X-Result-Count", "X-Result-Page-Limit", "X-Result-Offset", "X-Skipped-Elements-Count", "X-MISP-STIX-Warnings", "X-MISP-STIX-Errors"];
         }
         if (Configure::read('Security.disable_browser_cache')) {
             $cakeResponse->disableCache();
@@ -918,6 +918,9 @@ class RestResponseComponent extends Component
     {
         if (!empty($errors)) {
             $data['errors'] = $errors;
+        }
+        if ($data instanceof StixExportFile) {
+            $headers += $data->conversionHeaders();
         }
         return $this->prepareResponse($data, 200, $format, $raw, $download, $headers);
     }
