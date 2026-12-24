@@ -5496,10 +5496,20 @@ class EventsController extends AppController
                             throw new Exception("Could not move uploaded STIX file.");
                         }
                         $originalFile = $options['original_file'] ? $this->data['Event']['stix']['name'] : '';
-                        $result = $this->__uploadStix($filePath, $stix_version, $originalFile, $options);
+                        $conversion = [];
+                        $result = $this->__uploadStix($filePath, $stix_version, $originalFile, $options, $conversion);
                     }
                     if (is_numeric($result)) {
-                        $this->Flash->success(__('STIX document imported.'));
+                        if ($conversion) {
+                            $this->Flash->set(__('STIX document imported with conversion issues.'), [
+                                'key' => 'stix_import_' . (int)$result,
+                                'element' => 'stix_import',
+                                'params' => $conversion,
+                                'clear' => true,
+                            ]);
+                        } else {
+                            $this->Flash->success(__('STIX document imported.'));
+                        }
                         $this->redirect(array('action' => 'view', $result));
                     } else {
                         $this->Flash->error(__('Could not import STIX document: %s', $result));
