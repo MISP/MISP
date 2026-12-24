@@ -721,7 +721,7 @@ class SharingGroupsController extends AppController
         $sg = $this->__initialiseSGQuickEdit($sg_id, $this->request->data);
         $org = $this->__initialiseSGQuickEditObject($object_id, $this->request->data, $type = 'org');
         if (empty($org)) {
-            throw new MethodNotAllowedException('Invalid organisation.');
+            throw new NotFoundException('Invalid organisation.');
         }
         if (isset($this->request->data['extend'])) {
             $extend = $this->request->data['extend'];
@@ -754,7 +754,7 @@ class SharingGroupsController extends AppController
         $sg = $this->__initialiseSGQuickEdit($sg_id, $this->request->data);
         $org = $this->__initialiseSGQuickEditObject($object_id, $this->request->data, $type = 'org');
         if (empty($org)) {
-            throw new MethodNotAllowedException('Invalid organisation.');
+            throw new NotFoundException('Invalid organisation.');
         }
         $removeOrg = false;
         if (!empty($sg['SharingGroupOrg'])) {
@@ -777,7 +777,7 @@ class SharingGroupsController extends AppController
         $sg = $this->__initialiseSGQuickEdit($sg_id, $this->request->data);
         $server = $this->__initialiseSGQuickEditObject($object_id, $this->request->data, $type = 'server');
         if (empty($server)) {
-            throw new MethodNotAllowedException('Invalid Server.');
+            throw new NotFoundException('Invalid server.');
         }
         if (isset($this->request->data['all'])) {
             $all = $this->request->data['all'];
@@ -813,7 +813,7 @@ class SharingGroupsController extends AppController
         $sg = $this->__initialiseSGQuickEdit($sg_id, $this->request->data);
         $server = $this->__initialiseSGQuickEditObject($object_id, $this->request->data, $type = 'server');
         if (empty($server)) {
-            throw new MethodNotAllowedException('Invalid Server.');
+            throw new NotFoundException('Invalid server.');
         }
         $removeServer = false;
         if (!empty($sg['SharingGroupServer'])) {
