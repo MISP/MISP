@@ -31,6 +31,7 @@ class StixImportOptionsTest extends TestCase
 
     private const DEFAULTS = [
         'publish' => false,
+        'strict' => false,
         'distribution' => 1,
         'sharing_group_id' => null,
         'original_file' => true,
@@ -435,6 +436,21 @@ class StixImportOptionsTest extends TestCase
         $this->assertSame(3, $options['cluster_distribution']);
     }
 
+    public function testStrictConversionIsOptIn(): void
+    {
+        $this->assertFalse($this->envelope([])['strict']);
+        $this->assertTrue($this->envelope(['strict' => true])['strict']);
+        $this->assertTrue($this->restOptions(['strict' => '1'])['strict']);
+        $this->assertTrue($this->importOptions()->fromForm(['strict' => 'true'])['strict']);
+        $options = $this->restEnvelope(
+            ['stix' => self::BUNDLE, 'strict' => true], [], ['strict' => '0']
+        )[1];
+        $this->assertFalse($options['strict']);
+        $this->assertRejected(function () {
+            $this->envelope(['strict' => 'sometimes']);
+        }, 'strict');
+    }
+
     public function testUnknownKeysAreIgnored()
     {
         $data = [
@@ -469,6 +485,7 @@ class StixImportOptionsTest extends TestCase
 
         $this->assertSame([
             'publish' => true,
+            'strict' => false,
             'distribution' => 4,
             'sharing_group_id' => 7,
             'original_file' => false,

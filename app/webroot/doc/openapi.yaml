@@ -2919,6 +2919,8 @@ paths:
           $ref: "#/components/responses/StixImportResponse"
         "400":
           $ref: "#/components/responses/StixImportBadRequestResponse"
+        "422":
+          $ref: "#/components/responses/StixStrictImportResponse"
         "403":
           $ref: "#/components/responses/UnauthorizedApiErrorResponse"
         default:
@@ -2950,6 +2952,8 @@ paths:
           $ref: "#/components/responses/StixImportResponse"
         "400":
           $ref: "#/components/responses/StixImportBadRequestResponse"
+        "422":
+          $ref: "#/components/responses/StixStrictImportResponse"
         "403":
           $ref: "#/components/responses/UnauthorizedApiErrorResponse"
         default:
@@ -6100,6 +6104,12 @@ components:
         Import options of a STIX upload. Booleans accept `true`, `false`, `1`
         and `0`, also as strings; integers accept numeric strings.
       properties:
+        strict:
+          type: boolean
+          default: false
+          description: >
+            Reject converter warnings and recoverable errors before saving
+            any event or galaxy. This does not roll back later save failures.
         distribution:
           type: integer
           enum: [0, 1, 2, 3, 4]
@@ -13995,6 +14005,22 @@ components:
                     items:
                       type: string
                       maxLength: 384
+
+    StixStrictImportResponse:
+      description: "Strict conversion rejected the document before saving."
+      content:
+        application/json:
+          schema:
+            type: object
+            required: [saved, message, stix_conversion]
+            properties:
+              saved:
+                type: boolean
+                enum: [false]
+              message:
+                type: string
+              stix_conversion:
+                $ref: "#/components/responses/StixImportResponse/content/application~1json/schema/properties/stix_conversion"
 
     StixImportBadRequestResponse:
       description: "Invalid import option, or empty STIX document"

@@ -236,6 +236,16 @@ $submitRow = function ($label, $icon = 'fas fa-file-import') {
             </label>
         </div>
         <div class="form-check">
+            <?= $this->Form->checkbox('strict', [
+                'class' => 'form-check-input',
+                'id' => $p . 'Strict',
+                'hiddenField' => true,
+            ]) ?>
+            <label class="form-check-label" for="<?= $p ?>Strict">
+                <?= __('Stop before saving if the STIX converter reports warnings or errors') ?>
+            </label>
+        </div>
+        <div class="form-check">
             <?= $this->Form->checkbox('original_file', [
                 'class' => 'form-check-input',
                 'id' => $p . 'OriginalFile',
