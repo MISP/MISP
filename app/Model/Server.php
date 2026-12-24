@@ -3186,7 +3186,11 @@ class Server extends AppModel
         if ($safeConfigChanges) {
             $previous_file_perm = substr(sprintf('%o', fileperms($configFilePath)), -4);
             try {
-                $tmpFile = FileAccessTool::writeToTempFile($settingsString);
+                // Next to the config file, so that rename() stays on one file system: across file systems it
+                // copies the file and can fail to keep its owner and group, for example on NFS or AWS EFS (#11418).
+                // If that directory is not writable, MISP.tmpdir as before.
+                $configDir = dirname($configFilePath);
+                $tmpFile = FileAccessTool::writeToTempFile($settingsString, is_writable($configDir) ? $configDir : null);
             } catch (Exception $e) {
                 $this->logException('Could not create temp config file.', $e);
                 $this->loadLog()->createLogEntry('SYSTEM', 'error', 'Server', 0, 'Error: Could not create temp config file.');
