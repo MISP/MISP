@@ -13979,6 +13979,19 @@ components:
                 type: object
                 required: [counts, warnings]
                 properties:
+                  galaxy_import:
+                    type: object
+                    description: >
+                      Cluster capture issues across event and attribute placements.
+                      Repeated placements count separately. A saved cluster can
+                      still report a relation error.
+                    properties:
+                      failed:
+                        type: integer
+                      ignored:
+                        type: integer
+                      reported_errors:
+                        type: integer
                   counts:
                     type: object
                     required: [warnings, errors]

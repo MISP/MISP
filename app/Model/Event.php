@@ -5,6 +5,7 @@ App::uses('AttachmentTool', 'Tools');
 App::uses('DistributionLevel', 'Tools');
 App::uses('TmpFileTool', 'Tools');
 App::uses('LegacyStixIngest', 'Tools');
+App::uses('StixGalaxyImport', 'Tools');
 App::uses('SendEmailTemplate', 'Tools');
 App::uses('ProcessTool', 'Tools');
 App::uses('ValueConditionRewriter', 'Tools');
@@ -11103,21 +11104,23 @@ class Event extends AppModel
                 if (!isset($this->GalaxyCluster)) {
                     $this->GalaxyCluster = ClassRegistry::init('GalaxyCluster');
                 }
-                $this->__handleGalaxiesAndClusters($user, $data['Event']);
+                $galaxyImport = new StixGalaxyImport();
+                $this->__handleGalaxiesAndClusters($user, $data['Event'], $galaxyImport);
                 if (!empty($data['Event']['Attribute'])) {
                     foreach ($data['Event']['Attribute'] as &$attribute) {
-                        $this->__handleGalaxiesAndClusters($user, $attribute);
+                        $this->__handleGalaxiesAndClusters($user, $attribute, $galaxyImport);
                     }
                 }
                 if (!empty($data['Event']['Object'])) {
                     foreach ($data['Event']['Object'] as &$misp_object) {
                         if (!empty($misp_object['Attribute'])) {
                             foreach ($misp_object['Attribute'] as &$attribute) {
-                                $this->__handleGalaxiesAndClusters($user, $attribute);
+                                $this->__handleGalaxiesAndClusters($user, $attribute, $galaxyImport);
                             }
                         }
                     }
                 }
+                $galaxyImport->addTo($conversion);
             }
             $existingEvent = $this->find('first', ['conditions' => ['Event.uuid' => $data['Event']['uuid']], 'recursive' => -1]);
             if (!empty($existingEvent)) {
@@ -11242,10 +11245,11 @@ class Event extends AppModel
         return $decoded;
     }
 
-    private function __handleGalaxiesAndClusters($user, &$data)
+    private function __handleGalaxiesAndClusters($user, &$data, StixGalaxyImport $galaxyImport)
     {
         if (!empty($data['Galaxy'])) {
-            $tag_names = $this->GalaxyCluster->convertGalaxyClustersToTags($user, $data['Galaxy']);
+            $tag_names = $this->GalaxyCluster->convertGalaxyClustersToTags($user, $data['Galaxy'], $result);
+            $galaxyImport->record($result);
             if (empty($data['Tag'])) {
                 $data['Tag'] = [];
             }
