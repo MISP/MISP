@@ -4,6 +4,8 @@ App::uses('Folder', 'Utility');
 App::uses('File', 'Utility');
 App::uses('AttachmentTool', 'Tools');
 App::uses('GalaxyColour', 'Tools');
+App::uses('AttributeAsyncLookupTool', 'Tools');
+App::uses('RedisTool', 'Tools');
 
 /**
  * @property MispAttribute $Attribute
@@ -4709,6 +4711,212 @@ class AttributesController extends AppController
         }
         
         return $this->RestResponse->viewData($results, $this->response->type());
+    }
+
+    /**
+     * Queue an asynchronous lookup of a list of IOC values. Results follow
+     * the owner's current attributes/restSearch visibility.
+     */
+    public function asyncLookup()
+    {
+        $error = $this->__asyncLookupRefusal(['post']);
+        if ($error) {
+            return $error;
+        }
+        $limits = AttributeAsyncLookupTool::limits();
+        if (strlen((string)$this->request->input()) > $limits['max_bytes']) {
+            return $this->__asyncLookupResponse(['message' => __(
+                'The request body exceeds %s bytes.',
+                $limits['max_bytes']
+            )], 413);
+        }
+        $data = $this->request->data;
+        if (!is_array($data) || !isset($data['value'])
+            || !is_array($data['value']) || !array_is_list($data['value'])
+            || array_diff(array_keys($data), ['value', 'types'])) {
+            return $this->__asyncLookupResponse(['message' => __(
+                'Send a JSON object with a value list and an optional types list.'
+            )], 400);
+        }
+        try {
+            $types = AsyncLookupValueTool::scopeTypes(
+                array_keys($this->MispAttribute->typeDefinitions),
+                $data['types'] ?? null
+            );
+            $status = $this->__asyncLookupTool()->submit($data['value'],
+                $types, isset($data['types']), $this->Auth->user());
+        } catch (InvalidArgumentException $e) {
+            return $this->__asyncLookupResponse(
+                ['message' => $e->getMessage()], 400);
+        } catch (AsyncLookupLimitException $e) {
+            return $this->__asyncLookupResponse(
+                ['message' => $e->getMessage()], 413);
+        } catch (AsyncLookupBusyException $e) {
+            return $this->__asyncLookupResponse(
+                ['message' => $e->getMessage()], 429);
+        } catch (Exception $e) {
+            $this->log('Async lookup submission failed: ' . $e->getMessage());
+            return $this->__asyncLookupResponse(['message' => __(
+                'The lookup could not be queued. Contact your administrator.'
+            )], 503);
+        }
+        return $this->__asyncLookupResponse(
+            $this->__asyncLookupLinks($status), 202);
+    }
+
+    public function asyncLookupStatus($id = null)
+    {
+        $error = $this->__asyncLookupRefusal(['get']);
+        if ($error) {
+            return $error;
+        }
+        return $this->__asyncLookupCall(function ($tool) use ($id) {
+            $status = $tool->poll((string)$id, $this->Auth->user());
+            return $this->__asyncLookupResponse(
+                $this->__asyncLookupLinks($status), 200);
+        });
+    }
+
+    /**
+     * NDJSON result lines from ?offset= (0-based), at most ?limit= per page.
+     * The last page of a finished job ends with an {"end": true, ...} line.
+     */
+    public function asyncLookupResults($id = null)
+    {
+        $error = $this->__asyncLookupRefusal(['get']);
+        if ($error) {
+            return $error;
+        }
+        $offset = $this->request->query('offset') ?? '0';
+        $limit = $this->request->query('limit')
+            ?? (string)AttributeAsyncLookupTool::PAGE_DEFAULT;
+        if (!is_string($offset) || !ctype_digit($offset) || !is_string($limit)
+            || !ctype_digit($limit) || (int)$limit < 1) {
+            return $this->__asyncLookupResponse(['message' => __(
+                'offset and limit must be non-negative integers.'
+            )], 400);
+        }
+        return $this->__asyncLookupCall(
+            function ($tool) use ($id, $offset, $limit) {
+                $page = $tool->results((string)$id, $this->Auth->user(),
+                    (int)$offset, (int)$limit);
+                $body = $page['lines'] ? implode("\n", $page['lines']) . "\n"
+                    : '';
+                $response = $this->__asyncLookupResponse(null, 200, $body, [
+                    'X-Lookup-Status' => $page['status'],
+                    'X-Next-Offset' => (string)$page['next'],
+                ]);
+                $response->type(['ndjson' => 'application/x-ndjson']);
+                $response->type('ndjson');
+                return $response;
+            }
+        );
+    }
+
+    /** Cancel an active job, or discard the results of a finished one. */
+    public function asyncLookupCancel($id = null)
+    {
+        $error = $this->__asyncLookupRefusal(['post', 'delete']);
+        if ($error) {
+            return $error;
+        }
+        return $this->__asyncLookupCall(function ($tool) use ($id) {
+            return $this->__asyncLookupResponse(
+                $tool->cancel((string)$id, $this->Auth->user()), 200);
+        });
+    }
+
+    private function __asyncLookupRefusal(array $methods)
+    {
+        if (!$this->request->is($methods)) {
+            return $this->__asyncLookupResponse(
+                ['message' => __('Method not allowed.')], 405, null,
+                ['Allow' => strtoupper(implode(', ', $methods))]
+            );
+        }
+        if (!$this->_isRest()) {
+            return $this->__asyncLookupResponse(['message' => __(
+                'This endpoint requires a JSON API request.'
+            )], 400);
+        }
+        $refusal = AttributeAsyncLookupTool::refusal(
+            Configure::read('MISP.attribute_async_lookup_enable'),
+            Configure::read('MISP.background_jobs')
+        );
+        if ($refusal) {
+            return $this->__asyncLookupResponse(
+                ['message' => __($refusal[1])], $refusal[0]);
+        }
+        return null;
+    }
+
+    private function __asyncLookupCall(callable $action)
+    {
+        try {
+            return $action($this->__asyncLookupTool());
+        } catch (AsyncLookupNotFoundException $e) {
+            return $this->__asyncLookupResponse(
+                ['message' => __('Lookup job not found.')], 404);
+        } catch (InvalidArgumentException $e) {
+            return $this->__asyncLookupResponse(
+                ['message' => $e->getMessage()], 400);
+        } catch (Exception $e) {
+            $this->log('Async lookup failed: ' . $e->getMessage());
+            return $this->__asyncLookupResponse(['message' => __(
+                'The lookup service is unavailable. Contact your administrator.'
+            )], 503);
+        }
+    }
+
+    private function __asyncLookupTool()
+    {
+        $user = $this->Auth->user();
+        $attribute = $this->MispAttribute;
+        return new AttributeAsyncLookupTool($attribute, RedisTool::init(),
+            null, function ($lookupId) use ($user, $attribute) {
+                /** @var Job $job */
+                $job = ClassRegistry::init('Job');
+                $jobId = $job->createJob($user, Job::WORKER_DEFAULT,
+                    'async_lookup', 'Lookup job ' . $lookupId, 'Job created.');
+                $attribute->getBackgroundJobsTool()->enqueue(
+                    BackgroundJobsTool::DEFAULT_QUEUE,
+                    BackgroundJobsTool::CMD_ADMIN,
+                    ['runAsyncLookupJob', $lookupId, $jobId],
+                    true,
+                    $jobId
+                );
+            });
+    }
+
+    private function __asyncLookupLinks(array $status)
+    {
+        $base = Configure::read('MISP.baseurl') . '/attributes/';
+        return $status + [
+            'status_url' => $base . 'asyncLookupStatus/' . $status['id'],
+            'results_url' => $base . 'asyncLookupResults/' . $status['id'],
+        ];
+    }
+
+    private function __asyncLookupResponse($data, $status, $body = null,
+        array $headers = [])
+    {
+        $response = new CakeResponse([
+            'body' => $body ?? JsonTool::encode($data),
+            'status' => $status,
+            'type' => 'json',
+        ]);
+        if (Configure::read('Security.allow_cors')) {
+            $headers['Access-Control-Allow-Headers']
+                = 'Origin, Content-Type, Authorization, Accept';
+            $headers['Access-Control-Allow-Methods'] = '*';
+            $headers['Access-Control-Allow-Origin']
+                = explode(',', Configure::read('Security.cors_origins'));
+            $headers['Access-Control-Expose-Headers']
+                = ['X-Lookup-Status', 'X-Next-Offset'];
+        }
+        $headers['Cache-Control'] = 'no-store';
+        $response->header($headers + $this->RestResponse->headers);
+        return $response;
     }
 }
 
