@@ -46,6 +46,27 @@ class JSONConverterToolTest extends TestCase
         $this->check($event);
     }
 
+    public function testStixConversionIsResponseMetadata(): void
+    {
+        $report = [
+            'counts' => ['warnings' => 1, 'errors' => 0],
+            'warnings' => ['Unknown "property"'],
+        ];
+        foreach ([1, 101] as $count) {
+            $event = [
+                'Event' => ['id' => 1, 'info' => 'Imported'],
+                'Attribute' => array_fill(0, $count, ['type' => 'text', 'value' => 'test']),
+                'stix_conversion' => $report,
+                'errors' => ['Existing validation errors'],
+            ];
+            $this->check($event);
+            $result = json_decode(JSONConverterTool::convert($event), true);
+            $this->assertSame($report, $result['stix_conversion']);
+            $this->assertArrayNotHasKey('stix_conversion', $result['Event']);
+            $this->assertSame($event['errors'], $result['errors']);
+        }
+    }
+
     private function check(array $event): void
     {
         $json = '';

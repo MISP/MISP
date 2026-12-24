@@ -5466,10 +5466,14 @@ class EventsController extends AppController
                 $filePath = FileAccessTool::writeToTempFile($document);
                 unset($document);
                 $originalFile = $options['original_file'] ? 'uploaded_stix_file.' . ($stix_version == '1' ? 'xml' : 'json') : '';
-                $result = $this->__uploadStix($filePath, $stix_version, $originalFile, $options);
+                $conversion = [];
+                $result = $this->__uploadStix($filePath, $stix_version, $originalFile, $options, $conversion);
                 if (is_numeric($result)) {
                     $event = $this->Event->fetchEvent($this->Auth->user(), array('eventid' => $result));
                     if (!empty($event)) {
+                        if ($conversion) {
+                            $event[0]['stix_conversion'] = $conversion;
+                        }
                         // STIX 1 is posted as XML, yet the reply has always been JSON
                         return $this->__restResponse($event[0], 'json');
                     } else {
@@ -5574,9 +5578,10 @@ class EventsController extends AppController
      * @param string $stixVersion
      * @param string $originalFile Attachment name, empty to skip the attachment
      * @param array $options Import options resolved by StixImportOptions
+     * @param array $conversion Diagnostics for this upload only
      * @return int|string|array Created event id or error
      */
-    private function __uploadStix($filePath, $stixVersion, $originalFile, array $options)
+    private function __uploadStix($filePath, $stixVersion, $originalFile, array $options, array &$conversion = [])
     {
         return $this->Event->upload_stix(
             $this->Auth->user(),
@@ -5590,7 +5595,8 @@ class EventsController extends AppController
             $options['galaxies_as_tags'],
             $options['cluster_distribution'],
             $options['cluster_sharing_group_id'],
-            $options['debug']
+            $options['debug'],
+            $conversion
         );
     }
 

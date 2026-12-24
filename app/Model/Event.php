@@ -11083,15 +11083,17 @@ class Event extends AppModel
      * @param int $clusterDistribution
      * @param int|null $clusterSharingGroupId
      * @param bool $debug
+     * @param array $conversion Diagnostics for this upload only
      * @return int|string|array
      * @throws JsonException
      * @throws InvalidArgumentException
      * @throws Exception
      */
-    public function upload_stix(array $user, $file, $stixVersion, $originalFile, $publish, $distribution, $sharingGroupId, $forceContextualData, $galaxiesAsTags, $clusterDistribution, $clusterSharingGroupId, $debug = false)
+    public function upload_stix(array $user, $file, $stixVersion, $originalFile, $publish, $distribution, $sharingGroupId, $forceContextualData, $galaxiesAsTags, $clusterDistribution, $clusterSharingGroupId, $debug = false, array &$conversion = [])
     {
         $decoded = $this->convertStixToMisp($stixVersion, $file, $distribution, $sharingGroupId, $forceContextualData, $galaxiesAsTags, $clusterDistribution, $clusterSharingGroupId, $user['Organisation']['uuid'], $debug);
 
+        $conversion = $decoded['stix_conversion'] ?? [];
         if (!empty($decoded['success'])) {
             $data = JsonTool::decodeArray($decoded['converted']);
             if (empty($data['Event'])) {
