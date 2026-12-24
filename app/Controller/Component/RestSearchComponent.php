@@ -4,6 +4,15 @@ App::uses('Component', 'Controller');
 
 class RestSearchComponent extends Component
 {
+    /** Response bodies retain their existing exporter-specific structure. */
+    public function getCursorHeaders(array $pagination)
+    {
+        return [
+            'X-Next-Cursor' => (string) $pagination['next_cursor'],
+            'X-Has-More' => $pagination['has_more'] ? 'true' : 'false',
+        ];
+    }
+
     //This array determines the order for ordered_url_params, as a result it is not advised to remove or change existing values
     public $paramArray = array(
         'Attribute' => [
@@ -76,7 +85,8 @@ class RestSearchComponent extends Component
             'ttl',
             'hash_type',
             'escape_formulas_literal',
-            'exclude_crafted'
+            'exclude_crafted',
+            'after_id'
         ],
         'Event' => [
             'returnFormat',
