@@ -1,6 +1,7 @@
 <?php
 App::uses('JSONConverterTool', 'Tools');
 App::uses('TmpFileTool', 'Tools');
+App::uses('StixExportFile', 'Tools');
 App::uses('JsonTool', 'Tools');
 App::uses('ProcessTool', 'Tools');
 
@@ -104,7 +105,7 @@ abstract class StixExport
         }
         $this->__delete_temporary_files();
         $framing = $this->getFraming();
-        $this->stixFile = new TmpFileTool();
+        $this->stixFile = new StixExportFile($decoded['stix_conversion'] ?? []);
         $this->stixFile->write($framing['header']);
         $separator = $framing['separator'];
         if (!empty($decoded['filenames'])) {

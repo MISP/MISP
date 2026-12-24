@@ -73,7 +73,11 @@ def _process_misp_files(
             _handle_messages('Errors', parser.errors)
         if debug and parser.warnings:
             _handle_messages('Warnings', parser.warnings)
-        print(json.dumps({'success': 1}))
+        result = {'success': 1}
+        counts = parser.diagnostics()['counts']
+        if counts['warnings'] or counts['errors']:
+            result['stix_conversion'] = counts
+        print(json.dumps(result))
     except Exception as e:
         error = type(e).__name__ + ': ' + e.__str__()
         print(json.dumps({'error': error}))

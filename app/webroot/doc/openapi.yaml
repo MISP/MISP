@@ -11480,6 +11480,10 @@ components:
     AttributesRestSearchResponse:
       description: "Rest search attributes response"
       headers:
+        X-MISP-STIX-Warnings:
+          $ref: "#/components/headers/X-MISP-STIX-Warnings"
+        X-MISP-STIX-Errors:
+          $ref: "#/components/headers/X-MISP-STIX-Errors"
         X-Result-Count:
           $ref: "#/components/headers/X-Result-Count"
         X-Result-Offset:
@@ -11741,6 +11745,10 @@ components:
     EventsRestSearchResponse:
       description: "Rest search events response"
       headers:
+        X-MISP-STIX-Warnings:
+          $ref: "#/components/headers/X-MISP-STIX-Warnings"
+        X-MISP-STIX-Errors:
+          $ref: "#/components/headers/X-MISP-STIX-Errors"
         X-Result-Count:
           $ref: "#/components/headers/X-Result-Count"
         X-Result-Offset:
@@ -13434,6 +13442,10 @@ components:
     ObjectsRestSearchResponse:
       description: "Rest search objects response"
       headers:
+        X-MISP-STIX-Warnings:
+          $ref: "#/components/headers/X-MISP-STIX-Warnings"
+        X-MISP-STIX-Errors:
+          $ref: "#/components/headers/X-MISP-STIX-Errors"
         X-Result-Count:
           $ref: "#/components/headers/X-Result-Count"
         X-Result-Offset:
@@ -14037,6 +14049,18 @@ components:
                 $ref: "#/components/schemas/ModelId"
 
   headers:
+    X-MISP-STIX-Warnings:
+      description: Distinct converter warnings summed across recording identifiers. Present only for STIX exports with warnings.
+      schema:
+        type: integer
+        minimum: 1
+
+    X-MISP-STIX-Errors:
+      description: Recoverable converter error occurrences. Present only for STIX exports with errors. Some content may be missing.
+      schema:
+        type: integer
+        minimum: 1
+
     X-Result-Count:
       description: Result set count
       schema:

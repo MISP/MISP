@@ -81,7 +81,9 @@ class StixExport:
                     with open(filename, 'at', encoding='utf-8') as f:
                         f.write(globals()[f'write_{feature}_footer']())
                 results['filenames'] = tuple(self._output_files.values())
-            errors = self._parser.errors
+            counts = self._parser.diagnostics()['counts']
+            if counts['warnings'] or counts['errors']:
+                results['stix_conversion'] = counts
             if self._parser.errors:
                 self._handle_errors()
             print(json.dumps(results))
