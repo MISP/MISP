@@ -1,5 +1,5 @@
 <?php
-require_once __DIR__ . '/TranslationStubs.php';
+require_once __DIR__ . '/ViewTemplateHarness.php';
 require_once __DIR__ . '/../Lib/Tools/StixGalaxyImport.php';
 
 use PHPUnit\Framework\TestCase;
@@ -30,6 +30,21 @@ class StixGalaxyImportTest extends TestCase
         $this->assertCount(10, $report['warnings']);
         $this->assertStringContainsString('Galaxy cluster', $report['warnings'][0]);
         $this->assertStringNotContainsString('private', json_encode($report));
+    }
+
+    public function testGalaxyOnlyWarningAppearsInBrowserNotice(): void
+    {
+        $summary = new StixGalaxyImport();
+        $summary->record(['failed' => 1, 'ignored' => 2, 'errors' => ['private']]);
+        $report = [];
+        $summary->addTo($report);
+        $html = (new ViewTemplateHarness())->render('Elements/Flash/stix_import.ctp', [
+            'message' => 'Imported',
+            'params' => $report,
+        ]);
+        $this->assertStringContainsString('Warnings: 1', $html);
+        $this->assertStringContainsString('Galaxy cluster import attempts failed: 1. Ignored: 2.', $html);
+        $this->assertStringNotContainsString('private', $html);
     }
 
     public function testRelationErrorAloneTriggersWarning(): void
