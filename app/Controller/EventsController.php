@@ -5468,6 +5468,12 @@ class EventsController extends AppController
                 $originalFile = $options['original_file'] ? 'uploaded_stix_file.' . ($stix_version == '1' ? 'xml' : 'json') : '';
                 $conversion = [];
                 $result = $this->__uploadStix($filePath, $stix_version, $originalFile, $options, $conversion);
+                if (isset($result['stix_conversion'])) {
+                    $response = $this->RestResponse->viewData($result, 'json');
+                    $response->httpCodes([422 => 'Unprocessable Entity']);
+                    $response->statusCode(422);
+                    return $response;
+                }
                 if (is_numeric($result)) {
                     $event = $this->Event->fetchEvent($this->Auth->user(), array('eventid' => $result));
                     if (!empty($event)) {
@@ -5502,6 +5508,9 @@ class EventsController extends AppController
                         $this->Flash->success(__('STIX document imported.'));
                         $this->redirect(array('action' => 'view', $result));
                     } else {
+                        if (isset($result['stix_conversion'])) {
+                            $result = $result['message'];
+                        }
                         $this->Flash->error(__('Could not import STIX document: %s', $result));
                     }
                 } else {
@@ -5596,7 +5605,8 @@ class EventsController extends AppController
             $options['cluster_distribution'],
             $options['cluster_sharing_group_id'],
             $options['debug'],
-            $conversion
+            $conversion,
+            $options['strict']
         );
     }
 

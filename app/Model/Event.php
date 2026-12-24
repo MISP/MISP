@@ -11084,17 +11084,29 @@ class Event extends AppModel
      * @param int|null $clusterSharingGroupId
      * @param bool $debug
      * @param array $conversion Diagnostics for this upload only
+     * @param bool $strict Reject conversion issues before any database writes
      * @return int|string|array
      * @throws JsonException
      * @throws InvalidArgumentException
      * @throws Exception
      */
-    public function upload_stix(array $user, $file, $stixVersion, $originalFile, $publish, $distribution, $sharingGroupId, $forceContextualData, $galaxiesAsTags, $clusterDistribution, $clusterSharingGroupId, $debug = false, array &$conversion = [])
+    public function upload_stix(array $user, $file, $stixVersion, $originalFile, $publish, $distribution, $sharingGroupId, $forceContextualData, $galaxiesAsTags, $clusterDistribution, $clusterSharingGroupId, $debug = false, array &$conversion = [], $strict = false)
     {
         $decoded = $this->convertStixToMisp($stixVersion, $file, $distribution, $sharingGroupId, $forceContextualData, $galaxiesAsTags, $clusterDistribution, $clusterSharingGroupId, $user['Organisation']['uuid'], $debug);
 
         $conversion = $decoded['stix_conversion'] ?? [];
         if (!empty($decoded['success'])) {
+            // Galaxy capture below can write even before the event is saved.
+            if ($strict && $conversion) {
+                return [
+                    'saved' => false,
+                    'message' => __('Strict STIX import stopped before saving. Warnings: %s. Conversion errors: %s.',
+                        $conversion['counts']['warnings'],
+                        $conversion['counts']['errors']
+                    ),
+                    'stix_conversion' => $conversion,
+                ];
+            }
             $data = JsonTool::decodeArray($decoded['converted']);
             if (empty($data['Event'])) {
                 $data = array('Event' => $data);

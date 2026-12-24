@@ -133,6 +133,7 @@ class StixImportOptions
     {
         $options = [
             'publish' => self::readBoolean($params, 'publish', false),
+            'strict' => self::readBoolean($params, 'strict', false),
         ];
         [$options['distribution'], $options['sharing_group_id']] =
             $this->readDistribution($params, false);
