@@ -2816,9 +2816,10 @@ class GalaxyCluster extends AppModel
      *
      * @param array $user
      * @param array $galaxies
+     * @param array|null $result Capture counts and errors
      * @return array The tag names extracted from galaxy clusters
      */
-    public function convertGalaxyClustersToTags($user, $galaxies)
+    public function convertGalaxyClustersToTags($user, $galaxies, ?array &$result = null)
     {
         $galaxyClusters = [];
         $tag_names = [];
@@ -2834,7 +2835,7 @@ class GalaxyCluster extends AppModel
                 $tag_names[] = !empty($cluster['tag_name']) ? $cluster['tag_name'] : 'misp-galaxy:' . $cluster['type'] . '="' . $cluster['uuid'] . '"';
             }
         }
-        $this->Galaxy->importGalaxyAndClusters($user, $galaxyClusters);
+        $result = $this->Galaxy->importGalaxyAndClusters($user, $galaxyClusters);
         return $tag_names;
     }
 }
