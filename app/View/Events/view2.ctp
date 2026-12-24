@@ -69,6 +69,8 @@
         'css' => $viewCss,
     ]);
 
+    echo $this->Flash->render('stix_import_' . (int)$event['Event']['id']);
+
     // Extended / extending view: say so, and carry the mode into every lazy
     // tab so a tab load never drops back to the atomic view.
     echo $this->element('Events/View/extension_banner');
