@@ -2916,7 +2916,7 @@ paths:
         $ref: "#/components/requestBodies/UploadStix1Request"
       responses:
         "200":
-          $ref: "#/components/responses/ExtendedEventResponse"
+          $ref: "#/components/responses/StixImportResponse"
         "400":
           $ref: "#/components/responses/StixImportBadRequestResponse"
         "403":
@@ -2947,7 +2947,7 @@ paths:
         $ref: "#/components/requestBodies/UploadStix2Request"
       responses:
         "200":
-          $ref: "#/components/responses/ExtendedEventResponse"
+          $ref: "#/components/responses/StixImportResponse"
         "400":
           $ref: "#/components/responses/StixImportBadRequestResponse"
         "403":
@@ -13963,6 +13963,38 @@ components:
         application/json:
           schema:
             $ref: "#/components/schemas/UnauthorizedApiError"
+
+    StixImportResponse:
+      description: >
+        Saved event. If conversion reported warnings or recoverable errors,
+        stix_conversion accompanies the event in this response only.
+      content:
+        application/json:
+          schema:
+            type: object
+            properties:
+              Event:
+                $ref: "#/components/schemas/ExtendedEvent"
+              stix_conversion:
+                type: object
+                required: [counts, warnings]
+                properties:
+                  counts:
+                    type: object
+                    required: [warnings, errors]
+                    properties:
+                      warnings:
+                        type: integer
+                        description: "Distinct warnings before truncation"
+                      errors:
+                        type: integer
+                        description: "Recoverable converter errors"
+                  warnings:
+                    type: array
+                    maxItems: 10
+                    items:
+                      type: string
+                      maxLength: 384
 
     StixImportBadRequestResponse:
       description: "Invalid import option, or empty STIX document"

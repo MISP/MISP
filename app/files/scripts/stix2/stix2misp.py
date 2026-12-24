@@ -39,6 +39,8 @@ for module_name, dir_path in MODULE_TO_DIRECTORY.items():
     except ImportError:
         sys.path.insert(_CURRENT_PATH_IDX, str(_CURRENT_PATH / dir_path))
         _CURRENT_PATH_IDX += 1
+sys.path.insert(0, str(_CURRENT_PATH))
+from stix_import_diagnostics import import_result  # noqa
 from misp_stix_converter import (
     ExternalSTIX2toMISPParser, InternalSTIX2toMISPParser, MISP_org_uuid)
 from misp_stix_converter.tools import is_stix2_from_misp, load_stix2_file
@@ -123,14 +125,7 @@ def _process_stix_file(args: argparse.Namespace):
         parser.parse_stix_bundle(single_event=True, **arguments)
         with open(f'{args.input}.out', 'wt', encoding='utf-8') as f:
             f.write(parser.misp_event.to_json())
-        print(
-            json.dumps(
-                {
-                    'success': 1,
-                    'stix_version': stix_version
-                }
-            )
-        )
+        print(json.dumps(import_result(parser, stix_version)))
         if args.debug:
             for feature in ('errors', 'warnings'):
                 if getattr(parser, feature):

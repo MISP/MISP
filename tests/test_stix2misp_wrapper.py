@@ -9,6 +9,7 @@ Runs against whatever misp-stix the interpreter running the tests can import,
 exactly as the real call does.
 """
 
+import importlib.util
 import json
 import os
 import subprocess
@@ -73,6 +74,52 @@ class Stix2ImportWrapperContract(unittest.TestCase):
         returncode, payload = run_import(path)
         self.assertEqual(returncode, 0, payload)
         self.assertEqual(payload.get('stix_version'), expected)
+        self.assertNotIn('stix_conversion', payload)
+
+    def test_duplicate_warning_is_separate_from_saved_event(self):
+        path = self.dir / 'duplicate.json'
+        tool = {
+            'type': 'tool', 'name': 'Example', 'spec_version': '2.1',
+            'id': 'tool--5b2ea4b4-8d8a-4a1d-8b4e-0c1b0d5a6f04',
+            'created': '2026-01-01T00:00:00.000Z',
+            'modified': '2026-01-01T00:00:00.000Z'
+        }
+        path.write_text(json.dumps({
+            'type': 'bundle',
+            'id': 'bundle--5b2ea4b4-8d8a-4a1d-8b4e-0c1b0d5a6f03',
+            'objects': [tool, tool]
+        }))
+        code, result = run_import(path)
+        self.assertEqual(code, 0)
+        report = result['stix_conversion']
+        self.assertEqual(report['counts'], {'warnings': 1, 'errors': 0})
+        self.assertIn(tool['id'], report['warnings'][0])
+        event = json.loads(Path(f'{path}.out').read_text())
+        self.assertNotIn('stix_conversion', event)
+        self.assertNotIn('stix_conversion', event.get('Event', {}))
+
+    def test_summary_bounds_messages_and_omits_internal_errors(self):
+        spec = importlib.util.spec_from_file_location(
+            'stix_import_diagnostics',
+            SCRIPT.parents[1] / 'stix_import_diagnostics.py'
+        )
+        module = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(module)
+
+        class Parser:
+            warnings = {'bundle': [str(i) + 'x' * 400 for i in range(12)]}
+
+            def diagnostics(self):
+                return {
+                    'counts': {'warnings': 12, 'errors': 1},
+                    'errors': {'bundle': ['internal details']}
+                }
+
+        report = module.import_result(Parser(), '2.1')['stix_conversion']
+        self.assertEqual(report['counts'], {'warnings': 12, 'errors': 1})
+        self.assertEqual(len(report['warnings']), 10)
+        self.assertEqual(len(report['warnings'][0]), 384)
+        self.assertNotIn('internal details', json.dumps(report))
 
     def test_stix20_bundle_is_reported_as_stix20(self):
         self.assert_stix_version(
