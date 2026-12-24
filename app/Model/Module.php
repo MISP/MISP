@@ -173,7 +173,7 @@ class Module extends AppModel
 
     public function validateIPField($value)
     {
-        if (!filter_var($value, FILTER_VALIDATE_IP) === false) {
+        if (filter_var($value, FILTER_VALIDATE_IP) === false) {
             return 'Value is not a valid IP.';
         }
         return true;
