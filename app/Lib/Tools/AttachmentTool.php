@@ -11,6 +11,10 @@ class AttachmentTool
     // GD allocates 4 bytes per pixel outside memory_limit
     const MAX_IMAGE_PIXELS = 50000000;
 
+    const IMAGE_DIR = APP . 'files/img';
+    const IMAGE_SYNC_FILE = APP . 'tmp/s3_image_sync';
+    const IMAGE_SYNC_INTERVAL = 300; // seconds
+
     /** @var AWSS3Client */
     private $s3client;
 
@@ -362,6 +366,69 @@ class AttachmentTool
         }
 
         return true;
+    }
+
+    /**
+     * Keep a copy of an organisation or instance logo in S3, the local file is just a cache then.
+     *
+     * @param string $path Path of the logo in IMAGE_DIR
+     * @param string $data
+     * @throws Exception
+     */
+    public function saveImageToS3($path, $data)
+    {
+        if ($this->attachmentDirIsS3()) {
+            $this->loadS3Client()->upload($this->imageKey($path), $data);
+        }
+    }
+
+    /**
+     * @param string $path Path of the logo in IMAGE_DIR
+     * @throws Exception
+     */
+    public function deleteImageFromS3($path)
+    {
+        if ($this->attachmentDirIsS3()) {
+            $this->loadS3Client()->delete($this->imageKey($path));
+        }
+    }
+
+    /**
+     * Download logos that are missing or outdated on this server from S3.
+     *
+     * @throws Exception
+     */
+    public function syncImagesFromS3()
+    {
+        if (!$this->attachmentDirIsS3() || (int)@filemtime(self::IMAGE_SYNC_FILE) > time() - self::IMAGE_SYNC_INTERVAL) {
+            return;
+        }
+        // Touch first, so an unreachable S3 does not slow down every request
+        touch(self::IMAGE_SYNC_FILE);
+        clearstatcache(true, self::IMAGE_SYNC_FILE);
+
+        $s3 = $this->loadS3Client();
+        foreach (['orgs', 'custom'] as $type) {
+            foreach ($s3->listDirectory('img/' . $type . '/') as $key => $lastModified) {
+                $filename = basename($key);
+                if ($key !== "img/$type/$filename" || !preg_match('/\.(png|svg)$/', $filename)) {
+                    continue;
+                }
+                $path = self::IMAGE_DIR . DS . $type . DS . $filename;
+                if (!file_exists($path) || filemtime($path) < $lastModified) {
+                    FileAccessTool::writeToFile($path, (string)$s3->download($key), true);
+                }
+            }
+        }
+    }
+
+    /**
+     * @param string $path
+     * @return string
+     */
+    private function imageKey($path)
+    {
+        return 'img/' . basename(dirname($path)) . '/' . basename($path);
     }
 
     /**

@@ -135,6 +135,26 @@ class AWSS3Client
         ]);
     }
 
+    /**
+     * @param string $prefix
+     * @return array Last modification timestamps indexed by key
+     */
+    public function listDirectory($prefix)
+    {
+        $pages = $this->__client->getPaginator('ListObjectsV2', [
+            'Bucket' => $this->__settings['bucket_name'],
+            'Prefix' => $prefix
+        ]);
+
+        $objects = [];
+        foreach ($pages as $page) {
+            foreach ($page['Contents'] ?? [] as $object) {
+                $objects[$object['Key']] = $object['LastModified']->getTimestamp();
+            }
+        }
+        return $objects;
+    }
+
     public function deleteDirectory($prefix) {
         $keys = $this->__client->listObjectsV2([
             'Bucket' => $this->__settings['bucket_name'],
