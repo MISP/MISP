@@ -91,6 +91,7 @@ class ObjectsController extends AppController
         $this->set('cur_object_tmp_uuid', $curObjectTmpUuid);
         $this->Session->write('object_being_created', array(
             'cur_object_tmp_uuid' => $curObjectTmpUuid,
+            'object_id' => $object_id,
             'data' => $this->request->data
         ));
 
@@ -328,6 +329,12 @@ class ObjectsController extends AppController
             }
             $this->set('templateList', empty($template) ? $this->__templatePickerList() : []);
             $seed = $this->request->data;
+            $revision = $this->__revisionFromSession();
+            if (!empty($revision)) {
+                // The attributes only seed the template: their row numbers can differ from the ones posted
+                $seed = $revision['data'];
+                $this->request->data = ['Object' => $seed['Object']];
+            }
             if (!empty($template) && !empty($groupIds)) {
                 $group = $this->__groupSeed($eventId, $template, $groupIds);
                 // A rejected save re-renders what was posted, not the selection.
@@ -351,6 +358,27 @@ class ObjectsController extends AppController
             $this->set('action', 'add');
             $this->set('template', $template);
         }
+    }
+
+    /**
+     * The object last sent to revise_object, if the URL names that revision. Only for pre-filling the form.
+     *
+     * @return array
+     */
+    private function __revisionFromSession()
+    {
+        if ($this->request->is('post') || $this->request->is('put') || empty($this->params['named']['cur_object_tmp_uuid'])) {
+            return [];
+        }
+        $revision = $this->Session->read('object_being_created');
+        if (empty($revision)) {
+            return [];
+        }
+        if ($this->params['named']['cur_object_tmp_uuid'] != $revision['cur_object_tmp_uuid']) { // ensure that the passed session data is for the correct object
+            $this->Session->delete('object_being_created');
+            return [];
+        }
+        return $revision;
     }
 
     /**
@@ -753,18 +781,14 @@ class ObjectsController extends AppController
             $this->set('updateable_attribute', $templateData['updateable_attribute']);
             $this->set('not_updateable_attribute', $templateData['not_updateable_attribute']);
             $this->set('original_template_unknown', $templateData['original_template_unknown']);
-            // The revision only pre-fills the form: a save must diff against the stored object alone
-            if (!$this->request->is('post') && !$this->request->is('put') && !empty($this->Session->read('object_being_created')) && !empty($this->params['named']['cur_object_tmp_uuid'])) {
-                $revisedObjectData = $this->Session->read('object_being_created');
-                if ($this->params['named']['cur_object_tmp_uuid'] == $revisedObjectData['cur_object_tmp_uuid']) { // ensure that the passed session data is for the correct object
-                    $revisedObjectData = $revisedObjectData['data'];
-                } else {
-                    $this->Session->delete('object_being_created');
-                    $revisedObjectData = array();
-                }
-            }
-            if (!empty($revisedObjectData)) {
-                $revisedData = $this->MispObject->reviseObject($revisedObjectData, $object, $template);
+            $revision = $this->__revisionFromSession();
+            if (!empty($revision) && $revision['object_id'] == $object['Object']['id']) {
+                // Back from the review of this object: show it as it was submitted
+                $object['Attribute'] = $revision['data']['Attribute'] ?? [];
+                $formFields = ['distribution', 'sharing_group_id', 'comment', 'first_seen', 'last_seen'];
+                $object['Object'] = array_intersect_key($revision['data']['Object'], array_flip($formFields)) + $object['Object'];
+            } elseif (!empty($revision)) {
+                $revisedData = $this->MispObject->reviseObject($revision['data'], $object, $template);
                 $this->set('revised_object', $revisedData['revised_object_both']);
                 $object = $revisedData['object'];
             }

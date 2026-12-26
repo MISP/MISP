@@ -100,7 +100,7 @@ $tableData = [
     </div>
 
     <?= $this->Form->button($action === 'add' ? __('Create new object') : __('Update object'), array('class' => 'btn btn-primary')); ?>
-    <a href="#" style="margin-left:10px;" class="btn btn-inverse" onclick="window.history.back();"><?php echo __('Back to review');?></a>
+    <a href="<?php echo h($url . '/cur_object_tmp_uuid:' . $cur_object_tmp_uuid); ?>" style="margin-left:10px;" class="btn btn-inverse"><?php echo __('Back to review');?></a>
     <a href="<?php echo $baseurl . '/events/view/' . h($event['Event']['id']); ?>" style="margin-left:10px;" class="btn btn-inverse"><?php echo __('Cancel');?></a>
     <?php if (!empty($similar_objects)): ?>
         <h3 style="margin-top: 20px;"><?= __('This event contains similar objects.') ?></h3>

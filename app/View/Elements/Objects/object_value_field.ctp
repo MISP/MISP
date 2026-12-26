@@ -1,10 +1,13 @@
 <div class="object_value_field">
   <?php
     if ($element['type'] === 'malware-sample' || $element['type'] === 'attachment'):
-      if ($action != 'edit'):
+      if ($action != 'edit' || !empty($element['data'])):
         echo $this->Form->file('Attribute.' . $k . '.Attachment', array(
           'class' => 'Attribute_attachment'
         ));
+        if (!empty($element['data'])):
+          echo '<br><span class="red">' . __('Please select this file again: %s', h($element['value'])) . '</span>';
+        endif;
       else:
           if (empty($element['value'])):
               echo $this->Form->file('Attribute.' . $k . '.Attachment', array(
