@@ -159,10 +159,11 @@ class ViewTemplateHarness
      */
     public function render($template, array $vars)
     {
+        $templateFile = self::VIEW . $template; // a view variable can be named template
         extract($vars);
         ob_start();
         try {
-            include self::VIEW . $template;
+            include $templateFile;
         } finally {
             $html = ob_get_clean();
         }
