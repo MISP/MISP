@@ -2,6 +2,7 @@
 App::uses('AppController', 'Controller');
 App::uses('Xml', 'Utility');
 App::uses('AttachmentTool', 'Tools');
+App::uses('FileAccessTool', 'Tools');
 App::uses('JsonTool', 'Tools');
 App::uses('ServerSyncTool', 'Tools');
 App::uses('PullRules', 'Tools');
@@ -2464,6 +2465,7 @@ class ServersController extends AppController
                 $this->Flash->error(__('File not found.', true), 'default', array(), 'error');
                 $this->redirect(array('controller' => 'servers', 'action' => 'serverSettings', 'files'));
             }
+            (new AttachmentTool())->deleteImageFromS3($existingFile->path);
             if ($existingFile->delete()) {
                 $this->Flash->success('File deleted.');
             } else {
@@ -2515,7 +2517,8 @@ class ServersController extends AppController
             $this->redirect(array('controller' => 'servers', 'action' => 'serverSettings', 'files'));
         }
 
-        $result = move_uploaded_file($this->request->data['Server']['file']['tmp_name'], $validItems[$type]['path'] . DS . $filename);
+        (new AttachmentTool())->saveImageToS3($existingFile->path, FileAccessTool::readFromFile($this->request->data['Server']['file']['tmp_name']));
+        $result = move_uploaded_file($this->request->data['Server']['file']['tmp_name'], $existingFile->path);
         if ($result) {
             $this->Flash->success('File uploaded.');
         } else {
