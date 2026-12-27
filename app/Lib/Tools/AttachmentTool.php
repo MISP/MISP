@@ -394,7 +394,7 @@ class AttachmentTool
     }
 
     /**
-     * Download logos that are missing or outdated on this server from S3.
+     * Download logos that are missing on this server or differ from their version in S3.
      *
      * @throws Exception
      */
@@ -415,8 +415,10 @@ class AttachmentTool
                     continue;
                 }
                 $path = self::IMAGE_DIR . DS . $type . DS . $filename;
-                if (!file_exists($path) || filemtime($path) < $lastModified) {
+                // A downloaded logo gets the time of its S3 version, any other time means it is not that version
+                if (!file_exists($path) || filemtime($path) !== $lastModified) {
                     FileAccessTool::writeToFile($path, (string)$s3->download($key), true);
+                    touch($path, $lastModified);
                 }
             }
         }

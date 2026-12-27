@@ -59,6 +59,7 @@ class AttachmentToolImageS3Test extends TestCase
             public $objects = [];
             public $modified = 0;
             public $lists = 0;
+            public $downloads = 0;
 
             public function upload($key, $data)
             {
@@ -72,6 +73,7 @@ class AttachmentToolImageS3Test extends TestCase
 
             public function download($key)
             {
+                $this->downloads++;
                 return $this->objects[$key];
             }
 
@@ -122,19 +124,31 @@ class AttachmentToolImageS3Test extends TestCase
         $this->assertStringEqualsFile($this->path, 'logo');
     }
 
-    public function testOnlyOutdatedLogoIsReplaced()
+    public function testLogoFromTheCodeCheckoutIsReplaced()
     {
-        file_put_contents($this->path, 'local');
-        $this->s3->upload('img/orgs/' . basename($this->path), 'changed');
+        file_put_contents($this->path, 'bundled');
+        $this->s3->upload('img/orgs/' . basename($this->path), 'customised');
+        $this->s3->modified = time() - 3600; // the checkout is newer than the upload
 
+        $this->tool()->syncImagesFromS3();
+        $this->assertStringEqualsFile($this->path, 'customised');
+    }
+
+    public function testOnlyAChangedLogoIsDownloadedAgain()
+    {
+        $this->s3->upload('img/orgs/' . basename($this->path), 'first');
         $this->s3->modified = time() - 3600;
         $this->tool()->syncImagesFromS3();
-        $this->assertStringEqualsFile($this->path, 'local');
-
         $this->expireSync();
-        $this->s3->modified = time() + 3600;
         $this->tool()->syncImagesFromS3();
-        $this->assertStringEqualsFile($this->path, 'changed');
+        $this->assertSame(1, $this->s3->downloads);
+
+        // Changed in the bucket before the first download was finished
+        $this->expireSync();
+        $this->s3->upload('img/orgs/' . basename($this->path), 'second');
+        $this->s3->modified++;
+        $this->tool()->syncImagesFromS3();
+        $this->assertStringEqualsFile($this->path, 'second');
     }
 
     public function testBucketIsNotListedOnEveryRequest()

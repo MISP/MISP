@@ -97,5 +97,6 @@ continue to work.
 
 This includes the organisation and instance logos (img/orgs and img/custom). Logos uploaded
 while S3 is in use are also stored in the bucket, and every MISP server looks for new or
-changed logos in the bucket every 5 minutes. Logos deleted on one server stay in the local
-folder of the other servers.
+changed logos in the bucket every 5 minutes. A logo in the bucket replaces the local one, so
+copy both folders again if logos were changed after the first copy. Logos deleted on one
+server stay in the local folder of the other servers.
