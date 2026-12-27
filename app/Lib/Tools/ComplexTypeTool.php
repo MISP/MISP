@@ -23,6 +23,11 @@ class ComplexTypeTool
             'types' => array('link', 'url')
         ),
         array(
+            'from' => '/\[:\/\/\]/',
+            'to' => '://',
+            'types' => array('link', 'url')
+        ),
+        array(
             'from' => '/\[\@\]|\[at\]/',
             'to' => '@',
             'types' => array('email', 'email-src', 'email-dst')
