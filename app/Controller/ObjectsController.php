@@ -892,8 +892,9 @@ class ObjectsController extends AppController
         } else {
             $enabledRows = array();
             $this->request->data['Object'] = $object['Object'];
+            $attributes = $object['Attribute'];
             foreach ($template['ObjectTemplateElement'] as $k => $element) {
-                foreach ($object['Attribute'] as $attribute) {
+                foreach ($attributes as $i => $attribute) {
                     if ($attribute['object_relation'] === $element['object_relation']) {
                         $enabledRows[] = $k;
                         $this->request->data['Attribute'][$k] = $attribute;
@@ -908,6 +909,8 @@ class ObjectsController extends AppController
                                 }
                             }
                         }
+                        unset($attributes[$i]); // the next row of this relation shows the next attribute
+                        break;
                     }
                 }
             }

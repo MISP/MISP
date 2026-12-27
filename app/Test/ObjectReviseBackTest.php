@@ -235,6 +235,11 @@ class ObjectReviseBackTest extends TestCase
             ['ip', '192.0.2.2', 'second', '1'],
             ['domain', 'changed.example', '', '5'],
         ], self::rows($form->viewVars['template']));
+
+        // The form helper prefers the request data over the defaults from the template
+        $this->assertSame([0, 1, 2], $form->viewVars['enabledRows']);
+        $this->assertSame(['192.0.2.1', '192.0.2.2', 'changed.example'], array_column($form->request->data['Attribute'], 'value'));
+        $this->assertSame(['0', '1', '5'], array_column($form->request->data['Attribute'], 'distribution'));
     }
 
     private function fields(string $template, array $element): array
