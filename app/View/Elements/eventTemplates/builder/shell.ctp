@@ -285,6 +285,7 @@
                     'label' => __('Options'),
                 ]) ?>
                 <div class="row g-2">
+                    <?php if (!empty($isSiteAdmin) || !empty($envelope['misp_default'])): ?>
                     <div class="col-md-6">
                         <?= $this->element('genericElementsBS5/Forms/option_card', [
                             'accent' => 'event',
@@ -298,6 +299,7 @@
                             ],
                         ]) ?>
                     </div>
+                    <?php endif; ?>
                     <div class="col-md-6">
                         <?= $this->element('genericElementsBS5/Forms/option_card', [
                             'accent' => 'event',
