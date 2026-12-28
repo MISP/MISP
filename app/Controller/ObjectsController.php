@@ -741,6 +741,12 @@ class ObjectsController extends AppController
             ));
         }
         if (empty($template) && !$this->_isRest() && !$update_template_available) {
+            if ($this->theme === 'Overmind' && $this->request->is('ajax')) {
+                // Cake replays an ajax redirect internally: the modal says it instead
+                $this->layout = false;
+                $this->set('objectId', $object['Object']['id']);
+                return $this->render('missing_template');
+            }
             $this->Flash->error('Object cannot be edited, no valid template found. ', ['params' => ['url' => sprintf('/objects/edit/%s/1/0', $id), 'urlName' => __('Force update anyway')]]);
             if($this->theme === "Overmind"){
                 $this->redirect(array('controller' => 'events', 'action' => 'view2', $object['Object']['event_id'], '#' => 'tab-objects'));
