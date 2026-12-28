@@ -12284,5 +12284,304 @@ class KafkaPushNeedsVisibleEvent(unittest.TestCase):
         self.assertEqual(response.status_code, 200, response.text[:200])
 
 
+class NestedEditNeedsVisiblePart(unittest.TestCase):
+    """A sync user of another organisation that may edit a locked event could reach the parts of
+    it that it cannot see: Event::_edit() matched nested attributes, objects, reports and object
+    references by uuid only, so a payload naming a hidden one widened, changed or deleted it.
+    """
+
+    @classmethod
+    def setUpClass(cls):
+        warnings.simplefilter("ignore", ResourceWarning)
+        cls.admin = PyMISP(url, key)
+        cls.admin.global_pythonify = True
+        cls.created_orgs = []
+        cls.created_users = []
+        cls.sharing_group_id = None
+        try:
+            sync_role = None
+            for entry in send(cls.admin, 'GET', 'roles'):
+                role = entry['Role'] if 'Role' in entry else entry
+                if role['name'] == 'Sync user':
+                    sync_role = role
+            if sync_role is None or not int(sync_role['perm_sync']):
+                raise unittest.SkipTest('no usable Sync user role')
+            user_role = least_privileged_role(cls.admin, 'perm_auth')
+            cls.org_a = make_org(cls.admin, 'regression nested edit org A')
+            cls.created_orgs.append(cls.org_a)
+            cls.org_b = make_org(cls.admin, 'regression nested edit org B')
+            cls.created_orgs.append(cls.org_b)
+            for name, org, role_id in (('sync_a', cls.org_a, int(sync_role['id'])),
+                                       ('sync_b', cls.org_b, int(sync_role['id'])),
+                                       ('user_b', cls.org_b, user_role)):
+                setattr(cls, name, make_user(cls.admin, org.id, role_id))
+                cls.created_users.append(getattr(cls, name))
+            cls.sharing_group_id = int(make_sharing_group(
+                cls.admin, 'regression nested edit', cls.org_a)['id'])
+        except BaseException:
+            cls.tearDownClass()
+            raise
+
+    @classmethod
+    def tearDownClass(cls):
+        drop_fixtures(cls.admin, getattr(cls, 'created_orgs', [])[1:],
+                      [u for u in getattr(cls, 'created_users', [])
+                       if int(u.org_id) != int(cls.org_a.id)])
+        if getattr(cls, 'sharing_group_id', None):
+            send(cls.admin, 'POST', 'sharingGroups/delete/%d' % cls.sharing_group_id,
+                 check_errors=False)
+        drop_fixtures(cls.admin, getattr(cls, 'created_orgs', [])[:1],
+                      [u for u in getattr(cls, 'created_users', [])
+                       if int(u.org_id) == int(cls.org_a.id)])
+
+    def setUp(self):
+        self.clock = int(time.time()) + 60
+        names = ('event', 'attr0', 'attr4', 'visible_attr', 'hidden_object_attr',
+                 'visible_object', 'inner_hidden', 'inner_visible', 'hidden_report',
+                 'visible_report', 'ref_changed', 'ref_deleted')
+        self.ids = {name: str(uuidlib.uuid4()) for name in names}
+        # Digit-led, so that the integer made of its first block names this object and no other
+        self.object_number = 90000000 + uuidlib.uuid4().int % 9999999
+        self.ids['hidden_object'] = '%d-%s' % (self.object_number,
+                                               str(uuidlib.uuid4()).split('-', 1)[1])
+        u = self.ids
+
+        def attribute(name, distribution, **extra):
+            return dict({'uuid': u[name], 'type': 'text', 'category': 'Other',
+                         'value': 'regression %s %s' % (name, random()),
+                         'distribution': distribution}, **extra)
+
+        def obj(name, distribution, attributes, **extra):
+            return dict({'uuid': u[name], 'name': 'regression', 'meta-category': 'misc',
+                         'comment': 'original', 'distribution': distribution,
+                         'template_uuid': str(uuidlib.uuid4()), 'template_version': 1,
+                         'Attribute': attributes}, **extra)
+
+        def report(name, distribution):
+            return {'uuid': u[name], 'name': 'regression %s' % name, 'content': 'original',
+                    'distribution': distribution}
+
+        references = [{'uuid': u[name], 'referenced_uuid': u['visible_attr'],
+                       'relationship_type': 'related-to', 'comment': 'original'}
+                      for name in ('ref_changed', 'ref_deleted')]
+        event = {
+            'uuid': u['event'], 'info': 'regression nested edit %s' % random(),
+            'distribution': 3, 'locked': True, 'published': True,
+            'Attribute': [attribute('attr0', 0),
+                          attribute('attr4', 4, sharing_group_id=self.sharing_group_id),
+                          attribute('visible_attr', 5)],
+            'Object': [
+                obj('hidden_object', 0,
+                    [attribute('hidden_object_attr', 5, object_relation='text')],
+                    ObjectReference=references),
+                obj('visible_object', 5,
+                    [attribute('inner_hidden', 0, object_relation='text'),
+                     attribute('inner_visible', 5, object_relation='text')]),
+            ],
+            'EventReport': [report('hidden_report', 0), report('visible_report', 5)],
+        }
+        self.addCleanup(self._drop_event)
+        response = self._call(self.sync_a.authkey, 'POST', 'events/add', {'Event': event})
+        self.assertEqual(200, response.status_code, response.text[:500])
+        stored = self._get('events/view/%s' % u['event'])['Event']
+        self.event_id = int(stored['id'])
+        self.assertTrue(stored['locked'])
+        self.assertEqual(str(self.org_a.id), str(stored['orgc_id']))
+        self.assertEqual(set(u) - {'event', 'ref_changed', 'ref_deleted'},
+                         self._seen(None) & set(u))
+        seen = self._seen(self.user_b)
+        self.assertEqual({'visible_attr', 'visible_object', 'inner_visible', 'visible_report'},
+                         seen & set(u))
+        self.assertEqual(seen, self._seen(self.sync_b))
+        self.assertEqual(['original', 'original'],
+                         [self._reference(n)['comment'] for n in ('ref_changed', 'ref_deleted')])
+
+    def _drop_event(self):
+        send(self.admin, 'POST', 'events/delete/%s' % self.ids['event'], check_errors=False)
+        drop_event_blocklist_entries(self.admin, [self.ids['event']])
+
+    @staticmethod
+    def _call(authkey, method, path, data=None):
+        return requests.request(method, '%s/%s' % (url, path), json=data, timeout=120,
+                                verify=False, allow_redirects=False,
+                                headers={'Authorization': authkey, 'Accept': 'application/json',
+                                         'Content-Type': 'application/json'})
+
+    def _get(self, path, authkey=key):
+        response = self._call(authkey, 'GET', path)
+        self.assertEqual(200, response.status_code, '%s: %s' % (path, response.text[:300]))
+        return response.json()
+
+    def _later(self):
+        self.clock += 10
+        return str(self.clock)
+
+    def _edit(self, authkey, **parts):
+        """events/edit with the given nested parts. A refusal is a valid answer to a hostile
+        payload, so the callers assert on what is stored afterwards."""
+        response = self._call(authkey, 'POST', 'events/edit/%d' % self.event_id,
+                              {'Event': dict({'uuid': self.ids['event'],
+                                              'timestamp': self._later()}, **parts)})
+        self.assertLess(response.status_code, 500, response.text[:500])
+        return response
+
+    def _part(self, part, **fields):
+        return dict({'uuid': self.ids[part], 'timestamp': self._later()}, **fields)
+
+    def _seen(self, user):
+        """Names of the fixture parts this user (None: the site admin) reads in the event."""
+        event = self._get('events/view/%d' % self.event_id,
+                          user.authkey if user else key)['Event']
+        uuids = [a['uuid'] for a in event.get('Attribute', [])]
+        uuids += [r['uuid'] for r in event.get('EventReport', [])]
+        for stored in event.get('Object', []):
+            uuids.append(stored['uuid'])
+            uuids += [a['uuid'] for a in stored.get('Attribute', [])]
+        return {name for name, value in self.ids.items() if value in uuids}
+
+    def _attribute(self, name):
+        stored = self._get('attributes/view/%s' % self.ids[name])['Attribute']
+        return {f: str(stored[f]) for f in ('value', 'distribution', 'sharing_group_id',
+                                            'comment', 'deleted')}
+
+    def _object(self, name):
+        stored = self._get('objects/view/%s' % self.ids[name])['Object']
+        return {f: str(stored[f]) for f in ('distribution', 'comment', 'deleted')}
+
+    def _report(self, name):
+        stored = self._get('eventReports/view/%s' % self.ids[name])['EventReport']
+        return {f: str(stored[f]) for f in ('name', 'content', 'distribution', 'deleted')}
+
+    def _reference(self, name):
+        stored = self._get('objectReferences/view/%s' % self.ids[name])['ObjectReference']
+        return {f: str(stored[f]) for f in ('relationship_type', 'comment', 'deleted')}
+
+    def _state(self, readers, names):
+        """What is stored under each name, and which of them org B's users can read."""
+        state = {name: readers(name) for name in names}
+        for label, user in (('org B sync user reads', self.sync_b),
+                            ('org B user reads', self.user_b)):
+            state[label] = sorted(self._seen(user) & set(names))
+        return state
+
+    def test_1_hidden_attributes(self):
+        names = ('attr0', 'attr4', 'inner_hidden')
+        before = self._state(self._attribute, names)
+        for change in ({'distribution': 5}, {'value': 'overwritten %s' % random()}):
+            self._edit(self.sync_b.authkey,
+                       Attribute=[self._part('attr0', **change), self._part('attr4', **change)],
+                       Object=[self._part('visible_object',
+                                          Attribute=[self._part('inner_hidden', **change)])])
+        self.assertEqual(before, self._state(self._attribute, names))
+
+    def _hidden_object_state(self):
+        return self._state(lambda name: self._object(name) if name == 'hidden_object'
+                           else self._attribute(name), ('hidden_object', 'hidden_object_attr'))
+
+    def test_2_hidden_object(self):
+        before = self._hidden_object_state()
+        for change, inner in (({'distribution': 5}, {'distribution': 5}),
+                              ({'comment': 'overwritten'}, {'value': 'overwritten'})):
+            self._edit(self.sync_b.authkey, Object=[self._part(
+                'hidden_object', Attribute=[self._part('hidden_object_attr', **inner)], **change)])
+        self.assertEqual(before, self._hidden_object_state())
+
+    def test_3_integer_object_uuid(self):
+        before = self._hidden_object_state()
+        self._edit(self.sync_b.authkey, Object=[{
+            'uuid': self.object_number, 'timestamp': self._later(), 'distribution': 5,
+            'comment': 'overwritten'}])
+        self.assertEqual(before, self._hidden_object_state())
+
+    def test_4_hidden_report(self):
+        before = self._state(self._report, ('hidden_report',))
+        # A report edit is only valid with a name and a distribution
+        for change in ({'name': 'overwritten', 'content': 'overwritten', 'distribution': 0},
+                       {'name': 'widened', 'distribution': 5}):
+            self._edit(self.sync_b.authkey,
+                       EventReport=[self._part('hidden_report', **change)])
+        self.assertEqual(before, self._state(self._report, ('hidden_report',)))
+
+    def test_4_variant_spellings_of_hidden_uuids(self):
+        readers = {'attr0': self._attribute, 'hidden_object': self._object,
+                   'hidden_report': self._report}
+        read = lambda name: readers[name](name)
+        before = self._state(read, tuple(readers))
+        for spell in (str.upper, lambda value: value + ' '):
+            for name, kind, change in (
+                    ('attr0', 'Attribute', {'value': 'overwritten', 'distribution': 5}),
+                    ('hidden_object', 'Object', {'comment': 'overwritten', 'distribution': 5}),
+                    ('hidden_report', 'EventReport',
+                     {'name': 'overwritten', 'content': 'overwritten', 'distribution': 5})):
+                variant = spell(self.ids[name])
+                self.assertNotEqual(self.ids[name], variant)
+                self._edit(self.sync_b.authkey,
+                           **{kind: [self._part(name, uuid=variant, **change)]})
+        self.assertEqual(before, self._state(read, tuple(readers)))
+
+    def _references(self):
+        """Every reference of the event as the site admin reads it, soft-deleted ones included."""
+        state = {name: self._reference(name) for name in ('ref_changed', 'ref_deleted')}
+        event = self._get('events/view/%d' % self.event_id)['Event']
+        state['on the hidden object'] = sorted(
+            r['uuid'] for o in event['Object'] if o['uuid'] == self.ids['hidden_object']
+            for r in o.get('ObjectReference', []) if not int(r.get('deleted') or 0))
+        return state
+
+    def test_5_references_of_a_hidden_object(self):
+        before = self._references()
+        self.assertEqual(sorted([self.ids['ref_changed'], self.ids['ref_deleted']]),
+                         before['on the hidden object'])
+        self._edit(self.sync_b.authkey, Object=[self._part('hidden_object', ObjectReference=[
+            {'uuid': str(uuidlib.uuid4()), 'referenced_uuid': self.ids['visible_attr'],
+             'relationship_type': 'related-to', 'comment': 'added'},
+            self._part('ref_changed', relationship_type='overwritten', comment='overwritten'),
+            self._part('ref_deleted', deleted=1),
+        ])])
+        self.assertEqual(before, self._references())
+
+    def test_6_org_b_sync_user_edits_visible_parts(self):
+        new_uuid = str(uuidlib.uuid4())
+        hidden = self._attribute('attr0')
+        self._edit(self.sync_b.authkey,
+                   Attribute=[self._part('attr0', comment='edited', distribution=5),
+                              self._part('visible_attr', comment='edited'),
+                              {'uuid': new_uuid, 'type': 'text', 'category': 'Other',
+                               'value': 'added %s' % random(), 'distribution': 5}],
+                   Object=[self._part('visible_object', comment='edited')],
+                   EventReport=[self._part('visible_report', name='edited',
+                                           content='edited', distribution=5)])
+        self.assertEqual('edited', self._attribute('visible_attr')['comment'])
+        self.assertEqual(hidden, self._attribute('attr0'))
+        self.assertEqual('edited', self._object('visible_object')['comment'])
+        self.assertEqual('edited', self._report('visible_report')['content'])
+        self.ids['added'] = new_uuid
+        self.assertIn('added', self._seen(self.user_b))
+
+    def _edit_hidden_parts(self, authkey):
+        self._edit(authkey,
+                   Attribute=[self._part('attr0', comment='edited'),
+                              self._part('attr4', comment='edited')],
+                   Object=[
+                       self._part('hidden_object', comment='edited',
+                                  Attribute=[self._part('hidden_object_attr', comment='edited')],
+                                  ObjectReference=[self._part('ref_changed', comment='edited')]),
+                       self._part('visible_object',
+                                  Attribute=[self._part('inner_hidden', comment='edited')])],
+                   EventReport=[self._part('hidden_report', name='edited',
+                                           content='edited', distribution=0)])
+        for name in ('attr0', 'attr4', 'inner_hidden', 'hidden_object_attr'):
+            self.assertEqual('edited', self._attribute(name)['comment'], name)
+        self.assertEqual('edited', self._object('hidden_object')['comment'])
+        self.assertEqual('edited', self._report('hidden_report')['content'])
+        self.assertEqual('edited', self._reference('ref_changed')['comment'])
+
+    def test_6_owner_sync_user_edits_hidden_parts(self):
+        self._edit_hidden_parts(self.sync_a.authkey)
+
+    def test_6_site_admin_edits_hidden_parts(self):
+        self._edit_hidden_parts(key)
+
+
 if __name__ == '__main__':
     unittest.main()

@@ -8905,6 +8905,123 @@ class Event extends AppModel
         return (is_int($id) || (is_string($id) && ctype_digit($id))) && (int)$id === (int)$event['id'];
     }
 
+    /**
+     * Drops the nested parts of an edit that name a stored part of the event
+     * the user cannot see: the editors match on uuid and event alone.
+     *
+     * @param array $event Submitted event, without the model alias
+     * @param array $user
+     * @param array $stored Stored event row, without the model alias
+     */
+    private function __dropHiddenParts(array &$event, array $user, array $stored)
+    {
+        $seesAll = $user['Role']['perm_site_admin'] || $stored['org_id'] == $user['org_id'];
+        $uuids = [];
+        $dropped = $this->__filterNestedParts($event, function ($type, $uuid) use ($seesAll, &$uuids) {
+            // The database compares a number or a padded string more loosely than isset() below
+            if (!is_string($uuid) || (!$seesAll && !preg_match('/^[0-9a-f-]{36}$/Di', $uuid))) {
+                return false;
+            }
+            $uuids[$type][] = $uuid;
+            return true;
+        });
+        if (!$seesAll && !empty($uuids)) {
+            $hidden = $this->__hiddenPartUuids($uuids, $user, $stored);
+            $dropped = array_merge($dropped, $this->__filterNestedParts($event, function ($type, $uuid) use ($hidden) {
+                return !isset($hidden[$type][strtolower($uuid)]);
+            }));
+        }
+        if (!empty($dropped)) {
+            $this->loadLog()->createLogEntry($user, 'warning', 'Event', $stored['id'],
+                'Event edit: parts with an invalid UUID or not visible to the user were ignored',
+                implode(', ', array_slice($dropped, 0, 100))
+            );
+        }
+    }
+
+    /**
+     * @param array $event Submitted event, without the model alias
+     * @param callable $keep Gets the type and uuid of each part that has a uuid
+     * @return string[] The parts removed
+     */
+    private function __filterNestedParts(array &$event, callable $keep)
+    {
+        $dropped = [];
+        $filter = function (array &$parent, $type) use ($keep, &$dropped) {
+            if (empty($parent[$type]) || !is_array($parent[$type])) {
+                return;
+            }
+            foreach ($parent[$type] as $k => $part) {
+                if (isset($part['uuid']) && !$keep($type, $part['uuid'])) {
+                    $dropped[] = $type . ' ' . json_encode($part['uuid']);
+                    unset($parent[$type][$k]);
+                }
+            }
+        };
+        foreach (['Attribute', 'Object', 'EventReport'] as $type) {
+            $filter($event, $type);
+        }
+        if (!empty($event['Object']) && is_array($event['Object'])) {
+            foreach ($event['Object'] as &$object) {
+                if (is_array($object)) {
+                    $filter($object, 'Attribute');
+                    $filter($object, 'ObjectReference');
+                }
+            }
+            unset($object);
+        }
+        return $dropped;
+    }
+
+    /**
+     * @param array $uuids Submitted uuids by type
+     * @param array $user
+     * @param array $stored Stored event row, without the model alias
+     * @return array Lowercase uuids of the stored parts hidden from the user, as keys, by type
+     */
+    private function __hiddenPartUuids(array $uuids, array $user, array $stored)
+    {
+        $hiddenRows = function ($type, $field, array $conditions) use ($user, $stored) {
+            $model = $this->{$type};
+            return $model->find('column', [
+                'conditions' => [
+                    "$type.event_id" => $stored['id'],
+                    $conditions,
+                    ['OR' => [
+                        'NOT' => $model->buildConditionsInEvent($user, $stored['org_id']),
+                        'AND' => ["$type.distribution" => 4, "$type.sharing_group_id" => null],
+                    ]],
+                ],
+                'fields' => ["$type.$field"],
+            ]);
+        };
+        $hidden = [];
+        foreach ($uuids as $type => $typeUuids) {
+            foreach (array_chunk($typeUuids, 1000) as $chunk) {
+                if ($type === 'ObjectReference') {
+                    $references = $this->Object->ObjectReference->find('list', [
+                        'recursive' => -1,
+                        'conditions' => [
+                            'ObjectReference.uuid' => $chunk,
+                            'ObjectReference.event_id' => $stored['id'],
+                        ],
+                        'fields' => ['ObjectReference.uuid', 'ObjectReference.object_id'],
+                    ]);
+                    $found = empty($references) ? [] : array_keys(array_intersect(
+                        $references,
+                        $hiddenRows('Object', 'id', ['Object.id' => array_values(array_unique($references))])
+                    ));
+                } else {
+                    $found = $hiddenRows($type, 'uuid', ["$type.uuid" => $chunk]);
+                }
+                foreach ($found as $uuid) {
+                    $hidden[$type][strtolower($uuid)] = true;
+                }
+            }
+        }
+        return $hidden;
+    }
+
     public function _edit(array &$data, array $user, $id = null, $jobId = null, $passAlong = null, $force = false, $fast_update = false)
     {
         $data = $this->cleanupEventArrayFromXML($data);
@@ -9075,6 +9192,7 @@ class Event extends AppModel
                 $eventLock->insertLockBackgroundJob($data['Event']['id'], $jobId);
             }
             $validationErrors = array();
+            $this->__dropHiddenParts($data['Event'], $user, $existingEvent['Event']);
 
             // capture new keys, update existing, remove those no longer in the pushed data
             if (!empty($data['Event']['CryptographicKey'])) {
