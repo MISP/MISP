@@ -64,7 +64,7 @@ $viewAllUrl = array_key_exists('viewAllUrl', $ctx)
     ? $ctx['viewAllUrl']
     : ($baseurl . '/servers/previewEvent/'
         . (int)($server['Server']['id'] ?? 0) . '/'
-        . h($data['Event']['id'] ?? '') . '/all#tab-attributes');
+        . rawurlencode((string)($data['Event']['id'] ?? '')) . '/all#tab-attributes');
 
 
 $fields = [

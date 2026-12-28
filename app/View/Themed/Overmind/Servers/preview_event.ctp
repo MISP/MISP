@@ -38,7 +38,7 @@ $this->set('previewContext', [
     'pagingModel' => 'Server',
     // The attributes tab caps how many rows it renders; this reloads it uncapped.
     'viewAllUrl' => $baseurl . '/servers/previewEventAttributes/' . $serverId
-        . '/' . h($eventId) . '/all',
+        . '/' . rawurlencode((string)$eventId) . '/all',
 ]);
 
 // rearrangeEventForView() merges attributes/objects/proposals into $event['objects']
@@ -96,7 +96,7 @@ echo $this->element('genericElementsBS5/Layout/view_layout', [
             'icon' => 'misp-icon misp-icon-object misp-simple',
             'count' => $objectCount,
             'left' => [
-                ['ajax' => $baseurl . '/servers/previewEventObjects/' . $serverId . '/' . h($eventId)],
+                ['ajax' => $baseurl . '/servers/previewEventObjects/' . $serverId . '/' . rawurlencode((string)$eventId)],
             ],
         ],
         [
@@ -105,7 +105,7 @@ echo $this->element('genericElementsBS5/Layout/view_layout', [
             'icon' => 'misp-icon misp-icon-attribute misp-simple',
             'count' => $attributeCount,
             'left' => [
-                ['ajax' => $baseurl . '/servers/previewEventAttributes/' . $serverId . '/' . h($eventId)],
+                ['ajax' => $baseurl . '/servers/previewEventAttributes/' . $serverId . '/' . rawurlencode((string)$eventId)],
             ],
         ],
     ]

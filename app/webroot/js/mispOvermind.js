@@ -128,6 +128,20 @@ document.addEventListener('DOMContentLoaded', function() {
     });
 });
 
+/**
+ * A fetched answer as markup for innerHTML. Only text/html is markup: anything
+ * else (JSON that echoes remote data, say) is shown as the text it is.
+ *
+ * @param {Response} response
+ * @returns {Promise<string>}
+ */
+function responseHtml(response) {
+    const type = (response.headers.get('Content-Type') || '').trim().toLowerCase();
+    return response.text().then(body => /^text\/html(;|$)/.test(type)
+        ? body
+        : '<pre class="p-3 mb-0 text-wrap">' + escapeHtml(body) + '</pre>');
+}
+
 /*******************************
  * Index Filtering Bar
  *******************************/
@@ -135,7 +149,7 @@ function openModal(url, size = 'xl') {
     setModalSize(size);
 
     fetch(url, { headers: { 'X-Requested-With': 'XMLHttpRequest' } })
-        .then(response => response.text())
+        .then(responseHtml)
         .then(html => {
             const container = document.getElementById('mainModalBody');
             container.innerHTML = html;
@@ -674,7 +688,7 @@ function openModalPostChained(url, body, size = 'xl') {
     const run = () => {
         setModalSize(size, el.querySelector('.modal-dialog'));
         fetch(url, { method: 'POST', body: body, headers: { 'X-Requested-With': 'XMLHttpRequest' } })
-            .then(response => response.text())
+            .then(responseHtml)
             .then(html => {
                 renderMainModalContent(html);
                 bootstrap.Modal.getOrCreateInstance(el).show();
@@ -6286,7 +6300,7 @@ function loadAjaxContainer(container) {
     fetch(url, { headers: { 'X-Requested-With': 'XMLHttpRequest' } })
         .then(res => {
             if (!res.ok) throw new Error('HTTP ' + res.status);
-            return res.text();
+            return responseHtml(res);
         })
         .then(html => {
             container.innerHTML = html;

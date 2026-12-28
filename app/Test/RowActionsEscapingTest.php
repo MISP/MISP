@@ -2,7 +2,8 @@
 /**
  * An id, uuid or value that comes from a remote source reaches the inline
  * handlers of the row actions: each must pass it to the script as a JSON
- * string literal, so a quote in it cannot leave the string.
+ * string literal, so a quote in it cannot leave the string, and enter a URL as
+ * one URL-encoded segment, so ../ in it cannot name another page.
  */
 
 use PHPUnit\Framework\TestCase;
@@ -45,7 +46,7 @@ class RowActionsEscapingTest extends TestCase
     {
         $row = ['Event' => ['uuid' => self::REMOTE, 'published' => true]];
         $url = '/feeds/previewEvent/3/%id%';
-        $expectedUrl = '/feeds/previewEvent/3/' . self::REMOTE;
+        $expectedUrl = '/feeds/previewEvent/3/' . rawurlencode(self::REMOTE);
         $modal = ['type' => 'modal', 'label' => 'Fetch', 'icon' => 'eye', 'url' => $url];
         $toggle = [
             'type' => 'toggle', 'url' => '/events/%action%/%id%', 'state_path' => 'Event.published',
@@ -55,11 +56,11 @@ class RowActionsEscapingTest extends TestCase
             'modal' => [$row, $modal, $expectedUrl],
             'modal with a size' => [$row, $modal + ['size' => 'md'], $expectedUrl],
             'modal delete' => [$row, ['label' => __('Delete')] + $modal, $expectedUrl],
-            'unpublish' => [$row, $toggle, '/events/unpublish/' . self::REMOTE],
+            'unpublish' => [$row, $toggle, '/events/unpublish/' . rawurlencode(self::REMOTE)],
             'publish' => [
                 ['Event' => ['uuid' => self::REMOTE, 'published' => false]],
                 $toggle,
-                '/events/publish/' . self::REMOTE,
+                '/events/publish/' . rawurlencode(self::REMOTE),
             ],
             'js' => [
                 $row,
@@ -82,5 +83,34 @@ class RowActionsEscapingTest extends TestCase
         $handlers = $this->onclicks($row, $action);
         $this->assertCount(1, $handlers);
         $this->assertJsonArguments($handlers[0], $expectedFirst);
+    }
+
+    public function idProvider()
+    {
+        return [
+            'leaves its path' => ['../../previewEvent/3/7.json'],
+            'ends the path' => ['7#tab-objects'],
+            'starts a query' => ['7?x=1'],
+            'plain id' => ['7'],
+            'uuid' => ['5f2a4f4e-0000-4000-8000-000000000001'],
+        ];
+    }
+
+    /**
+     * @dataProvider idProvider
+     */
+    public function testAnIdStaysOneUrlSegment($id)
+    {
+        $row = ['Event' => ['uuid' => $id]];
+        $expected = '/feeds/previewEvent/3/' . rawurlencode($id);
+        $handlers = $this->onclicks($row, [
+            'type' => 'modal', 'label' => 'Fetch', 'icon' => 'eye', 'url' => '/feeds/previewEvent/3/%id%',
+        ]);
+        $this->assertJsonArguments($handlers[0], $expected);
+        $handlers = $this->onclicks($row, [
+            'type' => 'modal', 'label' => 'Fetch', 'icon' => 'eye', 'url' => '/feeds/previewEvent/3/%uuid%',
+            'url_params_data_paths' => ['uuid' => 'Event.uuid'],
+        ]);
+        $this->assertJsonArguments($handlers[0], $expected);
     }
 }

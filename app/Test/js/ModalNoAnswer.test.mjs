@@ -30,7 +30,8 @@ function page({ open, answer }) {
             state.shown++;
         },
     };
-    const code = lines('mispOvermind.js', 'function openModalPostChained(', '}')
+    const code = lines('mispOvermind.js', 'function responseHtml(', '}')
+        + '\n' + lines('mispOvermind.js', 'function openModalPostChained(', '}')
         + '\nthis.openModalPostChained = openModalPostChained;';
     const context = run(code, {
         document: { getElementById: id => (id === 'mainModal' ? modal : null) },
@@ -72,7 +73,10 @@ test('a post without an answer and no modal open only reports the error', async 
 });
 
 test('an answer still replaces the modal content', async () => {
-    const answer = () => Promise.resolve({ text: () => Promise.resolve('<p>results</p>') });
+    const answer = () => Promise.resolve({
+        headers: { get: () => 'text/html; charset=UTF-8' },
+        text: () => Promise.resolve('<p>results</p>'),
+    });
     const { post, state } = page({ open: true, answer });
     post('/events/importModule/pcap_import/56', {});
     await settled();
@@ -83,7 +87,8 @@ test('an answer still replaces the modal content', async () => {
 
 test('a modal that gets no answer reports the error', async () => {
     const toasts = [];
-    const code = lines('mispOvermind.js', 'function openModal(', '}') + '\nthis.openModal = openModal;';
+    const code = lines('mispOvermind.js', 'function responseHtml(', '}')
+        + '\n' + lines('mispOvermind.js', 'function openModal(', '}') + '\nthis.openModal = openModal;';
     const context = run(code, {
         setModalSize: () => {},
         fetch: networkError,
