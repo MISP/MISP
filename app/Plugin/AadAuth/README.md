@@ -129,7 +129,7 @@ With `update_user_role => false` (default), the role has to match the group, oth
 | `misp_orgadmin` | Roles with the admin permission, but not site admin |
 | `misp_user` | Any other role, for example `User`, `Publisher` or `Read Only` |
 
-With `update_user_role => true`, AAD decides the role: the user always gets the role set in `misp_user_role_id`, `misp_orgadmin_role_id` or `misp_siteadmin_role_id`. These default to the built-in `User` (3), `Org Admin` (2) and `admin` (1) roles. Any other role assigned manually in MISP, such as `Publisher` or `Sync user`, is overwritten at the next AAD login. The login is rejected if the configured role does not exist or does not match the group according to the table above.
+With `update_user_role => true`, AAD decides the role: the user always gets the role set in `misp_user_role_id`, `misp_orgadmin_role_id` or `misp_siteadmin_role_id`. These default to the built-in `User` (3), `Org Admin` (2) and `admin` (1) roles. Any other role assigned manually in MISP, such as `Publisher` or `Sync user`, is overwritten at the next AAD login. The login is rejected if the configured role does not exist or does not match the group according to the table above, or if it is a site admin role, `Security.limit_site_admins_to_host_org` is enabled and the user is not in the host org.
 
 **When upgrading:** users whose role does not match their AD group can no longer log in until their role or group is corrected, or `update_user_role` is enabled. Check this for your site admins first.
 

@@ -69,7 +69,7 @@ class AadAuthRoleTest extends TestCase
 
     private function reconcile($roleId, $accessLevel, $disabled = false)
     {
-        $this->model->row = array('id' => 7, 'role_id' => $roleId, 'disabled' => $disabled);
+        $this->model->row = array('id' => 7, 'org_id' => 9, 'role_id' => $roleId, 'disabled' => $disabled);
         $user = $this->model->row;
         $user['Role'] = $this->model->Role->roles[$roleId];
         return $this->call('_reconcileRole', array($user, $accessLevel, 'alice@example.com'));
@@ -149,6 +149,19 @@ class AadAuthRoleTest extends TestCase
         $this->configure(array('update_user_role' => true));
         $this->assertFalse($this->reconcile(3, 'siteadmin', true));
         $this->assertSame(array(), $this->model->updates);
+    }
+
+    public function testSiteAdminPromotionRespectsHostOrgLimit(): void
+    {
+        $this->configure(array('update_user_role' => true));
+        Configure::write('Security.limit_site_admins_to_host_org', true);
+        Configure::write('MISP.host_org_id', 1);
+        $this->assertFalse($this->reconcile(3, 'siteadmin'));
+        $this->assertSame(array(), $this->model->updates);
+        $this->assertEquals(2, $this->reconcile(3, 'orgadmin')['role_id']);
+
+        Configure::write('MISP.host_org_id', 9);
+        $this->assertEquals(1, $this->reconcile(3, 'siteadmin')['role_id']);
     }
 
     public function testHighestGroupWinsRegardlessOfOrderAndPage(): void

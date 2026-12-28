@@ -511,6 +511,16 @@ class AadAuthenticateAuthenticate extends BaseAuthenticate
 			return false;
 		}
 
+		// updateField() saves without org_id, so the User model does not enforce this
+		if (
+			$accessLevel === 'siteadmin' &&
+			Configure::read('Security.limit_site_admins_to_host_org') &&
+			$user['org_id'] != Configure::read('MISP.host_org_id')
+		) {
+			$this->_log("warning", "{$mismatch}, but site admin roles are limited to the host org. Login rejected.");
+			return false;
+		}
+
 		$userModel->updateField($user, 'role_id', $roleId);
 		$this->_log("warning", "MISP role of {$mispUsername} changed from {$user['role_id']} to {$roleId} based on the AAD group ({$accessLevel}).");
 
