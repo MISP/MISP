@@ -43,6 +43,7 @@ App::uses('AuditActionMeta', 'Tools/ValueIntelligence');
 App::uses('ValueIntelligenceBuckets', 'Tools/ValueIntelligence');
 App::uses('ValueHoverTool', 'Tools/ValueIntelligence');
 App::uses('JsonTool', 'Tools');
+App::uses('LogRedactionTool', 'Tools');
 App::uses('EventMatrixTool', 'Tools/EventOverview');
 /*
  * For `NON_CORRELATING_TYPES` — the constant, not the model, so the
@@ -12458,7 +12459,7 @@ class ValueIntelligence extends AppModel
      * what `AuditLogsController::eventIndex` gives them by skipping its
      * own redaction entirely. For everyone else it is the ids of the
      * users in their own organisation — the same
-     * `User.find('column')` that controller runs, hoisted so a
+     * `User.find('list')` that controller runs, hoisted so a
      * multi-scope read pays for it once instead of once per statement.
      *
      * A row whose actor is not in the set keeps its organisation and
@@ -12469,22 +12470,17 @@ class ValueIntelligence extends AppModel
      * survives.
      *
      * @param array $user
-     * @return array|null id => true, or null for no redaction
+     * @return array|null id => address, or null for no redaction
      */
     private function auditActorScope(array $user)
     {
         if (!empty($user['Role']['perm_site_admin'])) {
             return null;
         }
-        $ids = $this->model('User')->find('column', array(
+        return $this->model('User')->find('list', array(
             'conditions' => array('User.org_id' => $user['org_id']),
-            'fields' => array('User.id'),
+            'fields' => array('User.id', 'User.email'),
         ));
-        $scope = array();
-        foreach ($ids as $id) {
-            $scope[(int)$id] = true;
-        }
-        return $scope;
     }
 
     /**
@@ -12737,6 +12733,13 @@ class ValueIntelligence extends AppModel
             && !isset($actorScope[(int)$log['user_id']])
         ) {
             $actor = null;
+        }
+        if ($actorScope !== null && isset($log['change'])) {
+            $log['change'] = LogRedactionTool::hideProposerEmail(
+                $log['model'],
+                $log['change'],
+                $actorScope
+            );
         }
         return array(
             /*

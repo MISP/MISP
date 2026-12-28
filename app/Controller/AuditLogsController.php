@@ -1,6 +1,7 @@
 <?php
 App::uses('AppController', 'Controller');
 App::uses('AuditLog', 'Model');
+App::uses('LogRedactionTool', 'Tools');
 
 /**
  * @property AuditLog $AuditLog
@@ -446,15 +447,20 @@ class AuditLogsController extends AppController
         if ($this->_isSiteAdmin()) {
             return $list;
         }
-        $orgUserIds = $this->User->find('column', [
+        $orgUsers = $this->User->find('list', [
             'conditions' => ['User.org_id' => $this->Auth->user('org_id')],
-            'fields' => ['User.id'],
+            'fields' => ['User.id', 'User.email'],
         ]);
         foreach ($list as $k => $item) {
+            $list[$k]['AuditLog']['change'] = LogRedactionTool::hideProposerEmail(
+                $item['AuditLog']['model'],
+                $item['AuditLog']['change'],
+                $orgUsers
+            );
             if ($item['AuditLog']['user_id'] == 0) {
                 continue;
             }
-            if (!in_array($item['User']['id'], $orgUserIds)) {
+            if (!isset($orgUsers[$item['User']['id']])) {
                 unset($list[$k]['User']);
                 unset($list[$k]['AuditLog']['user_id']);
             }

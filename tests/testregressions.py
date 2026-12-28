@@ -13025,5 +13025,149 @@ class HiddenUserColumnsAreNoSortKeys(unittest.TestCase):
                 self.assertEqual([self.LOW, '0'], stored[:2], 'admin_edit saved totp/hotp_counter')
 
 
+class ProposerEmailStaysOutOfHistory(unittest.TestCase):
+    """A proposal stores its proposer's address, and the log entry of that save lists it.
+    The event history pages hide the acting user of another organisation, but returned
+    the list of changed fields as it was.
+    """
+
+    @classmethod
+    def setUpClass(cls):
+        warnings.simplefilter("ignore", ResourceWarning)
+        cls.admin = CachedPyMISP(url, key)
+        cls.admin.global_pythonify = True
+        user_role = next(int(r.get('Role', r)['id']) for r in roles(cls.admin)
+                         if r.get('Role', r)['name'] == 'User')
+
+        def org(label):
+            made = make_org(cls.admin, 'regression proposer mail %s org' % label)
+            cls.addClassCleanup(cls.admin.delete_organisation, made)
+            return made
+
+        def user(org_id):
+            made = make_user(cls.admin, org_id, user_role)
+            cls.addClassCleanup(cls.admin.delete_user, made)
+            return made
+
+        owner_org, proposer_org, other_org = org('owner'), org('proposer'), org('reader')
+        owner = user(owner_org.id)
+        cls.proposer = user(proposer_org.id)
+        cls.readers = {'other org': user(other_org.id).authkey,
+                       'own org': user(proposer_org.id).authkey,
+                       'site admin': key}
+        # A proposal mails the contacts of the event's creator organisation
+        check_response(cls.admin.update_user({'contactalert': 0}, int(owner.id)))
+        alerted = stored_rows("SELECT COUNT(*) FROM users WHERE org_id = %s AND contactalert = 1",
+                              int(owner_org.id))
+        assert alerted[0][0] == '0', 'the owner organisation would get an e-mail'
+        cls.owner = CachedPyMISP(url, owner.authkey)
+        cls.owner.global_pythonify = True
+
+        # Each log records only the writes made while it is the active one
+        use_setting(cls, 'MISP.log_new_audit', False)
+        time.sleep(3)
+        cls.legacy = cls._proposals()
+        # A site admin's legacy event history lists soft-deleted proposals only
+        cls.discarded = cls._propose('add', cls.legacy['event'], {'type': 'text', 'category': 'Other'})
+        response = requests.post('%s/shadow_attributes/discard/%d' % (url, cls.discarded[0]), timeout=60,
+                                 headers={'Authorization': owner.authkey, 'Accept': 'application/json'})
+        assert response.status_code == 200, response.text[:200]
+        use_setting(cls, 'MISP.log_new_audit', True)
+        time.sleep(3)
+        cls.audit = cls._proposals()
+
+    @classmethod
+    def _proposals(cls):
+        event = MISPEvent()
+        event.info = 'regression proposer mail event %s' % random()
+        event.distribution = 3        # never published
+        event = check_response(cls.owner.add_event(event))
+        cls.addClassCleanup(cls.admin.delete_event, event)
+        made = {'event': int(event.id), 'value': 'regression-%s' % random(), 'proposals': {}}
+        attribute = check_response(cls.owner.add_attribute(
+            event.id, {'type': 'text', 'category': 'Other', 'value': made['value']}))
+        for action, target, body in (
+                ('add', int(event.id), {'type': 'text', 'category': 'Other'}),
+                ('edit', int(attribute.id), {})):
+            made['proposals'][action] = cls._propose(action, target, body, made['event'])
+        assert len({p[0] for p in made['proposals'].values()}) == 2, made
+        return made
+
+    @classmethod
+    def _propose(cls, action, target, body, event_id=None):
+        """A proposal of the proposer through the API, as (id, proposed value)."""
+        body['value'] = 'proposed-%s-%s' % (action, random())
+        response = requests.post(
+            '%s/shadow_attributes/%s/%d' % (url, action, target), json=body, timeout=60,
+            headers={'Authorization': cls.proposer.authkey, 'Accept': 'application/json'})
+        assert response.status_code == 200, response.text[:200]
+        found = stored_rows("SELECT MAX(id) FROM shadow_attributes WHERE event_id = %s",
+                            event_id or target)
+        return int(found[0][0]), body['value']
+
+    def _get(self, reader, path):
+        return requests.get(url + path, allow_redirects=False, timeout=60,
+                            headers={'Authorization': self.readers[reader],
+                                     'Accept': 'application/json'})
+
+    def _assert_history(self, path, rows_of, proposals, admin_proposals=None):
+        """rows_of turns the decoded response into (model, model_id, change) tuples."""
+        address = self.proposer.email.lower()
+        for reader in self.readers:
+            expected = admin_proposals if reader == 'site admin' and admin_proposals else proposals
+            response = self._get(reader, path)
+            self.assertEqual(200, response.status_code, response.text[:200])
+            changes = {}
+            for model, model_id, change in rows_of(response.json()):
+                if model == 'ShadowAttribute':
+                    changes[int(model_id)] = changes.get(int(model_id), '') + json.dumps(change)
+            ids = {proposal_id for proposal_id, _ in expected}
+            with self.subTest(reader=reader, check='proposal rows listed'):
+                self.assertLessEqual(ids, set(changes))
+            with self.subTest(reader=reader, check='other changed fields listed'):
+                for proposal_id, value in expected:
+                    self.assertIn(value, changes.get(proposal_id, ''))
+            if reader == 'other org':
+                with self.subTest(reader=reader, check='no address'):
+                    self.assertNotIn(address, response.text.lower(),
+                                     "another organisation reads the proposer's address")
+            else:
+                with self.subTest(reader=reader, check='address listed'):
+                    for proposal_id, _ in expected:
+                        self.assertIn(address, changes.get(proposal_id, '').lower())
+
+    @staticmethod
+    def _audit_rows(listed):
+        if isinstance(listed, dict):
+            listed = listed['data']
+        return [(r['AuditLog']['model'], r['AuditLog']['model_id'], r['AuditLog']['change'])
+                for r in listed]
+
+    def test_audit_event_index(self):
+        self._assert_history('/audit_logs/eventIndex/%d.json' % self.audit['event'],
+                             self._audit_rows, list(self.audit['proposals'].values()))
+
+    def test_legacy_event_index(self):
+        def rows_of(listed):
+            return [(r['model'], r['model_id'], r['change']) for r in listed['Log']]
+        self._assert_history('/logs/event_index/%d.json' % self.legacy['event'],
+                             rows_of, list(self.legacy['proposals'].values()), [self.discarded])
+
+    def test_audit_event_history(self):
+        self._assert_history('/audit_logs/eventHistory/%d.json' % self.audit['event'],
+                             self._audit_rows, list(self.audit['proposals'].values()))
+
+    def test_audit_value_history(self):
+        """The history of the existing attribute's value holds the proposal to change it."""
+        def rows_of(history):
+            entries = list(history['event_entries'])
+            for group in history['groups']:
+                entries += group['entries']
+            return [(e['model'], e['model_id'], e['change']) for e in entries]
+        address = base64.urlsafe_b64encode(self.audit['value'].encode()).decode()
+        self._assert_history('/audit_logs/valueHistory/%s.json' % address,
+                             rows_of, [self.audit['proposals']['edit']])
+
+
 if __name__ == '__main__':
     unittest.main()

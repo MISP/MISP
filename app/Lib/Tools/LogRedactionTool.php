@@ -44,4 +44,38 @@ class LogRedactionTool
         }
         return false;
     }
+
+    /**
+     * Masks a proposer's address in the change of a proposal's log row.
+     *
+     * @param string $modelName
+     * @param array|string|null $change AuditLog's field list, or Log's text
+     * @param array $visibleEmails Addresses the reader may see
+     * @return array|string|null
+     */
+    public static function hideProposerEmail($modelName, $change, array $visibleEmails)
+    {
+        if ($modelName !== 'ShadowAttribute' || empty($change)) {
+            return $change;
+        }
+        $mask = function ($email) use ($visibleEmails) {
+            return empty($email) || in_array($email, $visibleEmails, true) ? $email : self::MASK;
+        };
+        if (is_array($change)) {
+            if (isset($change['email'])) {
+                $change['email'] = is_array($change['email'])
+                    ? array_map($mask, $change['email'])
+                    : $mask($change['email']);
+            }
+            return $change;
+        }
+        // The last bracket is optional: a long change can be cut off.
+        return preg_replace_callback(
+            '/(^|, )email \(([^)]*)\) => \(([^)]*)/',
+            function ($m) use ($mask) {
+                return $m[1] . 'email (' . $mask($m[2]) . ') => (' . $mask($m[3]);
+            },
+            $change
+        );
+    }
 }

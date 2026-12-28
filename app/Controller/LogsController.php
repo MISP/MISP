@@ -1,6 +1,7 @@
 <?php
 App::uses('AppController', 'Controller');
 App::uses('Log', 'Model');
+App::uses('LogRedactionTool', 'Tools');
 
 /**
  * @property Log $Log
@@ -450,6 +451,11 @@ class LogsController extends AppController
                 if (!in_array($item['Log']['email'], $orgEmails, true)) {
                     $list[$k]['Log']['email'] = '';
                 }
+                $list[$k]['Log']['change'] = LogRedactionTool::hideProposerEmail(
+                    $item['Log']['model'],
+                    $item['Log']['change'],
+                    $orgEmails
+                );
             }
         }
         if ($this->_isRest()) {
