@@ -5,10 +5,22 @@ class RateLimitComponent extends Component
 {
     const LIMITED_FUNCTIONS = array(
         'attributes' => array(
-            'restsearch' => 1
+            'restsearch' => 1,
+            'returnattributes' => 1,
+            'rpz' => 1,
+            'text' => 1
         ),
         'events' => array(
-            'restsearch' => 1
+            'csv' => 1,
+            'hids' => 1,
+            'nids' => 1,
+            'restsearch' => 1,
+            'stix' => 1,
+            'stix2' => 1,
+            'xml' => 1
+        ),
+        'mispql' => array(
+            'run' => 1
         ),
         'objects' => array(
             'restsearch' => 1
