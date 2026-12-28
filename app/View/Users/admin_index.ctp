@@ -137,7 +137,6 @@
                     ),
                     array(
                         'name' => __('Authkey'),
-                        'sort' => 'User.authkey',
                         'class' => 'bold quickSelect',
                         'data_path' => 'User.authkey',
                         'privacy' => 1,
@@ -148,7 +147,7 @@
                         'header_title' => __('TOTP'),
                         'icon' => 'mobile',
                         'element' => 'boolean',
-                        'sort' => 'User.totp',
+                        'sort' => 'User.totp_is_set',
                         'class' => 'short',
                         'data_path' => 'User.totp',
                         'colors' => true,

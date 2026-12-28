@@ -430,6 +430,9 @@ class LogsController extends AppController
 
         $this->paginate['fields'] = array('title', 'created', 'model', 'model_id', 'action', 'change', 'org', 'email');
         $this->paginate['conditions'] = $conditions;
+        if (!$this->_isSiteAdmin()) {
+            $this->__restrictSort(['id', 'title', 'created', 'model', 'model_id', 'action', 'org']);
+        }
 
         $list = $this->paginate();
         if (!$this->_isSiteAdmin()) {

@@ -17,6 +17,12 @@ class UsersController extends AppController
         'RequestHandler'
     );
 
+    const SORTABLE_USER_COLUMNS = array(
+        'id', 'email', 'org_id', 'role_id', 'autoalert', 'contactalert', 'nids_sid',
+        'termsaccepted', 'gpgkey', 'certif_public', 'current_login', 'last_login',
+        'last_api_access', 'date_created', 'external_auth_required', 'disabled', 'totp_is_set'
+    );
+
     public $paginate = array(
         'limit' => 60,
         'recursive' => -1,
@@ -671,6 +677,13 @@ class UsersController extends AppController
                 $this->set('orgOptions', array('' => __('Any organisation')) + $orgs);
             }
         }
+        $this->_refuseSort(function ($field, $alias) {
+            if ($alias === 'Organisation') {
+                return $field !== 'name';
+            }
+            return !in_array($alias, array(null, 'User'), true) ||
+                !in_array($field, self::SORTABLE_USER_COLUMNS, true);
+        });
         if ($this->_isSiteAdmin()) {
             $users = $this->paginate();
             $users = $this->User->attachIsUserMonitored($users);
@@ -1170,7 +1183,7 @@ class UsersController extends AppController
                     $this->request->data['User']['server_id'] = 0;
                 }
                 $fields = [];
-                $blockedFields = array('id', 'invited_by', 'date_modified');
+                $blockedFields = array('id', 'invited_by', 'date_modified', 'totp', 'hotp_counter');
                 if (!$this->_isSiteAdmin()) {
                     $blockedFields[] = 'org_id';
                     $blockedFields[] = 'sub';

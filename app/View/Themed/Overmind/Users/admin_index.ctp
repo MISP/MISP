@@ -74,7 +74,7 @@ $fields = [
     ],
     [
         'name' => __('TOTP'),
-        'sort' => 'User.totp',
+        'sort' => 'User.totp_is_set',
         'data_path' => 'User.totp',
         'element' => 'flag',
         'requirement' => empty(Configure::read('Security.otp_disabled')),

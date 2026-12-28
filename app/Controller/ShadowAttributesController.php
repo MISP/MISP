@@ -928,7 +928,7 @@ class ShadowAttributesController extends AppController
         if (isset($this->request['named']['sort'])) {
             $sortField = $this->request['named']['sort'];
             $schema = $this->ShadowAttribute->schema();
-            if (isset($schema[$sortField])) {
+            if (isset($schema[$sortField]) && $sortField !== 'email') {
                 $sortDirection = 'ASC';
                 if (!empty($this->request['named']['direction'])) {
                     $direction = trim(strtolower($this->request['named']['direction']));

@@ -24,6 +24,9 @@ class NewsController extends AppController
         $user = $this->Auth->user();
         if (!User::canSeeEmails($user)) {
             $this->paginate['contain']['User']['fields'] = ['User.id'];
+            $this->_refuseSort(function ($field, $alias) {
+                return $alias === 'User';
+            });
         }
         $newsItems = $this->paginate();
 

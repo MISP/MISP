@@ -107,6 +107,11 @@ class EventTemplatesController extends AppController
                 return array_map([$this, '__hideCreatorEmail'], $templates);
             },
         );
+        if (!User::canSeeEmails($this->Auth->user())) {
+            $this->_refuseSort(function ($field, $alias) {
+                return $alias === 'CreatorUser';
+            });
+        }
         $this->CRUD->index($params);
         if ($this->IndexFilter->isRest()) {
             return $this->restResponsePayload;

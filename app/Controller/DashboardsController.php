@@ -1450,6 +1450,11 @@ class DashboardsController extends AppController
                 return $data;
             }
         ];
+        if (!User::canSeeEmails($this->Auth->user())) {
+            $this->_refuseSort(function ($field, $alias) {
+                return $alias === 'User';
+            });
+        }
         $this->CRUD->index($params);
         if ($this->IndexFilter->isRest()) {
             return $this->restResponsePayload;

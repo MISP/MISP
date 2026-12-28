@@ -735,6 +735,11 @@ class TagCollectionsController extends AppController
             $list = $this->TagCollection->find('all', $params);
         } else {
             $this->paginate['conditions'] = $conditions;
+            if (!$this->_isSiteAdmin()) {
+                $this->_refuseSort(function ($field, $alias) {
+                    return $alias === 'User' || $field === 'user_id';
+                });
+            }
             $list = $this->paginate();
         }
         $this->loadModel('Event');

@@ -45,6 +45,10 @@ class AppController extends Controller
      */
     const PRE_AUTH_FLOOD_WINDOW = 900;
 
+    const SECRET_COLUMNS = array(
+        'password', 'totp', 'hotp_counter', 'authkey', 'external_auth_key', 'sub'
+    );
+
     private $__queryVersion = '243';
     public $pyMispVersion = '3.0.0';
     public $phpmin = '8.1';
@@ -1404,6 +1408,36 @@ class AppController extends Controller
             return true;
         }
         return false;
+    }
+
+    /**
+     * The row order gives away what an output hides, so secrets are no sort keys.
+     */
+    public function paginate($object = null, $scope = array(), $whitelist = array())
+    {
+        $this->_refuseSort(function ($field) {
+            return in_array($field, self::SECRET_COLUMNS, true);
+        });
+        return parent::paginate($object, $scope, $whitelist);
+    }
+
+    /**
+     * @param callable $refused Gets the column and its alias (null without one)
+     */
+    protected function _refuseSort(callable $refused)
+    {
+        $refuses = function ($sort) use ($refused) {
+            // The first two parts, as PaginatorComponent::validateSort() reads it
+            $parts = is_string($sort) ? explode('.', $sort) : array();
+            $field = $parts[1] ?? $parts[0] ?? null;
+            return $field === null || $refused($field, isset($parts[1]) ? $parts[0] : null);
+        };
+        if (isset($this->request->params['named']['sort']) && $refuses($this->request->params['named']['sort'])) {
+            unset($this->request->params['named']['sort'], $this->request->params['named']['direction']);
+        }
+        if (isset($this->request->query['sort']) && $refuses($this->request->query['sort'])) {
+            unset($this->request->query['sort'], $this->request->query['direction']);
+        }
     }
 
     // checks if the currently logged user is a site administrator (an admin that can manage any user or event on the instance and create / edit the roles).
