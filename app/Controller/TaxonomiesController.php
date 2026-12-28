@@ -111,7 +111,11 @@ class TaxonomiesController extends AppController
     {
         App::uses('CustomPaginationTool', 'Tools');
         App::uses('TaxonomyTagFilters', 'Tools');
-        $filter = isset($this->passedArgs['filter']) ? $this->passedArgs['filter'] : false;
+        $namedFilter = isset($this->passedArgs['filter']) ? $this->passedArgs['filter'] : false;
+        $filter = $this->request->query['filter'] ?? $namedFilter;
+        if (!is_string($filter) || $filter === '') {
+            $filter = false;
+        }
         $taxonomy = $this->Taxonomy->getTaxonomy($id, true, $filter);
         if (empty($taxonomy)) {
             throw new NotFoundException(__('Taxonomy not found.'));
@@ -158,7 +162,7 @@ class TaxonomiesController extends AppController
             $this->set('twoLevel', $twoLevel);
 
             // The Filters panel: each facet's values counted beside the other filters
-            $panelFilters = TaxonomyTagFilters::fromParams($this->params['named']);
+            $panelFilters = TaxonomyTagFilters::fromParams($this->request->query + $this->params['named']);
             $panel = TaxonomyTagFilters::apply(
                 array_map([TaxonomyTagFilters::class, 'row'], $taxonomy['entries']),
                 $panelFilters
@@ -175,7 +179,8 @@ class TaxonomiesController extends AppController
         if ($params['sort'] == 'id') {
             $params['sort'] = $sort;
         }
-        $params['options'] = ['filter' => $filter] + $panelFilters;
+        // The paginator's links carry the query string by themselves
+        $params['options'] = ['filter' => $namedFilter] + array_intersect_key($panelFilters, $this->params['named']);
         $this->params->params['paging'] = array($this->modelClass => $params);
         $params = $customPagination->applyRulesOnArray($taxonomy['entries'], $params, 'taxonomies');
         if ($isRest) {
@@ -445,7 +450,9 @@ class TaxonomiesController extends AppController
             if (empty($taxonomy_id)) {
                 throw new MethodNotAllowedException(__('Taxonomy ID or tag name must be provided.'));
             }
-            if (empty($this->request->params['named']['name'])) {
+            // A tag name can hold a /, which a path segment cannot
+            $name = $this->request->query['name'] ?? ($this->request->params['named']['name'] ?? null);
+            if (empty($name) || !is_string($name)) {
                 if ($this->_isRest()) {
                     throw new MethodNotAllowedException(__('Taxonomy ID or tag name must be provided.'));
                 }
@@ -470,7 +477,7 @@ class TaxonomiesController extends AppController
                 return $this->render('ajax/taxonomyEnableAllTagsConfirmationForm');
             }
             $this->request->data['Taxonomy']['taxonomy_id'] = $taxonomy_id;
-            $this->request->data['Taxonomy']['name'] = $this->request->params['named']['name'];
+            $this->request->data['Taxonomy']['name'] = $name;
         } else {
             if ($taxonomy_id) {
                 $result = $this->Taxonomy->addTags($taxonomy_id);
@@ -576,7 +583,9 @@ class TaxonomiesController extends AppController
             if (empty($taxonomy_id)) {
                 throw new MethodNotAllowedException(__('Taxonomy ID or tag name must be provided.'));
             }
-            if (empty($this->request->params['named']['name'])) {
+            // A tag name can hold a /, which a path segment cannot
+            $name = $this->request->query['name'] ?? ($this->request->params['named']['name'] ?? null);
+            if (empty($name) || !is_string($name)) {
                 /*
                  * No tag named: this is the index's "enable all" asking before
                  * it creates every tag the taxonomy is still missing. The
@@ -609,7 +618,7 @@ class TaxonomiesController extends AppController
                 return $this->render('ajax/taxonomyEnableAllTagsConfirmationForm');
             }
             $this->request->data['Taxonomy']['taxonomy_id'] = $taxonomy_id;
-            $this->request->data['Taxonomy']['name'] = $this->request->params['named']['name'];
+            $this->request->data['Taxonomy']['name'] = $name;
         } else {
             if ($taxonomy_id) {
                 $result = $this->Taxonomy->disableTags($taxonomy_id);

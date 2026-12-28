@@ -96,7 +96,7 @@ $actions = [
         'type' => 'modal',
         'label' => __('Create tag'),
         'icon' => 'plus',
-        'url' => $baseurl . '/taxonomies/addTag/taxonomy_id:' . (int)$id . '/name:%tag%',
+        'url' => $baseurl . '/taxonomies/addTag/taxonomy_id:' . (int)$id . '?name=%tag%',
         'url_params_data_paths' => ['tag' => 'tag'],
         'requirement' => function ($row) use ($tagger) {
             return $tagger && empty($row['existing_tag']);
@@ -106,7 +106,7 @@ $actions = [
         'type' => 'modal',
         'label' => __('Update'),
         'icon' => 'sync',
-        'url' => $baseurl . '/taxonomies/addTag/taxonomy_id:' . (int)$id . '/update:1/name:%tag%',
+        'url' => $baseurl . '/taxonomies/addTag/taxonomy_id:' . (int)$id . '/update:1?name=%tag%',
         'url_params_data_paths' => ['tag' => 'tag'],
         'requirement' => function ($row) use ($tagger) {
             return $tagger && $row['state'] === 'created';
@@ -116,7 +116,7 @@ $actions = [
         'type' => 'modal',
         'label' => __('Show'),
         'icon' => 'circle-check',
-        'url' => $baseurl . '/taxonomies/addTag/taxonomy_id:' . (int)$id . '/enable:1/name:%tag%',
+        'url' => $baseurl . '/taxonomies/addTag/taxonomy_id:' . (int)$id . '/enable:1?name=%tag%',
         'url_params_data_paths' => ['tag' => 'tag'],
         'requirement' => function ($row) use ($tagger) {
             return $tagger && $row['state'] === 'hidden';
@@ -126,7 +126,7 @@ $actions = [
         'type' => 'modal',
         'label' => __('Hide'),
         'icon' => 'eye-slash',
-        'url' => $baseurl . '/taxonomies/disableTag/taxonomy_id:' . (int)$id . '/name:%tag%',
+        'url' => $baseurl . '/taxonomies/disableTag/taxonomy_id:' . (int)$id . '?name=%tag%',
         'url_params_data_paths' => ['tag' => 'tag'],
         'requirement' => function ($row) use ($tagger) {
             return $tagger && $row['state'] === 'created';
@@ -225,6 +225,7 @@ echo $this->element('genericElementsBS5/IndexTable/scaffold', [
                 'action' => 'taxonomy_tags',
                 'pull' => 'right',
                 'base_url' => $tagsUrl,
+                'transport' => 'query',
                 'children' => [
                     [
                         'type' => 'search',
