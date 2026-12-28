@@ -24,6 +24,9 @@ class NewsController extends AppController
         $user = $this->Auth->user();
         if (!User::canSeeEmails($user)) {
             $this->paginate['contain']['User']['fields'] = ['User.id'];
+            $this->_refuseSort(function ($field, $alias) {
+                return $alias === 'User';
+            });
         }
         // The navbar's news panel loads its list from here
         $panel = $this->request->is('ajax') && !$this->_isRest();

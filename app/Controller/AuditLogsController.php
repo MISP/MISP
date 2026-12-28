@@ -73,6 +73,12 @@ class AuditLogsController extends AppController
         'model_id', 'event_id', 'request_type', 'authkey_id', 'request_id',
     ];
 
+    // For the trail of one event, which hides users of other organisations
+    const SORTABLE_FOR_EVENT_READER = [
+        'id', 'created', 'org_id', 'Organisation.name', 'action', 'model',
+        'model_id', 'model_title', 'request_type',
+    ];
+
     public $paginate = [
         'recursive' => -1,
         'limit' => 60,
@@ -244,6 +250,9 @@ class AuditLogsController extends AppController
         if (empty($event)) {
             throw new NotFoundException('Invalid event.');
         }
+        if (!$this->_isSiteAdmin()) {
+            $this->__restrictSort(self::SORTABLE_FOR_EVENT_READER);
+        }
         $this->paginate['conditions'] = $this->__createEventIndexConditions($event);
         $this->set('passedArgsArray', ['eventId' => $eventId, 'org' => $org]);
 
@@ -306,6 +315,9 @@ class AuditLogsController extends AppController
         $params = $this->IndexFilter->harvestParameters($filters, $exception, ['fromQuery' => true]);
 
         $this->paginate['fields'][] = 'request_type';
+        if (!$this->_isSiteAdmin()) {
+            $this->__restrictSort(self::SORTABLE_FOR_EVENT_READER);
+        }
         $this->paginate['conditions'] = $this->__createEventIndexConditions($event);
         $this->paginate['conditions'][] = $this->__searchConditions($params);
         $quickFilter = $this->IndexFilter->quickFilterTerm();

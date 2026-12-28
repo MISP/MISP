@@ -780,6 +780,11 @@ class TagCollectionsController extends AppController
             $conditions = ['AND' => [$conditions, ['TagCollection.id' => $applied['ids'] ?: [0]]]];
         }
         $this->paginate['conditions'] = $conditions;
+        if (!$this->_isSiteAdmin()) {
+            $this->_refuseSort(function ($field, $alias) {
+                return $alias === 'User' || $field === 'user_id';
+            });
+        }
         $list = $this->paginate();
         foreach ($list as $k => $collection) {
             $collection = $this->TagCollection->cullBlockedTags($user, $collection);

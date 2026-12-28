@@ -100,7 +100,7 @@ $fields = [
     [
         'name' => __('Security'),
         'header_title' => $security['otp'] ? __('Sorts by two-factor') : __('Sorts by PGP key'),
-        'sort' => $security['otp'] ? 'User.totp' : 'User.gpgkey',
+        'sort' => $security['otp'] ? 'User.totp_is_set' : 'User.gpgkey',
         'element' => 'custom',
         'function' => function (array $row) use ($up, $security) {
             return '<span class="usk-secs">' . $up->security($row['User'], $security) . '</span>';

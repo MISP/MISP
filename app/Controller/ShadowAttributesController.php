@@ -867,7 +867,7 @@ class ShadowAttributesController extends AppController
         $schema = $this->ShadowAttribute->schema();
         // The value sorts by the dictionary text; its id and text columns are no sort keys
         if ($sortField !== 'value' && (
-            !isset($schema[$sortField]) || in_array($sortField, ['value1', 'value2', 'value1_id', 'value2_id'], true)
+            !isset($schema[$sortField]) || in_array($sortField, ['value1', 'value2', 'value1_id', 'value2_id', 'email'], true)
         )) {
             return null;
         }

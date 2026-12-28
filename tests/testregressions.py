@@ -12830,5 +12830,200 @@ class CreatorEmailsStayPrivate(unittest.TestCase):
         return self._json(None, 'users/view/me').json()['User']['email']
 
 
+class HiddenUserColumnsAreNoSortKeys(unittest.TestCase):
+    """A user column that a paginated list hides must not order its rows either: the users
+    index and an event's audit trail accepted any real column as `sort:`, so the row order told
+    how a hidden value compares with another one. admin_edit also saved a posted totp.
+
+    Fixture values are written with the mysql client, on rows this class created only.
+    """
+    LOW, HIGH = 'A' * 16, 'B' * 16
+    SECRETS = ('totp', 'User.totp', 'external_auth_key', 'User.external_auth_key')
+
+    @classmethod
+    def setUpClass(cls):
+        warnings.simplefilter("ignore", ResourceWarning)
+        cls.admin = CachedPyMISP(url, key)
+        cls.admin.global_pythonify = True
+        use_setting(cls, 'MISP.log_new_audit', True)
+        org_admin_role = least_privileged_role(cls.admin, 'perm_admin')
+        user_role = least_privileged_role(cls.admin, 'perm_auth')
+        writer_role = least_privileged_role(cls.admin, 'perm_add', 'perm_modify_org')
+
+        def org(label):
+            made = make_org(cls.admin, 'regression sort key %s org' % label)
+            cls.addClassCleanup(cls.admin.delete_organisation, made)
+            return made
+
+        def user(org_id, role_id):
+            made = make_user(cls.admin, org_id, role_id)
+            cls.addClassCleanup(cls.admin.delete_user, made)
+            return made
+
+        cls.index_org = org('index')
+        cls.password = 'Rg%s-%sAa1!' % (random(), random())
+        cls.login_email = 'regression-%s@test.local' % random()
+        made = send(cls.admin, 'POST', 'admin/users/add', data={
+            'email': cls.login_email, 'org_id': cls.index_org.id, 'role_id': org_admin_role,
+            'password': cls.password, 'confirm_password': cls.password, 'change_pw': 0})
+        cls.login_id = int(made['User']['id'])
+        cls.addClassCleanup(cls.admin.delete_user, cls.login_id)
+        check_response(cls.admin.update_user({'termsaccepted': 1}, cls.login_id))
+        cls.targets = [user(cls.index_org.id, user_role) for _ in range(2)]
+        cls.editor = user(cls.index_org.id, org_admin_role)
+        cls.edited = user(cls.index_org.id, user_role)
+
+        writer_org, viewer_org = org('writer'), org('viewer')
+        cls.writers = [user(writer_org.id, writer_role) for _ in range(2)]
+        cls.viewers = {'user': user(viewer_org.id, user_role),
+                       'org admin': user(viewer_org.id, org_admin_role)}
+        writers = [PyMISP(url, writer.authkey) for writer in cls.writers]
+        for writer in writers:
+            writer.global_pythonify = True
+        event = MISPEvent()
+        event.info = 'regression sort key event %s' % random()
+        event.distribution = 3        # never published
+        event = check_response(writers[0].add_event(event))
+        cls.addClassCleanup(cls.admin.delete_event, event)
+        cls.event_id = int(event.id)
+
+        cls.rows = []
+        for n, writer in enumerate(writers):
+            attribute = check_response(writer.add_attribute(cls.event_id, {
+                'type': 'text', 'category': 'Other', 'value': 'regression %s' % random()}))
+            found = stored_rows("SELECT id FROM audit_logs WHERE model = 'Attribute' "
+                                "AND event_id = %s AND model_id = %s", cls.event_id, int(attribute.id))
+            assert len(found) == 1, 'expected one audit row per added attribute: %s' % found
+            cls.rows.append(int(found[0][0]))
+            stored_rows("UPDATE audit_logs SET ip = INET6_ATON('10.0.0.%s'), authkey_id = %s, "
+                        "created = '2020-01-0%s 00:00:00' WHERE id = %s",
+                        n + 1, 1000001 + n, n + 1, cls.rows[n])
+            cls._set_secrets(int(cls.writers[n].id), (cls.LOW, cls.HIGH)[n])
+
+    @staticmethod
+    def _set_secrets(user_id, value):
+        # `value` is one of the two class constants, never anything read from the instance
+        stored_rows("UPDATE users SET totp = '" + value + "', external_auth_key = '" + value +
+                    "' WHERE id = %s", user_id)
+
+    def _browser(self):
+        """An HTML session of the fixture org admin."""
+        session = requests.Session()
+        login = session.get(url + '/users/login', allow_redirects=False)
+        form = login.text[login.text.index('id="UserLoginForm"'):]
+        form = form[:form.index('</form>')]
+        fields = {}
+        for tag in re.findall(r'<input[^>]*>', form):
+            name = re.search(r'name="([^"]+)"', tag)
+            value = re.search(r'value="([^"]*)"', tag)
+            if name and value:
+                fields[name.group(1)] = html.unescape(value.group(1))
+        fields['data[User][email]'] = self.login_email
+        fields['data[User][password]'] = self.password
+        session.post(url + '/users/login', data=fields, allow_redirects=False)
+        return session
+
+    def _index_session(self):
+        """No auth key gets the HTML index, and a new user's first form login sends a mail
+        where e-mailing is on."""
+        if not self.admin.get_server_setting('MISP.disable_emailing')['value']:
+            self.skipTest('the HTML users index needs a form login, which sends a mail while '
+                          'MISP.disable_emailing is off')
+        return self._browser()
+
+    def _index_order(self, session, sort, direction):
+        response = session.get('%s/admin/users/index/sort:%s/direction:%s' % (url, sort, direction),
+                               allow_redirects=False, headers={'Accept': 'text/html'})
+        self.assertEqual(200, response.status_code, response.headers.get('Location'))
+        emails = [target.email for target in self.targets]
+        for email in emails:
+            self.assertIn(email, response.text)
+        return tuple(sorted(emails, key=response.text.index))
+
+    def test_users_index_ignores_a_secret_sort_key(self):
+        session = self._index_session()
+        ids = [int(target.id) for target in self.targets]
+        for sort in self.SECRETS:
+            with self.subTest(sort=sort):
+                orders = []
+                for values in ((self.LOW, self.HIGH), (self.HIGH, self.LOW)):
+                    for user_id, value in zip(ids, values):
+                        self._set_secrets(user_id, value)
+                    orders += [self._index_order(session, sort, d) for d in ('asc', 'desc')]
+                self.assertEqual(1, len(set(orders)),
+                                 'the order followed the direction or the stored %s' % sort)
+
+    def test_users_index_still_sorts_by_email_and_id(self):
+        """Control: passes with and without the fix."""
+        session = self._index_session()
+        for sort in ('User.email', 'User.id'):
+            with self.subTest(sort=sort):
+                self.assertNotEqual(self._index_order(session, sort, 'asc'),
+                                    self._index_order(session, sort, 'desc'))
+
+    def _trail_order(self, viewer, action, sort, direction):
+        response = requests.get(
+            '%s/audit_logs/%s/%d/sort:%s/direction:%s' % (url, action, self.event_id, sort, direction),
+            headers={'Authorization': self.viewers[viewer].authkey, 'Accept': 'application/json'},
+            allow_redirects=False, timeout=60)
+        self.assertEqual(200, response.status_code, response.text[:200])
+        listed = response.json()
+        if isinstance(listed, dict):
+            listed = listed['data']
+        order = [int(row['AuditLog']['id']) for row in listed]
+        order = [row_id for row_id in order if row_id in self.rows]
+        self.assertEqual(sorted(self.rows), sorted(order))
+        return order
+
+    def _assert_trail_ignores_hidden_keys(self, action):
+        for viewer in self.viewers:
+            for sort in ('User.email', 'User.totp', 'User.external_auth_key', 'User.id',
+                         'user_id', 'AuditLog.user_id', 'ip', 'AuditLog.ip',
+                         'authkey_id', 'AuditLog.authkey_id'):
+                with self.subTest(viewer=viewer, sort=sort):
+                    self.assertEqual(self._trail_order(viewer, action, sort, 'asc'),
+                                     self._trail_order(viewer, action, sort, 'desc'),
+                                     '%s ordered its rows by %s' % (action, sort))
+
+    def _assert_trail_still_sorts(self, action):
+        for viewer in self.viewers:
+            for sort in ('created', 'id'):
+                with self.subTest(viewer=viewer, sort=sort):
+                    self.assertEqual(self.rows, self._trail_order(viewer, action, sort, 'asc'))
+                    self.assertEqual(self.rows[::-1], self._trail_order(viewer, action, sort, 'desc'))
+
+    def test_event_index_ignores_hidden_sort_keys(self):
+        self._assert_trail_ignores_hidden_keys('eventIndex')
+
+    def test_event_index_still_sorts_by_created_and_id(self):
+        """Control: passes with and without the fix."""
+        self._assert_trail_still_sorts('eventIndex')
+
+    def test_event_history_ignores_hidden_sort_keys(self):
+        self._assert_trail_ignores_hidden_keys('eventHistory')
+
+    def test_event_history_still_sorts_by_created_and_id(self):
+        """Control: passes with and without the fix."""
+        self._assert_trail_still_sorts('eventHistory')
+
+
+    def test_admin_edit_does_not_save_otp_fields(self):
+        """autoalert is the control: an ordinary field is saved with and without the fix."""
+        user_id = int(self.edited.id)
+        for label, api_key in (('org admin', self.editor.authkey), ('site admin', key)):
+            with self.subTest(editor=label):
+                stored_rows("UPDATE users SET totp = '" + self.LOW + "', hotp_counter = 0, "
+                            "autoalert = 0 WHERE id = %s", user_id)
+                response = requests.post(
+                    '%s/admin/users/edit/%d' % (url, user_id), timeout=60,
+                    headers={'Authorization': api_key, 'Accept': 'application/json'},
+                    json={'totp': self.HIGH, 'hotp_counter': 7, 'autoalert': 1})
+                self.assertEqual(200, response.status_code, response.text[:200])
+                stored = stored_rows("SELECT totp, hotp_counter, autoalert FROM users "
+                                     "WHERE id = %s", user_id)[0]
+                self.assertEqual('1', stored[2], 'the ordinary field was not saved')
+                self.assertEqual([self.LOW, '0'], stored[:2], 'admin_edit saved totp/hotp_counter')
+
+
 if __name__ == '__main__':
     unittest.main()
