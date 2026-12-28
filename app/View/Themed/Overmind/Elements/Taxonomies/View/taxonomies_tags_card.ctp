@@ -10,8 +10,8 @@ $rowActions = [];
 if (!empty($isAclTagger) && !empty($data['enabled'])) {
     $addTagUrl = $baseurl . '/taxonomies/addTag/taxonomy_id:' . (int)$data['id'];
     $rowActions = [
-        'missing' => ['title' => __('Create tag'), 'url' => $addTagUrl . '/name:'],
-        'disabled' => ['title' => __('Enable tag'), 'url' => $addTagUrl . '/enable:1/name:'],
+        'missing' => ['title' => __('Create tag'), 'url' => $addTagUrl . '?name='],
+        'disabled' => ['title' => __('Enable tag'), 'url' => $addTagUrl . '/enable:1?name='],
     ];
 }
 

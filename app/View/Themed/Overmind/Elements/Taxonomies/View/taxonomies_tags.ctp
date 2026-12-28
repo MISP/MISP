@@ -50,7 +50,7 @@ if ($taxonomy['enabled']) {
                     'type' => 'modal',
                     'label' => __('Create Tag'),
                     'icon' => 'plus',
-                    'url' => $baseurl . '/taxonomies/addTag/taxonomy_id:' . $taxonomy['id'] . '/name:%tag%',
+                    'url' => $baseurl . '/taxonomies/addTag/taxonomy_id:' . $taxonomy['id'] . '?name=%tag%',
                     'url_params_data_paths' => ['tag' => 'tag'],
                     'requirement' => function ($row) use ($isAclTagger, $taxonomy) {
                         return $isAclTagger && $taxonomy['enabled'] && empty($row['existing_tag']);
@@ -69,7 +69,7 @@ if ($taxonomy['enabled']) {
                     'type' => 'modal',
                     'label' => __('Update'),
                     'icon' => 'sync',
-                    'url' => $baseurl . '/taxonomies/addTag/taxonomy_id:' . $taxonomy['id'] . '/update:1/name:%tag%',
+                    'url' => $baseurl . '/taxonomies/addTag/taxonomy_id:' . $taxonomy['id'] . '/update:1?name=%tag%',
                     'url_params_data_paths' => ['tag' => 'tag'],
                     'requirement' => function ($row) use ($isAclTagger, $taxonomy) {
                         return $isAclTagger && $taxonomy['enabled'] && !empty($row['existing_tag']) && empty($row['existing_tag']['Tag']['hide_tag']);
@@ -79,7 +79,7 @@ if ($taxonomy['enabled']) {
                     'type' => 'modal',
                     'label' => __('Enable'),
                     'icon' => 'play',
-                    'url' => $baseurl . '/taxonomies/addTag/taxonomy_id:' .  $taxonomy['id'] . '/enable:1/name:%tag%',
+                    'url' => $baseurl . '/taxonomies/addTag/taxonomy_id:' .  $taxonomy['id'] . '/enable:1?name=%tag%',
                     'url_params_data_paths' => ['tag' => 'tag'],
                     'requirement' => function ($row) use ($isAclTagger, $taxonomy) {
                         return $isAclTagger && $taxonomy['enabled'] && !empty($row['existing_tag']) && !empty($row['existing_tag']['Tag']['hide_tag']);
@@ -89,7 +89,7 @@ if ($taxonomy['enabled']) {
                     'type' => 'modal',
                     'label' => __('Disable'),
                     'icon' => 'stop',
-                    'url' => $baseurl . '/taxonomies/disableTag/taxonomy_id:' .  $taxonomy['id'] . '/name:%tag%',
+                    'url' => $baseurl . '/taxonomies/disableTag/taxonomy_id:' .  $taxonomy['id'] . '?name=%tag%',
                     'url_params_data_paths' => ['tag' => 'tag'],
                     'requirement' => function ($row) use ($isAclTagger, $taxonomy) {
                         return $isAclTagger && $taxonomy['enabled'] && !empty($row['existing_tag']) && empty($row['existing_tag']['Tag']['hide_tag']);
@@ -129,6 +129,7 @@ echo $this->element('genericElementsBS5/IndexTable/scaffold', [
             'data' => $entries,
             'filter_bar' => [
                 'action' => 'taxonomy_tags',
+                'transport' => 'query',
                 'pull' => 'right',
                 'children' => [
                     [

@@ -640,6 +640,20 @@ var filterBarConfig = <?= json_encode([
             if (el.value !== '') filters[n] = el.value; else delete filters[n];
         });
 
+        if (cfg.transport === 'query') {
+            // This bar's own values ride in the query, the rest stays in the path
+            const query = parsed.query;
+            const own = [cfg.searchField, cfg.idField].concat(
+                Array.from(scope.querySelectorAll('.topbar-filter'), el => el.getAttribute('name'))
+            ).filter(Boolean);
+            ['page', 'sort', 'direction'].concat(own).forEach(k => query.delete(k));
+            own.forEach(k => {
+                if (filters[k] !== undefined) query.set(k, filters[k]);
+                delete filters[k];
+            });
+            return formatIndexUrl(base, { positional: positional, named: filters, query: query });
+        }
+
         const named = {};
         Object.keys(filters).forEach(k => {
             named[(cfg.mode === 'event' ? 'search' : '') + k] = filters[k];

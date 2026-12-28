@@ -79,8 +79,8 @@ $actions = [
     [
         'title' => __('Create Tag'),
         'icon' => 'plus',
-        'onclick' => 'openGenericModal(\'' . $baseurl . sprintf('/taxonomies/addTag/taxonomy_id:%s/[onclick_params_data_path]\');', $taxonomy['id']),
-        'onclick_params_data_path' => ['name' => 'tag'],
+        'onclick' => 'openGenericModal(\'' . $baseurl . sprintf('/taxonomies/addTag/taxonomy_id:%s?name=[onclick_params_data_path]\');', $taxonomy['id']),
+        'onclick_params_data_path' => ['tag'],
         'complex_requirement' => array(
             'function' => function ($row, $options) {
                 return $options['isAclTagger'] && $options['taxonomyEnabled'] && empty($row['existing_tag']);
@@ -94,8 +94,8 @@ $actions = [
     [
         'title' => __('Enable Tag'),
         'icon' => 'play',
-        'onclick' => 'openGenericModal(\'' . $baseurl . sprintf('/taxonomies/addTag/taxonomy_id:%s/enable:1/[onclick_params_data_path]\');', $taxonomy['id']),
-        'onclick_params_data_path' => ['name' => 'tag'],
+        'onclick' => 'openGenericModal(\'' . $baseurl . sprintf('/taxonomies/addTag/taxonomy_id:%s/enable:1?name=[onclick_params_data_path]\');', $taxonomy['id']),
+        'onclick_params_data_path' => ['tag'],
         'complex_requirement' => array(
             'function' => function ($row, $options) {
                 return $options['isAclTagger'] && $options['taxonomyEnabled'] && !empty($row['existing_tag'] && $options['datapath']['hide_tag']);
@@ -112,8 +112,8 @@ $actions = [
     [
         'title' => __('Update Tag'),
         'icon' => 'sync',
-        'onclick' => 'openGenericModal(\'' . $baseurl . sprintf('/taxonomies/addTag/taxonomy_id:%s/update:1/[onclick_params_data_path]\');', $taxonomy['id']),
-        'onclick_params_data_path' => ['name' => 'tag'],
+        'onclick' => 'openGenericModal(\'' . $baseurl . sprintf('/taxonomies/addTag/taxonomy_id:%s/update:1?name=[onclick_params_data_path]\');', $taxonomy['id']),
+        'onclick_params_data_path' => ['tag'],
         'complex_requirement' => array(
             'function' => function ($row, $options) {
                 return $options['isAclTagger'] && $options['taxonomyEnabled'] &&
@@ -131,8 +131,8 @@ $actions = [
     [
         'title' => __('Disable Tag'),
         'icon' => 'stop',
-        'onclick' => 'openGenericModal(\'' . $baseurl . sprintf('/taxonomies/disableTag/taxonomy_id:%s/[onclick_params_data_path]\');', $taxonomy['id']),
-        'onclick_params_data_path' => ['name' => 'tag'],
+        'onclick' => 'openGenericModal(\'' . $baseurl . sprintf('/taxonomies/disableTag/taxonomy_id:%s?name=[onclick_params_data_path]\');', $taxonomy['id']),
+        'onclick_params_data_path' => ['tag'],
         'complex_requirement' => array(
             'function' => function ($row, $options) {
                 return $options['isAclTagger'] && $options['taxonomyEnabled'] &&
