@@ -35,6 +35,8 @@ $previousDay = null;
     $day = date('Y-m-d', $created);
     if (!empty($news['User']['email'])) {
         $author = $news['User']['email'];
+    } elseif (!empty($news['User']['id'])) {
+        $author = __('Administrator');
     } elseif (empty($news['News']['user_id'])) {
         $author = __('Anonymous');
     } else {

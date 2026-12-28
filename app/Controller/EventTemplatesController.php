@@ -103,6 +103,9 @@ class EventTemplatesController extends AppController
                 ),
             ),
             'order' => array('EventTemplate.modified' => 'DESC'),
+            'afterFind' => function (array $templates) {
+                return array_map([$this, '__hideCreatorEmail'], $templates);
+            },
         );
         $this->CRUD->index($params);
         if ($this->IndexFilter->isRest()) {
@@ -193,6 +196,22 @@ class EventTemplatesController extends AppController
         return $this->RestResponse->viewData($templates, 'json');
     }
 
+    /**
+     * The creator's e-mail stays inside the template's organisation, unless
+     * the user may see everyone's.
+     */
+    private function __hideCreatorEmail(array $template)
+    {
+        $user = $this->Auth->user();
+        if (
+            !User::canSeeEmails($user) &&
+            (int)$template['EventTemplate']['org_id'] !== (int)$user['org_id']
+        ) {
+            unset($template['CreatorUser']['email']);
+        }
+        return $template;
+    }
+
     public function view($id)
     {
         $id = $this->__resolveId($id);
@@ -211,6 +230,9 @@ class EventTemplatesController extends AppController
                 ),
                 'EventTemplateObjectDependency',
             ),
+            'afterFind' => function (array $template) {
+                return $this->__hideCreatorEmail($template);
+            },
         );
         $this->CRUD->view($id, $params);
         if ($this->IndexFilter->isRest()) {

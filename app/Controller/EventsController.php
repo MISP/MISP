@@ -2127,6 +2127,10 @@ class EventsController extends AppController
         if (empty($event)) {
             throw new NotFoundException(__('Invalid event'));
         }
+        // As in Event::fetchEvent()
+        if (!$user['Role']['perm_site_admin'] && $event['Event']['orgc_id'] != $user['org_id']) {
+            unset($event['User']);
+        }
 
         $event = $this->__enrichEvent($event, $user);
 

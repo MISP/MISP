@@ -133,6 +133,9 @@ class FeedsController extends AppController
                             ]
                         ]);
                         if (!empty($tagCollection)) {
+                            if (!User::canSeeEmails($loggedUser)) {
+                                unset($tagCollection[0]['User']);
+                            }
                             $feed['TagCollection'] = $tagCollection;
                         }
                     }

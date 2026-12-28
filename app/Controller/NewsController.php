@@ -22,6 +22,9 @@ class NewsController extends AppController
     public function index()
     {
         $user = $this->Auth->user();
+        if (!User::canSeeEmails($user)) {
+            $this->paginate['contain']['User']['fields'] = ['User.id'];
+        }
         // The navbar's news panel loads its list from here
         $panel = $this->request->is('ajax') && !$this->_isRest();
         if ($panel) {
