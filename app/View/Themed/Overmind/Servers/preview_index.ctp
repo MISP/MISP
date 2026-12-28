@@ -124,6 +124,7 @@ $fields = [
         'name' => __('Contents'),
         'data_path' => 'Event',
         'element' => 'event_contents',
+        'url' => $eventViewURL,
         'card_section' => 'meta',
         'display_in' => ['table', 'card']
     ],
