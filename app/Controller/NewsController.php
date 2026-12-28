@@ -22,6 +22,9 @@ class NewsController extends AppController
     public function index()
     {
         $user = $this->Auth->user();
+        if (!User::canSeeEmails($user)) {
+            $this->paginate['contain']['User']['fields'] = ['User.id'];
+        }
         $newsItems = $this->paginate();
 
         $newsread = $user['newsread'];

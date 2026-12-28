@@ -12917,5 +12917,252 @@ class NestedEditNeedsVisiblePart(unittest.TestCase):
         self._edit_hidden_parts(key)
 
 
+class CreatorEmailsStayPrivate(unittest.TestCase):
+    """With Security.disclose_user_emails off, a user who is not a site admin must not be given
+    the e-mail address of another organisation's user: the creator of a community event
+    template, the author of a news item, the creator of an event (events/view2) or the owner of
+    a feed's tag collection. User::canSeeEmails() was not asked at these places.
+    """
+
+    @classmethod
+    def setUpClass(cls):
+        warnings.simplefilter("ignore", ResourceWarning)
+        cls.admin = PyMISP(url, key)
+        cls.created = []  # delete paths, run in reverse order
+        cls.event_uuid = None
+        try:
+            creator_role = least_privileged_role(cls.admin, 'perm_auth', 'perm_add',
+                                                 'perm_template', 'perm_tag_editor')
+            reader_role = least_privileged_role(cls.admin, 'perm_auth')
+            cls.password = 'Rg%s-%sAa1!' % (random(), random())
+            orgs = {}
+            for label in ('a', 'b'):
+                orgs[label] = int(make_org(cls.admin, 'creator email org %s' % label)
+                                  ['Organisation']['id'])
+                cls.created.append('admin/organisations/delete/%d' % orgs[label])
+            cls.creator = cls._user(orgs['a'], creator_role)
+            cls.colleague = cls._user(orgs['a'], reader_role)
+            cls.reader = cls._user(orgs['b'], reader_role)
+
+            template_uuid = str(uuidlib.uuid4())
+            cls.template_name = 'creator-email-template-%s' % random()
+            definition = {'schema_version': 1, 'uuid': template_uuid, 'name': cls.template_name,
+                          'event_defaults': {'distribution': 0}, 'structure': []}
+            cls.template_id = int(cls._make(cls.creator, 'eventTemplates/import', {
+                '_meta': {'event_template_schema_version': 1},
+                'template': {'uuid': template_uuid, 'name': cls.template_name, 'distribution': 1,
+                             'active': 1, 'definition': definition}})['event_template_id'])
+            cls.created.append('eventTemplates/delete/%d' % cls.template_id)
+
+            cls.event_uuid = str(uuidlib.uuid4())
+            event = cls._make(cls.creator, 'events/add', {'Event': {
+                'uuid': cls.event_uuid, 'info': 'creator email %s' % random(),
+                'distribution': 1}})['Event']
+            cls.event_id = int(event['id'])
+            cls.created.append('events/delete/%d' % cls.event_id)
+
+            cls.news_title = 'creator-email-news-%s' % random()
+            cls.news_id = int(cls._make(None, 'news/add', {'News': {
+                'title': cls.news_title, 'message': 'regression'}})['News']['id'])
+            cls.created.append('news/delete/%d' % cls.news_id)
+            # The 3.0 line has no JSON view for this page and answers 500
+            cls.news_json = cls._call(None, 'GET', 'news/index').status_code == 200
+
+            collection = cls._make(cls.creator, 'tagCollections/add', {'TagCollection': {
+                'name': 'creator email %s' % random(), 'description': 'regression'}})
+            cls.collection_id = int(collection['TagCollection']['id'])
+            cls.created.append('tagCollections/delete/%d' % cls.collection_id)
+            send(cls.admin, 'POST', 'tagCollections/edit/%d' % cls.collection_id,
+                 data={'TagCollection': {'all_orgs': 1}})
+
+            # Disabled and never fetched: only its row in feeds/index is read
+            feed = cls._make(None, 'feeds/add', {'Feed': {
+                'name': 'creator email %s' % random(), 'provider': 'regression',
+                'url': 'https://feed-%s.example.invalid/list.txt' % random(),
+                'source_format': 'freetext', 'enabled': 0, 'caching_enabled': 0,
+                'fixed_event': 1, 'lookup_visible': 1,
+                'tag_collection_id': cls.collection_id}})['Feed']
+            cls.feed_id = int(feed['id'])
+            cls.created.append('feeds/delete/%d' % cls.feed_id)
+        except BaseException:
+            cls.tearDownClass()
+            raise
+
+    @classmethod
+    def tearDownClass(cls):
+        for path in reversed(cls.created):
+            send(cls.admin, 'POST', path, check_errors=False)
+        if cls.event_uuid:
+            drop_event_blocklist_entries(cls.admin, [cls.event_uuid])
+
+    @classmethod
+    def _user(cls, org_id, role_id):
+        email = 'creator-email-%s@example.invalid' % random()
+        user_id = int(send(cls.admin, 'POST', 'admin/users/add', data={
+            'email': email, 'org_id': org_id, 'role_id': role_id, 'password': cls.password,
+            'confirm_password': cls.password, 'change_pw': 0, 'notify': 0,
+            'termsaccepted': 1})['User']['id'])
+        cls.created.append('admin/users/delete/%d' % user_id)
+        authkey = send(cls.admin, 'POST', 'auth_keys/add/%d' % user_id,
+                       data={'comment': 'creator email'})['AuthKey']['authkey_raw']
+        return {'id': user_id, 'email': email, 'authkey': authkey}
+
+    @staticmethod
+    def _call(user, method, path, data=None):
+        """user None: the site admin."""
+        return requests.request(method, '%s/%s' % (url, path), json=data, timeout=120,
+                                verify=False, allow_redirects=False,
+                                headers={'Authorization': user['authkey'] if user else key,
+                                         'Accept': 'application/json',
+                                         'Content-Type': 'application/json'})
+
+    @classmethod
+    def _make(cls, user, path, data):
+        response = cls._call(user, 'POST', path, data)
+        if response.status_code != 200:
+            raise Exception('%s: %s %s' % (path, response.status_code, response.text[:300]))
+        return response.json()
+
+    def _json(self, user, path):
+        response = self._call(user, 'GET', path)
+        self.assertEqual(200, response.status_code, '%s: %s' % (path, response.text[:300]))
+        return response
+
+    # Each returns the response once it is seen to hold the row itself
+    def _template_index(self, user):
+        response = self._json(user, 'eventTemplates/index/searchall:%s' % self.template_name)
+        self.assertIn(self.template_id,
+                      [int(r['EventTemplate']['id']) for r in response.json()])
+        return response.text
+
+    def _template_view(self, user):
+        response = self._json(user, 'eventTemplates/view/%d' % self.template_id)
+        self.assertEqual(self.template_id, int(response.json()['EventTemplate']['id']))
+        return response.text
+
+    def _news(self, user):
+        response = self._json(user, 'news/index')
+        self.assertIn(self.news_id, [int(n['News']['id']) for n in response.json()])
+        return response.text
+
+    def _event_view2(self, user):
+        response = self._json(user, 'events/view2/%d' % self.event_id)
+        self.assertEqual(self.event_uuid, response.json()['Event']['uuid'])
+        return response.text
+
+    def _feed_index(self, user):
+        response = self._json(user, 'feeds/index')
+        rows = [f for f in response.json() if int(f['Feed']['id']) == self.feed_id]
+        self.assertEqual(1, len(rows), 'the feed is not listed')
+        self.assertEqual([self.collection_id], [int(c['TagCollection']['id'])
+                                                for c in rows[0].get('TagCollection', [])])
+        return response.text
+
+    def _require_emails_private(self):
+        if self.admin.get_server_setting('Security.disclose_user_emails')['value']:
+            self.skipTest('Security.disclose_user_emails is on, this test needs it off')
+
+    def _assert_absent(self, email, bodies):
+        leaks = [name for name, body in bodies.items() if email.lower() in body.lower()]
+        self.assertEqual([], leaks, "the creator's e-mail address is in these responses")
+
+    def _reader_session(self):
+        """A browser session of org B's user, for the HTML pages."""
+        setting = lambda name: self.admin.get_server_setting(name).get('value')
+        if not setting('MISP.disable_emailing'):
+            for name in ('Security.alert_on_suspicious_logins', 'Security.email_otp_enabled'):
+                if setting(name):
+                    self.skipTest('%s is on: a form login would send e-mail' % name)
+        session = requests.Session()
+        login = session.get(url + '/users/login', allow_redirects=False)
+        form = login.text[login.text.index('id="UserLoginForm"'):]
+        form = form[:form.index('</form>')]
+        fields = {}
+        for tag in re.findall(r'<input[^>]*>', form):
+            name = re.search(r'name="([^"]+)"', tag)
+            value = re.search(r'value="([^"]*)"', tag)
+            if name and value:
+                fields[name.group(1)] = html.unescape(value.group(1))
+        fields['data[User][email]'] = self.reader['email']
+        fields['data[User][password]'] = self.password
+        session.post(url + '/users/login', data=fields, allow_redirects=False)
+        # Unread news (the fixture) redirects every other page to /news. The session only takes
+        # over that it was read when that happens in a later second than the login.
+        time.sleep(1.1)
+        session.get(url + '/news/index', timeout=120)
+        return session
+
+    def _page(self, session, path, marker, headers=None):
+        response = session.get('%s/%s' % (url, path), headers=headers or {},
+                               allow_redirects=False, timeout=120)
+        self.assertEqual(200, response.status_code, '%s: %s' % (path, response.text[:300]))
+        self.assertIn(marker, response.text, path)
+        return response.text
+
+    def test_1_template_json(self):
+        self._require_emails_private()
+        self._assert_absent(self.creator['email'], {
+            'index': self._template_index(self.reader),
+            'view': self._template_view(self.reader)})
+
+    def test_1_template_html(self):
+        self._require_emails_private()
+        session = self._reader_session()
+        self._assert_absent(self.creator['email'], {
+            'index': self._page(session, 'eventTemplates/index',
+                                self.template_name),
+            'view': self._page(session, 'eventTemplates/view/%d' % self.template_id,
+                               self.template_name)})
+
+    def test_2_news_json(self):
+        self._require_emails_private()
+        if not self.news_json:
+            self.skipTest('news/index serves no JSON on this instance')
+        self._assert_absent(self.admin_email(), {'index': self._news(self.reader)})
+
+    def test_2_news_html(self):
+        self._require_emails_private()
+        session = self._reader_session()
+        self._assert_absent(self.admin_email(), {
+            'index': self._page(session, 'news/index', self.news_title),
+            'panel': self._page(session, 'news/index', self.news_title,
+                                {'X-Requested-With': 'XMLHttpRequest'})})
+
+    def test_3_event_view2_json(self):
+        self._require_emails_private()
+        self._assert_absent(self.creator['email'], {'view2': self._event_view2(self.reader)})
+
+    def test_3_event_view2_html(self):
+        self._require_emails_private()
+        # 2.5 has this page in the Overmind theme only
+        send(self.admin, 'POST', 'userSettings/setSetting/%s/ui_theme' % self.reader['id'],
+             data={'UserSetting': {'value': 'Overmind'}}, check_errors=False)
+        session = self._reader_session()
+        self._assert_absent(self.creator['email'], {
+            'view2': self._page(session, 'events/view2/%d' % self.event_id, self.event_uuid)})
+
+    def test_4_feed_tag_collection(self):
+        self._require_emails_private()
+        self._assert_absent(self.creator['email'], {'index': self._feed_index(self.reader)})
+
+    def test_5_own_organisation_sees_the_creator(self):
+        for body in (self._template_index, self._template_view, self._event_view2):
+            self.assertIn(self.creator['email'], body(self.colleague), body.__name__)
+
+    def test_6_site_admin_sees_the_addresses(self):
+        for body, email in ((self._template_index, self.creator['email']),
+                            (self._template_view, self.creator['email']),
+                            (self._news, self.admin_email()),
+                            (self._event_view2, self.creator['email']),
+                            (self._feed_index, self.creator['email'])):
+            if body == self._news and not self.news_json:
+                continue
+            self.assertIn(email, body(None), body.__name__)
+
+    def admin_email(self):
+        """The news item's author: the site admin whose key runs this suite."""
+        return self._json(None, 'users/view/me').json()['User']['email']
+
+
 if __name__ == '__main__':
     unittest.main()

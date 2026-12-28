@@ -20,7 +20,7 @@
 
     <?php foreach ($newsItems as $news): ?>
         <h3 style="margin-bottom: 5px; font-size: 22px"><?php if ($news['News']['new']): ?><span class="label label-warning"><?= __('New') ?></span><?php endif; ?> <?= h($news['News']['title']) ?></h3>
-        <p><?= __('Published at %s%s', $this->Time->time($news['News']['date_created']), $news['User']['email'] ? __(' by %s', $news['User']['email']) : '') ?></p>
+        <p><?= __('Published at %s%s', $this->Time->time($news['News']['date_created']), !empty($news['User']['email']) ? __(' by %s', $news['User']['email']) : '') ?></p>
         <div class="md" style="font-size: 14px; margin-bottom: 32px; "><?= h($news['News']['message']) ?></div>
     <?php endforeach; ?>
 
