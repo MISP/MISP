@@ -1569,9 +1569,13 @@ class EventReport extends AppModel
         if ($options['synonyms']) {
             $clusterContain['GalaxyElement'] = ['conditions' => ['GalaxyElement.key' => 'synonyms']];
         }
-        $clusterConditions = [];
+        $visibleClusters = [
+            'GalaxyCluster.deleted' => 0,
+            $this->GalaxyCluster->buildConditions($user),
+        ];
+        $clusterConditions = $visibleClusters;
         if ($options['attack']) {
-            $clusterConditions = ['GalaxyCluster.galaxy_id !=' => $mitreAttackGalaxyId];
+            $clusterConditions['GalaxyCluster.galaxy_id !='] = $mitreAttackGalaxyId;
         }
         $clusters = $this->GalaxyCluster->find('all', [
             'conditions' => $clusterConditions,
@@ -1633,7 +1637,7 @@ class EventReport extends AppModel
         if ($options['attack']) {
             unset($clusterContain['Galaxy']);
             $attackClusters = $this->GalaxyCluster->find('all', [
-                'conditions' => ['GalaxyCluster.galaxy_id' => $mitreAttackGalaxyId],
+                'conditions' => $visibleClusters + ['GalaxyCluster.galaxy_id' => $mitreAttackGalaxyId],
                 'contain' => $clusterContain
             ]);
             foreach ($attackClusters as $cluster) {
@@ -1877,11 +1881,10 @@ class EventReport extends AppModel
             // Replace with first one until a better strategy is found
             reset($tagNames);
             $tagName = key($tagNames);
-            $tagId = $this->EventTag->Tag->lookupTagIdFromName($tagName);
-            if ($tagId === -1) {
-                $tagId = $this->EventTag->Tag->captureTag(['name' => $tagName], $user);
+            $tagId = $this->EventTag->Tag->captureTag(['name' => $tagName], $user);
+            if ($tagId) {
+                $this->EventTag->attachTagToEvent($eventId, ['id' => $tagId]);
             }
-            $this->EventTag->attachTagToEvent($eventId, ['id' => $tagId]);
         }
     }
 
