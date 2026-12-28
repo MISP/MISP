@@ -261,7 +261,11 @@ $config = array(
         'misp_user' => 'MISP Users',	// The AD group for MISP users
         'misp_orgadmin' => 'MISP Administrators',	// The AD group for MISP administrators
         'misp_siteadmin' => 'MISP Site Administrators', 	// The AD group for MISP site administrators
-        'check_ad_groups' => true	// Should we check if the user belongs to one of the above AD groups?
+        'check_ad_groups' => true,	// Should we check if the user belongs to one of the above AD groups?
+        'update_user_role' => false,	// Set the MISP role from the AD group on every login? If false, logins with a role that does not match the group are rejected. If true, the AD groups above must be set by object ID, not by name
+        'misp_user_role_id' => 3,	// Role ID to assign to MISP users
+        'misp_orgadmin_role_id' => 2,	// Role ID to assign to MISP administrators
+        'misp_siteadmin_role_id' => 1,	// Role ID to assign to MISP site administrators
     ),
     */
 );

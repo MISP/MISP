@@ -103,6 +103,10 @@ Scroll down to near the bottom of the page and add in the following configuratio
     'misp_orgadmin' => 'Misp Org Admins', // The AD group for MISP administrators
     'misp_siteadmin' => 'Misp Site Admins', // The AD group for MISP site administrators
     'check_ad_groups' => true, // Should we check if the user belongs to one of the above AD groups?
+    'update_user_role' => false, // Set the MISP role from the AD group on every login? If false, logins with a role that does not match the group are rejected. If true, the AD groups above must be set by object ID, not by name
+    'misp_user_role_id' => 3, // Role ID to assign to MISP users
+    'misp_orgadmin_role_id' => 2, // Role ID to assign to MISP administrators
+    'misp_siteadmin_role_id' => 1, // Role ID to assign to MISP site administrators
     'auth_property_name' => 'userPrincipalName' // The name of the property to use for authentication. The value must be either 'mail' or 'userPrincipalName'
   ),
 ```
@@ -112,6 +116,26 @@ Add the information we made a note of earlier when creating the `App Registratio
 ![AadAuth.configuration](.images/Picture38.png)
 
 All fields need to match explicitly without any leading or trailing whitespace, if you added the groups these are case-sensitive.
+
+### Role enforcement
+
+When `check_ad_groups` is enabled, the MISP role of the user is checked against their AD group on every AAD login. If the user belongs to several of the MISP groups, the most privileged one applies.
+
+With `update_user_role => false` (default), the role has to match the group, otherwise the login is rejected and the mismatch is logged:
+
+| AD group | Matching MISP roles |
+|---|---|
+| `misp_siteadmin` | Roles with the site admin permission |
+| `misp_orgadmin` | Roles with the admin permission, but not site admin |
+| `misp_user` | Any other role, for example `User`, `Publisher` or `Read Only` |
+
+With `update_user_role => true`, AAD decides the role: the user always gets the role set in `misp_user_role_id`, `misp_orgadmin_role_id` or `misp_siteadmin_role_id`. These default to the built-in `User` (3), `Org Admin` (2) and `admin` (1) roles. Any other role assigned manually in MISP, such as `Publisher` or `Sync user`, is overwritten at the next AAD login. The login is rejected if the configured role does not exist or does not match the group according to the table above.
+
+**When upgrading:** users whose role does not match their AD group can no longer log in until their role or group is corrected, or `update_user_role` is enabled. Check this for your site admins first.
+
+AD group names are not unique, so anyone able to create a group could reuse the name of a MISP group. The group settings also accept the object ID of the group instead of its name, which is recommended in general and **required** when `update_user_role` is enabled: all AAD logins are rejected if any of the groups is then configured by name.
+
+Roles are only checked at login. Existing sessions and authentication keys are not affected by a group change until the user logs in again, so disable the MISP account to revoke access immediately.
 
 ### Disable users password change
 By default MISP will still create a password for the user, when enrolling a new user on MISP, uncheck the _"Send credentials automatically"_ checkbox.
