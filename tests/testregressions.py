@@ -13420,5 +13420,217 @@ class EventTemplateEditDefaultFlag(unittest.TestCase):
             self.assertEqual(before[field], after[field], field)
 
 
+class ReportExtractionHonoursClusterAccess(unittest.TestCase):
+    """Scanning an event report for cluster names returns and tags only what the reader may use."""
+
+    @classmethod
+    def setUpClass(cls):
+        warnings.simplefilter("ignore", ResourceWarning)
+        cls.admin = PyMISP(url, key)
+        cls.admin.global_pythonify = True
+        cls.created_orgs = []
+        cls.created_users = []
+        cls.cluster_ids = []
+        cls.cluster_uuids = []
+        cls.group_ids = []
+        cls.tag_ids = []
+        cls.event_ids = []
+        cls.event_uuids = []
+        try:
+            editor = least_privileged_role(cls.admin, 'perm_galaxy_editor')
+            tagger = least_privileged_role(cls.admin, 'perm_add', 'perm_tagger')
+            galaxies = send(cls.admin, 'GET', 'galaxies/index')
+            galaxies = [g.get('Galaxy', g) for g in galaxies]
+            default = [g for g in galaxies if str(g.get('default')) in ('1', 'True', 'true')]
+            attack = [g for g in default if g['type'] == 'mitre-attack-pattern']
+            attack.sort(key=lambda g: (-int(g['version']), int(g['id'])))
+            plain = [g for g in default if not g['type'].startswith('mitre-')
+                     and g.get('namespace') != 'deprecated']
+            if not plain:
+                raise unittest.SkipTest('no suitable galaxy on the instance')
+            plain.sort(key=lambda g: g['type'] != 'threat-actor')
+            galaxy_id = int(plain[0]['id'])
+
+            owner_org = make_org(cls.admin, 'regression report scan owner org')
+            cls.created_orgs.append(owner_org)
+            reader_org = make_org(cls.admin, 'regression report scan reader org')
+            cls.created_orgs.append(reader_org)
+            for org, role in ((owner_org, editor), (reader_org, editor), (reader_org, tagger)):
+                cls.created_users.append(make_user(cls.admin, org.id, role))
+            owner, reader_editor, reader = [PyMISP(url, u.authkey) for u in cls.created_users]
+
+            foreign_group = make_sharing_group(cls.admin, 'regression scan foreign', owner_org)
+            cls.group_ids.append(int(foreign_group['id']))
+            member_group = make_sharing_group(cls.admin, 'regression scan member', owner_org)
+            cls.group_ids.append(int(member_group['id']))
+            send(cls.admin, 'POST', 'sharingGroups/addOrg/%s/%s' % (member_group['id'], reader_org.id),
+                 data={'extend': 0})
+
+            def cluster(name, distribution, api=owner, galaxy=galaxy_id, synonym=False, **extra):
+                return cls._new_cluster(api, galaxy, name, distribution, synonym, **extra)
+
+            cls.hidden = cluster('hidden', 0)
+            cls.hidden_synonym = cluster('hiddensyn', 0, synonym=True)
+            cls.hidden_group = cluster('hiddengroup', 4, sharing_group_id=foreign_group['id'])
+            cls.deleted = cluster('deleted', 1)
+            cls.visible = cluster('visible', 1, synonym=True)
+            cls.visible_synonym = cluster('visiblesyn', 1, synonym=True)
+            cls.own = cluster('own', 0, api=reader_editor)
+            cls.member = cluster('member', 4, sharing_group_id=member_group['id'])
+            cls.reserved = cluster('reserved', 1)
+            cls.attack = None
+            cls.attack_missing = 'no MITRE ATT&CK galaxy on the instance'
+            if attack:
+                try:
+                    cls.attack = cluster('attack', 0, galaxy=int(attack[0]['id']))
+                except AssertionError as e:
+                    cls.attack_missing = str(e)
+            response = cls.admin._prepare_request(
+                'POST', 'galaxy_clusters/delete/%d' % cls.deleted['id'])
+            assert response.status_code == 200, 'soft delete failed: %s' % response.text[:300]
+
+            for target, restriction in ((cls.hidden, 0), (cls.visible, 0),
+                                        (cls.reserved, int(owner_org.id))):
+                made = send(cls.admin, 'POST', 'tags/add',
+                            data={'name': target['tag_name'], 'org_id': restriction})
+                cls.tag_ids.append(int(made['Tag']['id']))
+
+            event = send(reader, 'POST', 'events/add', data={
+                'info': 'regression report scan %s' % random(), 'distribution': 0})['Event']
+            cls.event_ids.append(int(event['id']))
+            cls.event_uuids.append(event['uuid'])
+
+            # value or synonym of each cluster, as written in the report
+            names = [c['value'] for c in (cls.hidden, cls.hidden_group, cls.deleted, cls.visible,
+                                          cls.own, cls.member, cls.attack) if c]
+            names += [cls.hidden_synonym['synonym'], cls.visible_synonym['synonym']]
+            scan_report = cls._new_report(reader, event['id'], names)
+            cls.scan = cls._scan(cls.created_users[2].authkey, scan_report)
+            cls.admin_scan = cls._scan(key, scan_report)
+
+            tag_report = cls._new_report(reader, event['id'], [
+                cls.hidden['value'], cls.visible['value'], cls.reserved['value']])
+            cls.extraction = reader._prepare_request(
+                'POST', 'eventReports/extractAllFromReport/%d' % tag_report,
+                data={'tag_event': 1})
+            stored = send(cls.admin, 'GET', 'eventReports/view/%d' % tag_report)
+            cls.content = stored['EventReport']['content']
+            stored = send(cls.admin, 'GET', 'events/view/%s' % event['id'])['Event']
+            cls.event_tags = {t['name'] for t in stored.get('Tag', [])}
+        except BaseException:
+            cls.tearDownClass()
+            raise
+
+    @classmethod
+    def _new_cluster(cls, api, galaxy_id, name, distribution, synonym, **extra):
+        cluster_uuid = str(uuidlib.uuid4())
+        made = {'uuid': cluster_uuid, 'value': 'rx%s%s%s' % (name, random(), random()),
+                'description': 'rxdescription%s%s' % (random(), random())}
+        data = dict(made, distribution=distribution, **extra)
+        if synonym:
+            made['synonym'] = 'rxalias%s%s%s' % (name, random(), random())
+            data['GalaxyElement'] = [{'key': 'synonyms', 'value': made['synonym']}]
+        cls.cluster_uuids.append(cluster_uuid)
+        response = api._prepare_request(
+            'POST', 'galaxy_clusters/add/%d' % galaxy_id, data={'GalaxyCluster': data})
+        assert response.status_code == 200, 'seeding a cluster failed: %s' % response.text[:300]
+        stored = cls.admin._prepare_request('GET', 'galaxy_clusters/view/%s' % cluster_uuid)
+        assert stored.status_code == 200, 'seeding a cluster failed: %s' % stored.text[:300]
+        stored = stored.json()['GalaxyCluster']
+        cls.cluster_ids.append(int(stored['id']))
+        return dict(made, id=int(stored['id']), tag_name=stored['tag_name'])
+
+    @classmethod
+    def _new_report(cls, api, event_id, names):
+        made = send(api, 'POST', 'eventReports/add/%s' % event_id, data={'EventReport': {
+            'name': 'regression report scan %s' % random(), 'distribution': 5,
+            'content': 'start %s end' % ' and '.join(names)}})
+        return int(made['EventReport']['id'])
+
+    @classmethod
+    def _scan(cls, authkey, report_id):
+        response = requests.get('%s/eventReports/extractFromReport/%d' % (url, report_id), headers={
+            'Authorization': authkey, 'Accept': 'application/json',
+            'X-Requested-With': 'XMLHttpRequest'})
+        assert response.status_code == 200, 'scan failed: %s' % response.text[:300]
+        assert 'replacementContext' in response.json(), response.text[:300]
+        return response
+
+    @classmethod
+    def tearDownClass(cls):
+        for cluster_id in cls.cluster_ids:
+            cls.admin._prepare_request('POST', 'galaxy_clusters/delete/%d/1' % cluster_id,
+                                       data={'hard': 1})
+        for cluster_uuid in cls.cluster_uuids:
+            cls.admin._prepare_request('POST', 'galaxy_cluster_blocklists/delete/%s' % cluster_uuid)
+        for event_id in cls.event_ids:
+            send(cls.admin, 'POST', 'events/delete/%d' % event_id, check_errors=False)
+        drop_event_blocklist_entries(cls.admin, cls.event_uuids)
+        for tag_id in cls.tag_ids:
+            send(cls.admin, 'POST', 'tags/delete/%d' % tag_id, check_errors=False)
+        for group_id in cls.group_ids:
+            send(cls.admin, 'POST', 'sharingGroups/delete/%d' % group_id, check_errors=False)
+        drop_fixtures(cls.admin, cls.created_orgs, cls.created_users)
+
+    def assertNotScanned(self, cluster):
+        self.assertFalse(cluster['uuid'] in self.scan.text, 'the scan returned the cluster uuid')
+        self.assertFalse(cluster['description'] in self.scan.text,
+                         'the scan returned the cluster description')
+
+    def assertScanned(self, response, name, cluster):
+        found = response.json()['replacementContext'] or {}
+        self.assertIn(name, found, 'the cluster was not found')
+        self.assertIn(cluster['tag_name'], found[name])
+
+    def test_hidden_value_not_returned(self):
+        self.assertNotScanned(self.hidden)
+
+    def test_hidden_synonym_not_returned(self):
+        self.assertNotScanned(self.hidden_synonym)
+
+    def test_foreign_sharing_group_not_returned(self):
+        self.assertNotScanned(self.hidden_group)
+
+    def test_soft_deleted_not_returned(self):
+        self.assertNotScanned(self.deleted)
+
+    def test_hidden_attack_cluster_not_returned(self):
+        if not self.attack:
+            self.skipTest(self.attack_missing)
+        self.assertNotScanned(self.attack)
+
+    def test_visible_value_returned(self):
+        self.assertScanned(self.scan, self.visible['value'], self.visible)
+
+    def test_visible_synonym_returned(self):
+        self.assertScanned(self.scan, self.visible_synonym['synonym'], self.visible_synonym)
+
+    def test_own_organisation_cluster_returned(self):
+        self.assertScanned(self.scan, self.own['value'], self.own)
+
+    def test_member_sharing_group_cluster_returned(self):
+        self.assertScanned(self.scan, self.member['value'], self.member)
+
+    def test_site_admin_gets_hidden_cluster(self):
+        self.assertScanned(self.admin_scan, self.hidden['value'], self.hidden)
+
+    def test_extraction_does_not_write_hidden_tag(self):
+        self.assertEqual(200, self.extraction.status_code, self.extraction.text[:300])
+        self.assertFalse(self.hidden['tag_name'] in self.content,
+                         'the hidden tag was written into the report')
+
+    def test_extraction_does_not_attach_hidden_tag(self):
+        self.assertNotIn(self.hidden['tag_name'], self.event_tags)
+
+    def test_extraction_attaches_visible_tag(self):
+        self.assertIn(self.visible['tag_name'], self.content)
+        self.assertIn(self.visible['tag_name'], self.event_tags)
+
+    def test_extraction_does_not_attach_restricted_tag(self):
+        self.assertEqual(200, self.extraction.status_code, self.extraction.text[:300])
+        self.assertIn(self.visible['tag_name'], self.event_tags, 'other tags were not attached')
+        self.assertNotIn(self.reserved['tag_name'], self.event_tags)
+
+
 if __name__ == '__main__':
     unittest.main()
