@@ -28,7 +28,7 @@ foreach ($data['data'] as $k => $data_row) {
     if ($dblclickUrl !== null && $primary !== null && $primary !== '') {
         $viewUrl = $dblclickUrl instanceof Closure
             ? ((string)$dblclickUrl($data_row) ?: null)
-            : str_replace('%id%', (string)$primary, $dblclickUrl);
+            : str_replace('%id%', rawurlencode((string)$primary), $dblclickUrl);
     }
 
     $rowClass = '';

@@ -1,6 +1,6 @@
 <?php
 $value = Hash::get($row, $field['data_path']);
-$url = str_replace('%id%', (string)$value, $field['url'] ?? '');
+$url = str_replace('%id%', rawurlencode((string)$value), $field['url'] ?? '');
 ?>
 
 <?php if ($url === ''): ?>

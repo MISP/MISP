@@ -511,6 +511,7 @@ class ServersController extends AppController
     {
         $baseurl = $this->baseurl;
         $serverId = (int)$server['Server']['id'];
+        $eventId = rawurlencode((string)$eventId);
 
         return [
             'eventUrl' => $baseurl . '/servers/previewEvent/' . $serverId . '/%id%',

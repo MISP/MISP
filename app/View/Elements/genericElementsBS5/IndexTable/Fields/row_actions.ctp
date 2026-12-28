@@ -115,11 +115,12 @@ if (empty($disabled) && !array_filter($visible, function ($action) {
                 if ($url instanceof Closure) {
                     $url = (string)$url($row);
                 }
-                $url = str_replace('%id%', $id, $url);
+                // Rows can come from a remote source: an id must stay one path segment
+                $url = str_replace('%id%', rawurlencode((string)$id), $url);
                 if (!empty($action['url_params_data_paths'])) {
                     foreach ($action['url_params_data_paths'] as $placeholder => $path) {
                         $val = Hash::get($row, $path);
-                        $url = str_replace('%' . $placeholder . '%', $val, $url);
+                        $url = str_replace('%' . $placeholder . '%', rawurlencode((string)$val), $url);
                     }
                 }
                 ?>
@@ -155,7 +156,7 @@ if (empty($disabled) && !array_filter($visible, function ($action) {
                                     ? ($action['action_on'] ?? 'unpublish')
                                     : ($action['action_off'] ?? 'publish');
                             }
-                            $url = str_replace(['%action%', '%id%'], [$toggleAction, $id], $url);
+                            $url = str_replace('%action%', $toggleAction, $url);
                         ?>
                         <?php if ($label === "Publish" || $label === "Unpublish"): ?>
                             <a class="dropdown-item" href="<?= h($url) ?>" onclick="<?= h($jsCall('openModal', $url, 'md')) ?>">

@@ -253,12 +253,26 @@ document.addEventListener('mouseover', function (event) {
     }).show();
 });
 
+/**
+ * A fetched answer as markup for innerHTML. Only text/html is markup: anything
+ * else (JSON that echoes remote data, say) is shown as the text it is.
+ *
+ * @param {Response} response
+ * @returns {Promise<string>}
+ */
+function responseHtml(response) {
+    const type = (response.headers.get('Content-Type') || '').trim().toLowerCase();
+    return response.text().then(body => /^text\/html(;|$)/.test(type)
+        ? body
+        : '<pre class="p-3 mb-0 text-wrap">' + escapeHtml(body) + '</pre>');
+}
+
 /*******************************
  * Index Filtering Bar
  *******************************/
 function openModal(url, size = 'xl') {
     fetch(url, { headers: { 'X-Requested-With': 'XMLHttpRequest' } })
-        .then(response => response.text())
+        .then(responseHtml)
         .then(html => {
             if (showToastsOnly(html)) {
                 return;
@@ -943,7 +957,7 @@ function openModalPostChained(url, body, size = 'xl') {
     const run = () => {
         setModalSize(size, el.querySelector('.modal-dialog'));
         fetch(url, { method: 'POST', body: body, headers: { 'X-Requested-With': 'XMLHttpRequest' } })
-            .then(response => response.text())
+            .then(responseHtml)
             .then(html => {
                 renderMainModalContent(html);
                 bootstrap.Modal.getOrCreateInstance(el).show();
@@ -986,7 +1000,7 @@ function openModalPostForm(formId, size = 'lg') {
             window.location.href = response.url;
             return null;
         }
-        return response.text();
+        return responseHtml(response);
     }).then(html => {
         if (html === null) {
             return;
@@ -7173,7 +7187,7 @@ function fetchAjaxContainerHtml(url, shared) {
     const response = fetch(url, { headers: { 'X-Requested-With': 'XMLHttpRequest' } })
         .then(res => {
             if (!res.ok) throw new Error('HTTP ' + res.status);
-            return res.text();
+            return responseHtml(res);
         });
     if (shared) {
         sharedAjaxResponses.set(url, response);

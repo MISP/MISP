@@ -91,7 +91,7 @@ $viewUrl = null;
 if (!empty($data['row_dblclick_url']) && $primary !== null && $primary !== '') {
     $viewUrl = $data['row_dblclick_url'] instanceof Closure
         ? ((string)$data['row_dblclick_url']($row) ?: null)
-        : str_replace('%id%', (string)$primary, $data['row_dblclick_url']);
+        : str_replace('%id%', rawurlencode((string)$primary), $data['row_dblclick_url']);
 }
 
 foreach ($cardFields as $column => $field) {

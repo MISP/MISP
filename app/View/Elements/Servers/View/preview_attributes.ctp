@@ -60,7 +60,7 @@ $viewAllUrl = array_key_exists('viewAllUrl', $ctx)
     ? $ctx['viewAllUrl']
     : ($baseurl . '/servers/previewEvent/'
         . (int)($server['Server']['id'] ?? 0) . '/'
-        . h($data['Event']['id'] ?? '') . '/all#tab-attributes');
+        . rawurlencode((string)($data['Event']['id'] ?? '')) . '/all#tab-attributes');
 // The bar's links start from the tab's own URL, uncapped when it is.
 $tabUrl = ($ctx['attributesUrl'] ?? '') . ($showAll ? '/all' : '');
 if (!empty($viewAllUrl)) {

@@ -1605,6 +1605,7 @@ class FeedsController extends AppController
         // AppController::beforeFilter normalises this (trailing slash stripped).
         $baseurl = $this->baseurl;
         $feedId = (int)$feed['Feed']['id'];
+        $eventUuid = rawurlencode((string)$eventUuid);
         $canFetch = !empty($feed['Feed']['enabled']) && $this->_isSiteAdmin();
 
         return [

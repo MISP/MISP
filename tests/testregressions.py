@@ -12039,7 +12039,7 @@ class RowActionsRemoteIdEscaping(unittest.TestCase):
                 args = json.loads('[' + parsed.group(2) + ']')
             except ValueError:
                 self.fail('the arguments are not JSON literals: %s' % handler)
-            self.assertTrue(args[0].endswith(self.CRAFTED), handler)
+            self.assertTrue(args[0].endswith('/' + requests.utils.quote(self.CRAFTED, safe='')), handler)
 
 class NidsObjectHeaderAndExcludeCrafted(unittest.TestCase):
     """The NIDS export writes object values into the rule header only after validating them,

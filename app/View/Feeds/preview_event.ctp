@@ -82,7 +82,7 @@ echo $this->element('genericElementsBS5/Layout/view_layout', [
             'icon' => 'misp-icon misp-icon-object misp-simple',
             'count' => $objectCount,
             'left' => [
-                ['ajax' => $baseurl . '/feeds/previewEventObjects/' . $feedId . '/' . h($eventUuid)],
+                ['ajax' => $baseurl . '/feeds/previewEventObjects/' . $feedId . '/' . rawurlencode((string)$eventUuid)],
             ],
         ],
         [
@@ -91,7 +91,7 @@ echo $this->element('genericElementsBS5/Layout/view_layout', [
             'icon' => 'misp-icon misp-icon-attribute misp-simple',
             'count' => $attributeCount,
             'left' => [
-                ['ajax' => $baseurl . '/feeds/previewEventAttributes/' . $feedId . '/' . h($eventUuid)],
+                ['ajax' => $baseurl . '/feeds/previewEventAttributes/' . $feedId . '/' . rawurlencode((string)$eventUuid)],
             ],
         ],
     ]

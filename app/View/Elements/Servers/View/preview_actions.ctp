@@ -2,7 +2,7 @@
 $serverId    = (int)($server['Server']['id'] ?? 0);
 $eventId     = h($data['Event']['id'] ?? '');
 $isPublished = !empty($data['Event']['published']);
-$pullUrl     = $baseurl . '/servers/pull/' . $serverId . '/' . $eventId;
+$pullUrl     = $baseurl . '/servers/pull/' . $serverId . '/' . rawurlencode((string)($data['Event']['id'] ?? ''));
 $postLinkId  = 'preview-fetch-postlink-' . $eventId;
 
 $confirmBody = __('This will fetch the event from the remote instance and save it on your instance.');

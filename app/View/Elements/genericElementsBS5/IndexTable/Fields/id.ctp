@@ -14,7 +14,7 @@ $urlTemplate = $field['url'] ?? '';
         // A Closure builds the link from the row, for a URL that is not the id.
         $currentUrl = $urlTemplate instanceof Closure
             ? (string)$urlTemplate($row)
-            : str_replace('%id%', $id, $urlTemplate);
+            : str_replace('%id%', rawurlencode((string)$id), $urlTemplate);
     ?>
         <?php if ($currentUrl === ''): ?>
             <span class="idx-id fw-semibold mb-0"><?= sprintf('#%s', h($id)) ?></span>

@@ -13,10 +13,15 @@ import { lines, run } from './browserScript.mjs';
 
 const settled = () => new Promise(resolve => setImmediate(resolve));
 const networkError = () => Promise.reject(new TypeError('NetworkError when attempting to fetch resource.'));
-const html = body => () => Promise.resolve({ redirected: false, text: () => Promise.resolve(body) });
+const html = body => () => Promise.resolve({
+    redirected: false,
+    headers: { get: () => 'text/html; charset=UTF-8' },
+    text: () => Promise.resolve(body),
+});
 
 function load(name, globals) {
     const code = lines('mispOvermind.js', 'function showNoAnswerToast(', '}')
+        + '\n' + lines('mispOvermind.js', 'function responseHtml(', '}')
         + '\n' + lines('mispOvermind.js', `function ${name}(`, '}')
         + `\nthis.${name} = ${name};`;
     return run(code, globals)[name];

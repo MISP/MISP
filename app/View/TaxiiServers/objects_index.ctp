@@ -5,7 +5,7 @@ $this->set('headerDescription', __('STIX objects retrieved from the remote TAXII
 
 $next_url = '';
 if (!empty($more)) {
-    $next_url = $baseurl . '/taxiiServers/objectsIndex/' . h($id) . '/' . h($collection_id) . '/' . h($next);
+    $next_url = $baseurl . '/taxiiServers/objectsIndex/' . h($id) . '/' . rawurlencode((string)$collection_id) . '/' . rawurlencode((string)$next);
 }
 ?>
 <?php if (!empty($more)): ?>
@@ -74,7 +74,7 @@ $fields = [
                 'type' => 'modal',
                 'label' => __('View raw STIX object'),
                 'icon' => 'eye',
-                'url' => $baseurl . '/taxiiServers/objectView/' . h($id) . '/' . h($collection_id) . '/%id%',
+                'url' => $baseurl . '/taxiiServers/objectView/' . h($id) . '/' . rawurlencode((string)$collection_id) . '/%id%',
             ]
         ]
     ]
@@ -88,5 +88,5 @@ echo $this->element('genericElementsBS5/IndexTable/scaffold', [
             'fields' => $fields,
         ]
     ],
-    'item_url' => '/taxiiServers/objectsIndex/' . h($id) . '/' . h($collection_id)
+    'item_url' => '/taxiiServers/objectsIndex/' . h($id) . '/' . rawurlencode((string)$collection_id)
 ]);
