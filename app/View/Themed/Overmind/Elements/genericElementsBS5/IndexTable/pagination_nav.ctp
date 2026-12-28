@@ -24,7 +24,7 @@ if ($end - $start + 1 < $maxPagesToShow) {
             <li class="page-item">
                 <?= $Paginator->prev(
                     '<i class="fas fa-chevron-left"></i>',
-                    ['class' => 'page-link', 'escape' => false],
+                    ['tag' => false, 'class' => 'page-link', 'escape' => false],
                     null,
                     ['escape' => false]
                 ) ?>
@@ -79,7 +79,7 @@ if ($end - $start + 1 < $maxPagesToShow) {
             <li class="page-item">
                 <?= $Paginator->next(
                     '<i class="fas fa-chevron-right"></i>',
-                    ['class' => 'page-link', 'escape' => false],
+                    ['tag' => false, 'class' => 'page-link', 'escape' => false],
                     null,
                     ['escape' => false]
                 ) ?>

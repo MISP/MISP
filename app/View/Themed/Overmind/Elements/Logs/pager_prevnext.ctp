@@ -11,7 +11,7 @@ $page = $P->params()['page'] ?? 1;
         <?php if ($P->hasPrev()): ?>
             <li class="page-item">
                 <?= $P->prev('<i class="fas fa-chevron-left"></i>',
-                    ['class' => 'page-link', 'escape' => false], null, ['escape' => false]) ?>
+                    ['tag' => false, 'class' => 'page-link', 'escape' => false], null, ['escape' => false]) ?>
             </li>
         <?php else: ?>
             <li class="page-item disabled">
@@ -26,7 +26,7 @@ $page = $P->params()['page'] ?? 1;
         <?php if ($P->hasNext()): ?>
             <li class="page-item">
                 <?= $P->next('<i class="fas fa-chevron-right"></i>',
-                    ['class' => 'page-link', 'escape' => false], null, ['escape' => false]) ?>
+                    ['tag' => false, 'class' => 'page-link', 'escape' => false], null, ['escape' => false]) ?>
             </li>
         <?php else: ?>
             <li class="page-item disabled">
