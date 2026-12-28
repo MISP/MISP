@@ -229,11 +229,13 @@
                 <input type="checkbox" id="et-envelope-active" checked>
                 <?php echo __('Active'); ?>
             </label>
+            <?php if (!empty($isSiteAdmin) || !empty($envelope['misp_default'])): ?>
             <label class="checkbox inline" for="et-envelope-misp-default"
                    title="<?php echo __('When checked, the template is managed by the misp-event-templates submodule and library updates will overwrite it. Uncheck to fork — your edits will be preserved across library updates.'); ?>">
                 <input type="checkbox" id="et-envelope-misp-default">
                 <?php echo __('Library-managed'); ?>
             </label>
+            <?php endif; ?>
             <label class="checkbox inline" for="et-envelope-exposed"
                    title="<?php echo __('When checked, this template is offered to anonymous community reporters through Draugnet (if the CSIRT runs it with the MISP template source). Off by default — exposing is an explicit opt-in.'); ?>">
                 <input type="checkbox" id="et-envelope-exposed">

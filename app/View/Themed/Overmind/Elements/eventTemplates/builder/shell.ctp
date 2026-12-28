@@ -295,6 +295,7 @@
                                 <?= __('Active') ?>
                             </label>
                         </div>
+                        <?php if (!empty($isSiteAdmin) || !empty($envelope['misp_default'])): ?>
                         <div class="form-check form-switch mb-0"
                             title="<?= h(__('When checked, the template is managed by the misp-event-templates submodule and library updates will overwrite it. Uncheck to fork — your edits will be preserved across library updates.')) ?>">
                             <input class="form-check-input" type="checkbox"
@@ -305,6 +306,7 @@
                                 <?= __('Library-managed') ?>
                             </label>
                         </div>
+                        <?php endif; ?>
                         <div class="form-check form-switch mb-0"
                             title="<?= h(__('When checked, this template is offered to anonymous community reporters through Draugnet (if the CSIRT runs it with the MISP template source). Off by default — exposing is an explicit opt-in.')) ?>">
                             <input class="form-check-input" type="checkbox"

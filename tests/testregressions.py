@@ -13635,5 +13635,90 @@ class SearchLimitCoversEverySearch(unittest.TestCase):
                 self.assertEqual(200, response.status_code, response.text[:150])
 
 
+class EventTemplateEditDefaultFlag(unittest.TestCase):
+    """Editing follows the import rule: only a site admin may turn misp_default on."""
+
+    setUpClass = classmethod(EventTemplateImportDefaultFlag.setUpClass.__func__)
+    tearDownClass = classmethod(EventTemplateImportDefaultFlag.tearDownClass.__func__)
+    _document = EventTemplateImportDefaultFlag._document
+    _import = EventTemplateImportDefaultFlag._import
+
+    def _row(self, template_id):
+        response = self.admin._prepare_request('GET', 'eventTemplates/view/%d' % template_id)
+        self.assertEqual(200, response.status_code, response.text[:300])
+        body = response.json()
+        return body.get('EventTemplate', body)
+
+    def _flag(self, template_id):
+        return int(self._row(template_id)['misp_default'])
+
+    def _edit(self, connector, template_id, data):
+        response = connector._prepare_request('POST', 'eventTemplates/edit/%d' % template_id,
+                                              data=data)
+        self.assertEqual(200, response.status_code, response.text[:300])
+
+    def _template(self, flag=0):
+        """A template of the user's organisation, the flag set by the site admin."""
+        template_id = self._import(self.connector_a, self._document())
+        if flag:
+            self._edit(self.admin, template_id, {'misp_default': 1})
+        self.assertEqual(flag, self._flag(template_id))
+        return template_id
+
+    def test_non_admin_cannot_turn_the_flag_on(self):
+        template_id = self._template()
+        description = 'regression edit %s' % random()
+        self._edit(self.connector_a, template_id,
+                   {'misp_default': 1, 'description': description})
+        row = self._row(template_id)
+        self.assertEqual(description, row['description'])
+        self.assertEqual(0, int(row['misp_default']))
+
+    def test_non_admin_can_turn_the_flag_off(self):
+        template_id = self._template(flag=1)
+        self._edit(self.connector_a, template_id, {'misp_default': 0})
+        self.assertEqual(0, self._flag(template_id))
+
+    def test_non_admin_edit_keeps_a_set_flag(self):
+        template_id = self._template(flag=1)
+        self._edit(self.connector_a, template_id, {'description': 'regression %s' % random()})
+        self.assertEqual(1, self._flag(template_id))
+        self._edit(self.connector_a, template_id, {'misp_default': 1})
+        self.assertEqual(1, self._flag(template_id))
+
+    def test_admin_can_turn_the_flag_on_and_off(self):
+        template_id = self._template()
+        self._edit(self.admin, template_id, {'misp_default': 1})
+        self.assertEqual(1, self._flag(template_id))
+        self._edit(self.admin, template_id, {'misp_default': 0})
+        self.assertEqual(0, self._flag(template_id))
+
+    def test_non_admin_edit_saves_normal_fields(self):
+        template_id = self._template()
+        before = self._row(template_id)
+        changes = {'name': 'regression edited %s' % random(),
+                   'description': 'regression edited %s' % random(),
+                   'distribution': 1, 'active': 0,
+                   'exposed': 0 if int(before.get('exposed') or 0) else 1}
+        self._edit(self.connector_a, template_id, changes)
+        after = self._row(template_id)
+        for field in ('name', 'description'):
+            self.assertEqual(changes[field], after[field], field)
+        for field in ('distribution', 'active', 'exposed'):
+            self.assertEqual(changes[field], int(after[field]), field)
+        self.assertEqual(int(before['version']) + 1, int(after['version']))
+
+    def test_non_admin_cannot_change_ownership_or_uuid(self):
+        template_id = self._template()
+        before = self._row(template_id)
+        self._edit(self.connector_a, template_id, {
+            'org_id': int(before['org_id']) + 1000,
+            'creator_user_id': int(before['creator_user_id']) + 1000,
+            'uuid': str(uuidlib.uuid4())})
+        after = self._row(template_id)
+        for field in ('org_id', 'creator_user_id', 'uuid'):
+            self.assertEqual(before[field], after[field], field)
+
+
 if __name__ == '__main__':
     unittest.main()

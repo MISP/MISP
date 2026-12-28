@@ -335,13 +335,15 @@ class EventTemplatesController extends AppController
         }
 
         $input = $this->__unwrap($this->request->data);
-        // Immutable fields are never accepted from the caller on edit.
-        foreach (array('id', 'uuid', 'org_id', 'creator_user_id', 'created') as $k) {
-            unset($input[$k]);
+        $input = array_intersect_key($input, array_flip(array(
+            'name', 'description', 'distribution', 'active', 'exposed',
+            'misp_default', 'definition',
+        )));
+        // Anyone who may edit the template can fork it from the library, but
+        // only site admins mark one as library-managed.
+        if (empty($existing['EventTemplate']['misp_default']) && !$this->_isSiteAdmin()) {
+            unset($input['misp_default']);
         }
-        // CakePHP's beforeValidate bumps version automatically; ignore any
-        // version the caller tries to set to avoid skipping numbers.
-        unset($input['version']);
 
         $row = array_merge($existing['EventTemplate'], $input);
         // CakePHP's tinyint(1) read-side coercion hands back PHP booleans
