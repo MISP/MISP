@@ -547,6 +547,26 @@ class EventReport extends AppModel
     }
 
     /**
+     * The distribution half of buildACLConditions() for the reports of one
+     * event the user can already see.
+     */
+    public function buildConditionsInEvent(array $user, $eventOrgId)
+    {
+        if ($user['Role']['perm_site_admin'] || $eventOrgId == $user['org_id']) {
+            return [];
+        }
+        return [
+            'OR' => [
+                'EventReport.distribution' => [1, 2, 3, 5],
+                'AND' => [
+                    'EventReport.distribution' => 4,
+                    'EventReport.sharing_group_id' => $this->SharingGroup->authorizedIds($user),
+                ],
+            ],
+        ];
+    }
+
+    /**
      * buildACLConditions Generate ACL conditions for viewing the report
      *
      * @param  array $user
