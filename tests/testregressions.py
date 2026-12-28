@@ -13490,5 +13490,150 @@ class ProposerEmailStaysOutOfHistory(unittest.TestCase):
         self._assert_history(path, self._audit_rows, list(self.audit['proposals'].values()))
 
 
+class SearchLimitCoversEverySearch(unittest.TestCase):
+    """A role's search limit (enforce_rate_limit, rate_limit_count) covers every URL that runs a
+    search, on one shared per-user counter.
+
+    Only the restSearch actions and values/search were in the limit table.
+    """
+    REFUSAL = 'API searches are not allowed'
+    LIMIT = 3
+    # Every search is bound to the fixture event
+    LEGACY = [
+        'events/xml/download/{e}',
+        'events/csv/download/{e}',
+        'events/nids/suricata/download',
+        'events/hids/md5/download',
+        'events/stix/download/{e}',
+        'events/stix2/download/{e}',
+        'attributes/text/download/ip-dst',
+        'attributes/rpz/download',
+        'attributes/returnAttributes/download/{e}',
+    ]
+
+    @classmethod
+    def setUpClass(cls):
+        warnings.simplefilter("ignore", ResourceWarning)
+        cls.admin = PyMISP(url, key)
+        cls.role_ids, cls.user_ids, cls.event_id = [], [], None
+        try:
+            cls.org_id = int(cls.admin.get_user()['User']['org_id'])
+            cls.barred_role = cls._make_role(1, 0)
+            cls.limited_role = cls._make_role(1, cls.LIMIT)
+            cls.free_role = cls._make_role(0, 0)
+            event = MISPEvent()
+            event.info = 'regression search limit %s' % random()
+            event.distribution = 0
+            octets = uuidlib.uuid4().bytes
+            cls.values = [uuidlib.uuid4().hex, '198.%d.%d.%d' % (18 + octets[0] % 2, octets[1], octets[2]),
+                          'regr-%s.example.com' % random()]
+            for kind, value in zip(('md5', 'ip-dst', 'domain'), cls.values):
+                event.add_attribute(kind, value, to_ids=True)
+            item = MISPObject('file')
+            cls.values.append('regr-%s.bin' % random())
+            item.add_attribute('filename', value=cls.values[-1])
+            event.add_object(item)
+            cls.event_id = int(check_response(cls.admin.add_event(event, pythonify=True)).id)
+        except BaseException:
+            cls.tearDownClass()
+            raise
+
+    @classmethod
+    def tearDownClass(cls):
+        if cls.event_id is not None:
+            cls.admin.delete_event(cls.event_id)
+        for user_id in cls.user_ids:
+            cls.admin._prepare_request('POST', 'admin/users/delete/%s' % user_id)
+        for role_id in cls.role_ids:
+            cls.admin._prepare_request('POST', 'admin/roles/delete/%s' % role_id)
+
+    @classmethod
+    def _make_role(cls, enforce, count):
+        body = {'name': 'regression search limit %s' % random(), 'permission': 3, 'perm_add': 1,
+                'perm_modify': 1, 'perm_modify_org': 1, 'perm_auth': 1, 'perm_tagger': 1,
+                'perm_publish': 1,
+                'enforce_rate_limit': enforce, 'rate_limit_count': count}
+        created = send(cls.admin, 'POST', 'admin/roles/add', data={'Role': body})
+        created = created.get('Role', created)
+        cls.role_ids.append(int(created['id']))
+        if (int(created.get('enforce_rate_limit', -1)) != enforce
+                or (enforce and int(created.get('rate_limit_count', -1)) != count)):
+            raise unittest.SkipTest('the role did not keep its search limit')
+        return cls.role_ids[-1]
+
+    @classmethod
+    def _make_key(cls, role_id):
+        password = 'Regr-%s-%s!x9' % (random(), random())
+        made = send(cls.admin, 'POST', 'admin/users/add', data={
+            'email': 'regression-%s@test.local' % random(), 'org_id': cls.org_id,
+            'role_id': role_id, 'password': password, 'confirm_password': password, 'change_pw': 0})
+        cls.user_ids.append(int(made['User']['id']))
+        auth = send(cls.admin, 'POST', 'authKeys/add/%s' % cls.user_ids[-1], data={'AuthKey': {}})
+        return auth['AuthKey']['authkey_raw']
+
+    def _request(self, user_key, method, path, body=None):
+        return requests.request(method, '%s/%s' % (url, path), json=body, allow_redirects=False,
+                                timeout=60, headers={'Authorization': user_key,
+                                                     'Accept': 'application/json',
+                                                     'Content-Type': 'application/json'})
+
+    def _searches(self):
+        """(label, method, path, body) for every search URL."""
+        for path in self.LEGACY:
+            path = path.format(e=self.event_id)
+            yield path.split('/download')[0], 'GET', '%s?eventid=%s' % (path, self.event_id), None
+
+    def _rest_search(self, user_key):
+        return self._request(user_key, 'POST', 'attributes/restSearch',
+                             {'eventid': self.event_id, 'limit': 1})
+
+    @staticmethod
+    def _remaining(response):
+        value = response.headers.get('X-Rate-Limit-Remaining')
+        return None if value is None else int(value)
+
+    @staticmethod
+    def _stix_unavailable(label, response):
+        """The STIX exports answer 500 where their Python libraries are not installed."""
+        return label.startswith('events/stix') and response.status_code == 500
+
+    def test_barred_role_is_refused(self):
+        user_key = self._make_key(self.barred_role)
+        for label, method, path, body in self._searches():
+            with self.subTest(label):
+                response = self._request(user_key, method, path, body)
+                served = [v for v in self.values if v in response.text]
+                self.assertEqual((405, []), (response.status_code, served), response.text[:150])
+                self.assertIn(self.REFUSAL, response.text)
+
+    def test_searches_share_the_count(self):
+        for label, method, path, body in self._searches():
+            with self.subTest(label):
+                user_key = self._make_key(self.limited_role)
+                first = self._remaining(self._rest_search(user_key))
+                self.assertEqual(self.LIMIT - 1, first)
+                counted = self._request(user_key, method, path, body)
+                after = self._remaining(self._rest_search(user_key))
+                for _ in range(self.LIMIT):
+                    spent = self._rest_search(user_key)
+                    if spent.status_code == 429:
+                        break
+                self.assertEqual(429, spent.status_code)
+                used_up = self._request(user_key, method, path, body)
+                self.assertEqual((first - 2, 429), (after, used_up.status_code),
+                                 '(remaining after the next restSearch, status when used up)')
+                if not self._stix_unavailable(label, counted):
+                    self.assertEqual((200, first - 1), (counted.status_code, self._remaining(counted)))
+
+    def test_unlimited_role_is_served(self):
+        user_key = self._make_key(self.free_role)
+        for label, method, path, body in self._searches():
+            with self.subTest(label):
+                response = self._request(user_key, method, path, body)
+                if self._stix_unavailable(label, response):
+                    self.skipTest('the STIX export does not run here')
+                self.assertEqual(200, response.status_code, response.text[:150])
+
+
 if __name__ == '__main__':
     unittest.main()
