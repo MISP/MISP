@@ -173,7 +173,8 @@ class Graph extends AnalystData
         if (!empty($data['id']) || !empty($this->id) || (isset($data['distribution']) && $data['distribution'] !== '')) {
             return;
         }
-        $sharing = $this->targetSharing($data['object_type'] ?? null, $data['object_uuid'] ?? null);
+        $this->setUser();
+        $sharing = $this->targetSharing($this->current_user, $data['object_type'] ?? null, $data['object_uuid'] ?? null);
         $data = ($sharing ?? ['distribution' => (string)$this->_schema['distribution']['default']]) + (array)$data;
     }
 
@@ -209,20 +210,22 @@ class Graph extends AnalystData
 
     /**
      * The sharing of the record a graph hangs on, which a graph made without
-     * one takes.
+     * one takes: organisation only when the user cannot see the record or
+     * use its sharing group, as the analyst-data default may be wider.
      *
+     * @param array|null $user
      * @param string|null $type
      * @param string|null $uuid
-     * @return array|null {distribution, sharing_group_id}
+     * @return array|null {distribution, sharing_group_id}, null without such a record
      */
-    public function targetSharing($type, $uuid)
+    public function targetSharing($user, $type, $uuid)
     {
         if (!in_array($type, self::VALID_TARGETS, true) || !is_string($uuid) || !Validation::uuid($uuid)) {
             return null;
         }
         $row = ClassRegistry::init($type)->find('first', [
             'conditions' => [$type . '.uuid' => array_values(array_unique([$uuid, strtolower($uuid), strtoupper($uuid)]))],
-            'fields' => [$type . '.distribution', $type . '.sharing_group_id'],
+            'fields' => [$type . '.uuid', $type . '.distribution', $type . '.sharing_group_id'],
             'recursive' => -1,
             'callbacks' => false,
         ]);
@@ -230,10 +233,15 @@ class Graph extends AnalystData
         if (!in_array($distribution, ['0', '1', '2', '3', '4'], true)) {
             return null;
         }
-        return [
-            'distribution' => $distribution,
-            'sharing_group_id' => $distribution === '4' ? (int)$row[$type]['sharing_group_id'] : null,
-        ];
+        $sharingGroupId = $distribution === '4' ? (int)$row[$type]['sharing_group_id'] : null;
+        if (
+            empty($user) ||
+            !$this->existingTargets($user, [['type' => $type, 'address' => $row[$type]['uuid']]]) ||
+            ($sharingGroupId !== null && !ClassRegistry::init('SharingGroup')->canUse($user, $sharingGroupId))
+        ) {
+            return ['distribution' => '0', 'sharing_group_id' => null];
+        }
+        return ['distribution' => $distribution, 'sharing_group_id' => $sharingGroupId];
     }
 
     public function afterSave($created, $options = array())

@@ -972,7 +972,7 @@ class AnalystGraphsController extends AppController
         foreach ($authorised as $id => $name) {
             $sharingGroups[] = [(int)$id, $name];
         }
-        $target = $this->Graph->targetSharing($graph['object_type'] ?? null, $graph['object_uuid'] ?? null);
+        $target = $this->Graph->targetSharing($user, $graph['object_type'] ?? null, $graph['object_uuid'] ?? null);
         return [
             'levels' => $levels,
             'sharingGroups' => $sharingGroups,

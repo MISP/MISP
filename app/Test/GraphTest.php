@@ -1005,6 +1005,46 @@ class GraphTest extends TestCase
         return $fake;
     }
 
+    /**
+     * @dataProvider targetSharingCases
+     */
+    public function testANewGraphTakesOnlySharingItsMakerMayUse($row, $visible, $usable, $user, $expected)
+    {
+        $this->fake('Event')->on('find', function () use ($row) {
+            return $row === null ? array() : array('Event' => $row + array('uuid' => self::E1));
+        });
+        $this->fake('SharingGroup')->on('canUse', function () use ($usable) {
+            return $usable;
+        });
+        $graph = new class extends GraphTestGraph {
+            public $visible;
+
+            public function existingTargets(array $user, array $targets): array
+            {
+                return $this->visible ? array($targets[0]['address'] => true) : array();
+            }
+        };
+        $graph->visible = $visible;
+
+        $this->assertSame($expected, $graph->targetSharing($user, 'Event', self::E1));
+    }
+
+    public static function targetSharingCases()
+    {
+        $user = array('id' => 5);
+        $community = array('distribution' => '1', 'sharing_group_id' => 0);
+        $group = array('distribution' => '4', 'sharing_group_id' => 7);
+        $private = array('distribution' => '0', 'sharing_group_id' => null);
+        return array(
+            'visible' => array($community, true, false, $user, array('distribution' => '1', 'sharing_group_id' => null)),
+            'usable group' => array($group, true, true, $user, array('distribution' => '4', 'sharing_group_id' => 7)),
+            'visible, group not usable' => array($group, true, false, $user, $private),
+            'hidden' => array($community, false, true, $user, $private),
+            'no user' => array($community, true, true, null, $private),
+            'missing' => array(null, false, false, $user, null),
+        );
+    }
+
     private static function inList($uuid, array $uuids)
     {
         return in_array(strtolower($uuid), array_map('strtolower', $uuids), true);

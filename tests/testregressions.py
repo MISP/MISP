@@ -13632,5 +13632,181 @@ class ReportExtractionHonoursClusterAccess(unittest.TestCase):
         self.assertNotIn(self.reserved['tag_name'], self.event_tags)
 
 
+class NewGraphTakesOnlyUsableSharing(unittest.TestCase):
+    """A graph made without a distribution takes its target's sharing only if its maker sees the target."""
+
+    PATHS = ('add', 'import', 'fork')
+
+    @classmethod
+    def setUpClass(cls):
+        warnings.simplefilter("ignore", ResourceWarning)
+        cls.admin = PyMISP(url, key)
+        cls.admin.global_pythonify = True
+        cls.created_orgs = []
+        cls.created_users = []
+        cls.group_ids = []
+        cls.event_uuids = []
+        cls.collection_ids = []
+        cls.cluster_ids = []
+        cls.cluster_uuids = []
+        cls.graph_uuids = []
+        try:
+            analyst = least_privileged_role(cls.admin, 'perm_add', 'perm_analyst_data')
+            owner_org = make_org(cls.admin, 'regression graph sharing owner org')
+            cls.created_orgs.append(owner_org)
+            user_org = make_org(cls.admin, 'regression graph sharing user org')
+            cls.created_orgs.append(user_org)
+            for org in (owner_org, user_org):
+                cls.created_users.append(make_user(cls.admin, org.id, analyst))
+            owner, cls.user = [PyMISP(url, u.authkey) for u in cls.created_users]
+
+            cls.foreign = int(make_sharing_group(cls.admin, 'regression graph foreign', owner_org)['id'])
+            cls.group_ids.append(cls.foreign)
+            cls.member = int(make_sharing_group(cls.admin, 'regression graph member', owner_org)['id'])
+            cls.group_ids.append(cls.member)
+            send(cls.admin, 'POST', 'sharingGroups/addOrg/%d/%s' % (cls.member, user_org.id),
+                 data={'extend': 0})
+
+            def event(api, distribution, **extra):
+                made = send(api, 'POST', 'events/add', data=dict(
+                    info='regression graph sharing %s' % random(),
+                    distribution=distribution, **extra))['Event']
+                cls.event_uuids.append(made['uuid'])
+                return made['uuid']
+
+            cls.hidden = event(owner, 4, sharing_group_id=cls.foreign)
+            cls.org_only = event(owner, 0)
+            cls.community = event(owner, 1)
+            cls.everyone = event(owner, 3)
+            cls.shared = event(owner, 4, sharing_group_id=cls.member)
+            cls.own = event(cls.user, 0)
+
+            made = send(cls.admin, 'POST', 'collections/add', data={'Collection': {
+                'name': 'regression graph sharing %s' % random(), 'type': 'other',
+                'description': 'regression', 'distribution': 4,
+                'sharing_group_id': cls.foreign}})['Collection']
+            cls.collection_ids.append(int(made['id']))
+            cls.collection = made['uuid']
+
+            galaxy = send(cls.admin, 'GET', 'galaxies/index')[0]
+            galaxy = galaxy.get('Galaxy', galaxy)
+            cls.cluster = str(uuidlib.uuid4())
+            cls.cluster_uuids.append(cls.cluster)
+            send(cls.admin, 'POST', 'galaxy_clusters/add/%s' % galaxy['id'], data={'GalaxyCluster': {
+                'uuid': cls.cluster, 'value': 'regression graph sharing %s' % random(),
+                'description': 'regression', 'distribution': 4, 'sharing_group_id': cls.foreign}})
+            stored = send(cls.admin, 'GET', 'galaxy_clusters/view/%s' % cls.cluster)['GalaxyCluster']
+            cls.cluster_ids.append(int(stored['id']))
+
+            setting = cls.admin.get_server_setting('MISP.default_analyst_data_distribution')['value']
+            cls.default = '1' if setting in (None, '') else str(setting)
+
+            # what the user forks from
+            made = cls._post(cls.user, 'analystData/add/Graph', {'Graph': cls._graph('Event', cls.own)})
+            cls.original = made['Graph']['uuid']
+        except BaseException:
+            cls.tearDownClass()
+            raise
+
+    @classmethod
+    def tearDownClass(cls):
+        for graph_uuid in cls.graph_uuids:
+            cls.admin._prepare_request('POST', 'analystData/delete/Graph/%s' % graph_uuid)
+            cls.admin._prepare_request('POST', 'analystDataBlocklists/delete/%s' % graph_uuid)
+        for collection_id in cls.collection_ids:
+            send(cls.admin, 'POST', 'collections/delete/%d' % collection_id, check_errors=False)
+        for cluster_id in cls.cluster_ids:
+            cls.admin._prepare_request('POST', 'galaxy_clusters/delete/%d/1' % cluster_id,
+                                       data={'hard': 1})
+        for cluster_uuid in cls.cluster_uuids:
+            cls.admin._prepare_request('POST', 'galaxy_cluster_blocklists/delete/%s' % cluster_uuid)
+        drop_fixtures(cls.admin, cls.created_orgs, cls.created_users)
+        drop_event_blocklist_entries(cls.admin, cls.event_uuids)
+        for group_id in cls.group_ids:
+            send(cls.admin, 'POST', 'sharingGroups/delete/%d' % group_id, check_errors=False)
+
+    @classmethod
+    def _graph(cls, object_type, object_uuid, **extra):
+        graph_uuid = str(uuidlib.uuid4())
+        cls.graph_uuids.append(graph_uuid)
+        return dict(uuid=graph_uuid, name='regression graph %s' % random(),
+                    object_type=object_type, object_uuid=object_uuid, **extra)
+
+    @staticmethod
+    def _post(api, path, body):
+        response = api._prepare_request('POST', path, data=body)
+        assert response.status_code == 200, '%s failed: %s' % (path, response.text[:300])
+        return response.json()
+
+    def assertSharing(self, path, object_type, object_uuid, distribution, group=None,
+                      api=None, sent=None):
+        sent = sent or {}
+        api = api or self.user
+        if path == 'add':
+            made = self._post(api, 'analystData/add/Graph',
+                              {'Graph': self._graph(object_type, object_uuid, **sent)})
+            graph_uuid = made['Graph']['uuid']
+        elif path == 'import':
+            made = self._post(api, 'analystGraphs/import',
+                              dict(graphs=[self._graph(object_type, object_uuid)], **sent))
+            self.assertEqual([], made['failed'])
+            graph_uuid = made['imported'][0]['uuid']
+        else:
+            made = self._post(api, 'analystGraphs/fork/%s' % self.original,
+                              {'target': {'type': object_type, 'uuid': object_uuid}})
+            graph_uuid = made['Graph']['uuid']
+            self.graph_uuids.append(graph_uuid)
+        stored = send(self.admin, 'GET', 'analystData/view/Graph/%s' % graph_uuid)['Graph']
+        self.assertEqual(object_uuid, stored['object_uuid'])
+        self.assertEqual(str(distribution), str(stored['distribution']), 'distribution')
+        self.assertEqual(group, int(stored['sharing_group_id'] or 0) or None, 'sharing group')
+
+    def assertOnEveryPath(self, *args, **kwargs):
+        for path in self.PATHS:
+            with self.subTest(path=path):
+                self.assertSharing(path, *args, **kwargs)
+
+    def test_add_on_foreign_group_event(self):
+        self.assertSharing('add', 'Event', self.hidden, 0)
+
+    def test_import_on_foreign_group_event(self):
+        self.assertSharing('import', 'Event', self.hidden, 0)
+
+    def test_fork_onto_foreign_group_event(self):
+        self.assertSharing('fork', 'Event', self.hidden, 0)
+
+    def test_foreign_group_collection(self):
+        self.assertOnEveryPath('Collection', self.collection, 0)
+
+    def test_foreign_group_cluster(self):
+        self.assertOnEveryPath('GalaxyCluster', self.cluster, 0)
+
+    def test_organisation_only_event(self):
+        self.assertOnEveryPath('Event', self.org_only, 0)
+
+    def test_community_event_is_inherited(self):
+        self.assertOnEveryPath('Event', self.community, 1)
+
+    def test_all_communities_event_is_inherited(self):
+        self.assertOnEveryPath('Event', self.everyone, 3)
+
+    def test_member_group_event_is_inherited(self):
+        self.assertOnEveryPath('Event', self.shared, 4, self.member)
+
+    def test_missing_target_takes_the_default(self):
+        self.assertOnEveryPath('Event', str(uuidlib.uuid4()), self.default)
+
+    def test_explicit_distribution_is_kept(self):
+        for path in ('add', 'import'):
+            with self.subTest(path=path):
+                self.assertSharing(path, 'Event', self.hidden, 2, sent={'distribution': 2})
+
+    def test_site_admin_inherits_from_any_target(self):
+        for object_type, object_uuid in (('Event', self.hidden), ('Collection', self.collection),
+                                         ('GalaxyCluster', self.cluster)):
+            with self.subTest(target=object_type):
+                self.assertOnEveryPath(object_type, object_uuid, 4, self.foreign, api=self.admin)
+
+
 if __name__ == '__main__':
     unittest.main()
