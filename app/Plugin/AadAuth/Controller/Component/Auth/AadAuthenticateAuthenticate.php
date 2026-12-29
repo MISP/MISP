@@ -88,6 +88,20 @@ class AadAuthenticateAuthenticate extends BaseAuthenticate
 	 */
 	protected static $misp_siteadmin;
 
+	/**
+	 * Update the MISP role when it does not match the AD group. When false, such logins are rejected
+	 *
+	 * @var bool
+	 */
+	protected static $update_user_role;
+
+	/**
+	 * Role ID to assign for each access level when updating the role
+	 *
+	 * @var array
+	 */
+	protected static $role_ids;
+
 	public function __construct()
 	{
 		self::$client_id = Configure::read('AadAuth.client_id');
@@ -100,10 +114,15 @@ class AadAuthenticateAuthenticate extends BaseAuthenticate
 		self::$misp_orgadmin =  Configure::read('AadAuth.misp_orgadmin');
 		self::$misp_siteadmin =  Configure::read('AadAuth.misp_siteadmin');
 		self::$check_ad_groups =  Configure::read('AadAuth.check_ad_groups');
+		self::$update_user_role = (bool)Configure::read('AadAuth.update_user_role');
+		self::$role_ids = [
+			'siteadmin' => Configure::read('AadAuth.misp_siteadmin_role_id') ?? 1,
+			'orgadmin' => Configure::read('AadAuth.misp_orgadmin_role_id') ?? 2,
+			'user' => Configure::read('AadAuth.misp_user_role_id') ?? 3,
+		];
 		self::$auth_property_name =  Configure::read('AadAuth.auth_property_name') ?? 'userPrincipalName';
 
 		$this->Log = ClassRegistry::init('Log');
-		$this->Log->create();
 
 		$this->settings['fields'] = ['username' => 'email'];
 	}
@@ -125,6 +144,7 @@ class AadAuthenticateAuthenticate extends BaseAuthenticate
 			'action' => 'auth',
 			'title' => $logmessage
 		];
+		$this->Log->create();
 		$this->Log->saveOrFailSilently($log);
 		CakeLog::write($level, $logmessage);
 
@@ -297,6 +317,7 @@ class AadAuthenticateAuthenticate extends BaseAuthenticate
 				}
 
 				$mispUsername = false;
+				$accessLevel = false;
 				if (isset($userdata[self::$auth_property_name])) {
 					$authProperty = $userdata[self::$auth_property_name];
 
@@ -306,7 +327,8 @@ class AadAuthenticateAuthenticate extends BaseAuthenticate
 					 */
 
 					if (self::$check_ad_groups) {
-						if ($this->_checkAdGroup($authdata)) {
+						$accessLevel = $this->_checkAdGroup($authdata);
+						if ($accessLevel) {
 							$mispUsername = $authProperty;
 							$this->_log("info", "Successful AAD group check for ${mispUsername}");
 						}
@@ -317,6 +339,9 @@ class AadAuthenticateAuthenticate extends BaseAuthenticate
 					if ($mispUsername) {
 						$this->_log("info", "Attempt AAD authentication for ${mispUsername}");
 						$user = $this->_findUser($mispUsername);
+						if ($user && self::$check_ad_groups) {
+							$user = $this->_reconcileRole($user, $accessLevel, $mispUsername);
+						}
 						if ($user) {
 							$this->_log("info", "AAD authentication successful for ${mispUsername}");
 							// Rotate the session ID now that the user is authenticated, to
@@ -338,7 +363,7 @@ class AadAuthenticateAuthenticate extends BaseAuthenticate
 	 * Lookup the AAD groups this user belongs to
 	 * 
 	 * @param array $authdata The authdata array received from Azure
-	 * @return mixed False if no MISP groups have been found; String if a group was found
+	 * @return string|false Highest access level granted by the groups (siteadmin, orgadmin or user), false if none
 	 */
 	private function _checkAdGroup($authdata)
 	{
@@ -349,6 +374,24 @@ class AadAuthenticateAuthenticate extends BaseAuthenticate
 				'Authorization' => 'Bearer ' . $authdata["access_token"]
 			]
 		];
+
+		// Ordered from the highest access level to the lowest
+		$groups = [
+			'siteadmin' => self::$misp_siteadmin,
+			'orgadmin' => self::$misp_orgadmin,
+			'user' => self::$misp_user,
+		];
+		$matched = [];
+
+		// Group names are not unique, so they must not decide which role is assigned
+		if (self::$update_user_role) {
+			foreach ($groups as $configuredGroup) {
+				if (!empty($configuredGroup) && !$this->_isObjectId($configuredGroup)) {
+					$this->_log("error", "AadAuth.update_user_role requires the AAD groups to be configured by object ID, login rejected.");
+					return false;
+				}
+			}
+		}
 
 		$has_next_page = true;
 		$url = self::$auth_provider_user . "/v1.0/me/memberOf";
@@ -368,17 +411,11 @@ class AadAuthenticateAuthenticate extends BaseAuthenticate
 				return false;
 			}
 
-			// Now check if the user has any of the MISP AAD groups enabled
 			foreach ($groupdata["value"] as $group) {
-				$groupdisplayName = $group["displayName"];
-				if ($groupdisplayName == self::$misp_siteadmin) {
-					return self::$misp_siteadmin;
-				}
-				if ($groupdisplayName == self::$misp_orgadmin) {
-					return self::$misp_orgadmin;
-				}
-				if ($groupdisplayName == self::$misp_user) {
-					return self::$misp_user;
+				foreach ($groups as $level => $configuredGroup) {
+					if ($this->_isGroup($group, $configuredGroup)) {
+						$matched[$level] = true;
+					}
 				}
 			}
 
@@ -388,9 +425,106 @@ class AadAuthenticateAuthenticate extends BaseAuthenticate
 			}
 		}
 
+		foreach ($groups as $level => $configuredGroup) {
+			if (isset($matched[$level])) {
+				return $level;
+			}
+		}
+
 		$this->_log("warning", "The user is not a member of any of the MISP AAD groups.");
 
 		return false;
+	}
+
+	/**
+	 * Check whether an AAD group is the configured one, by object ID if one is configured, by name otherwise
+	 *
+	 * @param array $group Group as returned by Microsoft Graph
+	 * @param mixed $configuredGroup Object ID or display name
+	 * @return bool
+	 */
+	private function _isGroup(array $group, $configuredGroup)
+	{
+		if (!is_string($configuredGroup) || $configuredGroup === '') {
+			return false;
+		}
+		if ($this->_isObjectId($configuredGroup)) {
+			return strtolower($group['id'] ?? '') === strtolower($configuredGroup);
+		}
+		return ($group['displayName'] ?? null) === $configuredGroup;
+	}
+
+	/**
+	 * @param mixed $value
+	 * @return bool
+	 */
+	private function _isObjectId($value)
+	{
+		return is_string($value) && preg_match('/^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/iD', $value) === 1;
+	}
+
+	/**
+	 * Access level a MISP role stands for
+	 *
+	 * @param array $role
+	 * @return string siteadmin, orgadmin or user
+	 */
+	private function _roleAccessLevel(array $role)
+	{
+		if (!empty($role['perm_site_admin'])) {
+			return 'siteadmin';
+		}
+		return empty($role['perm_admin']) ? 'user' : 'orgadmin';
+	}
+
+	/**
+	 * Make sure the MISP role matches the access level granted by the AAD groups
+	 *
+	 * With update_user_role the user gets exactly the configured role, otherwise any role of that level is accepted.
+	 *
+	 * @param array $user
+	 * @param string $accessLevel
+	 * @param string $mispUsername
+	 * @return array|false The user, with the new role if it was updated. False if the login has to be rejected
+	 */
+	private function _reconcileRole(array $user, $accessLevel, $mispUsername)
+	{
+		$currentLevel = $this->_roleAccessLevel($user['Role']);
+		$roleId = self::$role_ids[$accessLevel];
+		if ($currentLevel === $accessLevel && (!self::$update_user_role || $user['role_id'] == $roleId)) {
+			return $user;
+		}
+
+		$mismatch = "MISP role {$user['role_id']} ({$currentLevel}) of {$mispUsername} does not match the AAD group ({$accessLevel})";
+		if (!self::$update_user_role || !empty($user['disabled'])) {
+			$this->_log("warning", "{$mismatch}, login rejected.");
+			return false;
+		}
+
+		$userModel = ClassRegistry::init($this->settings['userModel']);
+		$role = $userModel->Role->find('first', [
+			'conditions' => ['Role.id' => $roleId],
+			'recursive' => -1,
+		]);
+		if (empty($role['Role']) || $this->_roleAccessLevel($role['Role']) !== $accessLevel) {
+			$this->_log("error", "{$mismatch}, but role {$roleId} is missing or is not a valid {$accessLevel} role. Login rejected.");
+			return false;
+		}
+
+		// updateField() saves without org_id, so the User model does not enforce this
+		if (
+			$accessLevel === 'siteadmin' &&
+			Configure::read('Security.limit_site_admins_to_host_org') &&
+			$user['org_id'] != Configure::read('MISP.host_org_id')
+		) {
+			$this->_log("warning", "{$mismatch}, but site admin roles are limited to the host org. Login rejected.");
+			return false;
+		}
+
+		$userModel->updateField($user, 'role_id', $roleId);
+		$this->_log("warning", "MISP role of {$mispUsername} changed from {$user['role_id']} to {$roleId} based on the AAD group ({$accessLevel}).");
+
+		return $this->_findUser($mispUsername);
 	}
 
 	/**
@@ -413,7 +547,7 @@ class AadAuthenticateAuthenticate extends BaseAuthenticate
 	 * 
 	 * @return HttpSocket
 	 */
-	private function _createHttpSocket()
+	protected function _createHttpSocket()
 	{
 		$httpSocket = new HttpSocket();
 		$proxy = Configure::read('Proxy');
