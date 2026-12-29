@@ -457,8 +457,8 @@ jobs:
       # PyMISP's offline unit tests. One PHP version is enough, they exercise
       # application behaviour. FileObject only emits a mimetype when PyMISP's
       # optional magic binding is importable, so test_fileobject needs it; it
-      # goes in its own directory because it changes the attributes the suites
-      # above see.
+      # goes in its own directory so that the venv stays unchanged for the sync
+      # test, which runs during the install, and for the steps below.
       - name: Run additional python suites
         if: matrix.php == '8.3'
         run: |
