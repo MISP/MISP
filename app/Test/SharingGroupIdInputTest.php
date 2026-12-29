@@ -84,6 +84,26 @@ class SharingGroupIdInputTestModel extends SharingGroup
     }
 }
 
+class SharingGroupIdInputTestListModel extends SharingGroup
+{
+    public function __construct()
+    {
+    }
+
+    public function authorizedIds(array $user, $useCache = true)
+    {
+        return ['5'];
+    }
+
+    public function find($type = 'first', $query = [])
+    {
+        $id = $query['conditions']['SharingGroup.id'] ?? null;
+        // Stands in for the database: a boolean id reads as group 1, a digit string as its number
+        $row = $id === true ? 1 : (is_string($id) && ctype_digit($id) ? (int)$id : $id);
+        return in_array($row, [1, 5], true) ? [$row => 'group ' . $row] : [];
+    }
+}
+
 class SharingGroupIdInputTest extends TestCase
 {
     const USER = ['id' => 3, 'org_id' => 2, 'Role' => ['perm_site_admin' => false, 'perm_sync' => false]];
@@ -162,6 +182,28 @@ class SharingGroupIdInputTest extends TestCase
         $element = ['distribution' => 1, 'sharing_group_id' => SharingGroupIdInputTestModel::FOREIGN];
         $this->assertSame($element, $sg->restrictElementToUsableGroup(self::USER, $element));
         $this->assertSame(['value' => 'x'], $sg->restrictElementToUsableGroup(self::USER, ['value' => 'x']));
+    }
+
+    /**
+     * @dataProvider canUseInputs
+     */
+    public function testCanUseTakesIntegerIdsOnly($input, $expected)
+    {
+        $sg = new SharingGroupIdInputTestListModel();
+        $this->assertSame($expected, $sg->canUse(self::USER, $input));
+    }
+
+    public function canUseInputs()
+    {
+        return [
+            'member group' => [5, true],
+            'member group as digit string' => ['5', true],
+            'foreign group' => [6, false],
+            'boolean true' => [true, false],
+            'integral float' => [5.0, false],
+            'array' => [[5], false],
+            'empty' => [null, false],
+        ];
     }
 
     public function testModuleResultSavesGoThroughTheGroupCheck()

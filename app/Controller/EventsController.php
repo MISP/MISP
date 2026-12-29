@@ -4927,7 +4927,8 @@ class EventsController extends AppController
                 if (is_numeric($result)) {
                     $event = $this->Event->fetchEvent($this->Auth->user(), array('eventid' => $result));
                     if (!empty($event)) {
-                        return $this->RestResponse->viewData($event[0], 'json');
+                        // STIX 1 is posted as XML, yet the reply has always been JSON
+                        return $this->__restResponse($event[0], 'json');
                     } else {
                         return $this->RestResponse->saveFailResponse('Events', 'upload_stix', false, 'Could not read saved event.', $this->response->type());
                     }
@@ -8719,6 +8720,11 @@ class EventsController extends AppController
     public function pushEventToKafka($id)
     {
         if ($this->request->is('Post')) {
+            $visible = $this->Event->fetchSimpleEvent($this->Auth->user(), $id);
+            if (empty($visible)) {
+                throw new NotFoundException(__('Invalid event.'));
+            }
+            $id = $visible['Event']['id'];
             $message = 'Kafka event publishing not enabled.';
             if (Configure::read('Plugin.Kafka_enable')) {
                 $kafkaEventTopic = Configure::read('Plugin.Kafka_event_notifications_topic');
@@ -9358,17 +9364,12 @@ class EventsController extends AppController
             }
         //$result = $this->Event->upload_mactime($this->Auth->user(), );
         } elseif ($this->request->is('post') && $this->request['data']['SelectedData']['mactime_data']) {
-            // Find the event that is to be updated
-            if (Validation::uuid($eventId)) {
-                $eventFindParams['conditions']['Event.uuid'] = $eventId;
-            } elseif (is_numeric($eventId)) {
-                $eventFindParams['conditions']['Event.id'] = $eventId;
-            } else {
+            $event = $this->Event->fetchSimpleEvent($this->Auth->user(), $eventId);
+            if (empty($event)) {
                 throw new NotFoundException(__('Invalid event.'));
             }
-            $event = $this->Event->find('first', $eventFindParams);
-            if (empty($event) || (!$this->_isSiteAdmin() && $event['Event']['orgc_id'] != $this->Auth->user('org_id'))) {
-                throw new NotFoundException(__('Invalid event.'));
+            if (!$this->__canModifyEvent($event)) {
+                throw new ForbiddenException(__('You do not have permission to do that.'));
             }
             $this->Event->assertNotProtectedFromSyncUser($this->Auth->user(), $event);
             $eventId = $event['Event']['id'];
@@ -9603,25 +9604,27 @@ class EventsController extends AppController
 
     /**
      * @param array $event
+     * @param string|null $format json or xml; null: as the request asks
      * @return CakeResponseFile
      * @throws Exception
      */
-    private function __restResponse(array $event)
+    private function __restResponse(array $event, $format = null)
     {
         $tmpFile = new TmpFileTool();
 
-        if ($this->request->is('json')) {
+        if ($format === null) {
+            $format = $this->request->is('json') ? 'json' : ($this->request->is('xml') ? 'xml' : null);
+        }
+        if ($format === 'json') {
             App::uses('JSONConverterTool', 'Tools');
             $prettyPrint = !($this->RestResponse->isAutomaticTool() && empty($event['Event']['protected']));
             JSONConverterTool::convertToTmpFile($event, $tmpFile, $prettyPrint);
-            $format = 'json';
-        } elseif ($this->request->is('xml')) {
+        } elseif ($format === 'xml') {
             App::uses('XMLConverterTool', 'Tools');
             $converter = new XMLConverterTool();
             foreach ($converter->frameCollection($converter->convert($event)) as $chunk) {
                 $tmpFile->write($chunk);
             }
-            $format = 'xml';
         } else {
             throw new Exception("Invalid format, only JSON or XML is supported.");
         }

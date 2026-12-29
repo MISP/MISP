@@ -1,5 +1,6 @@
 <?php
 App::uses('AppModel', 'Model');
+App::uses('LegacyStixIngest', 'Tools');
 
 /**
  * @property EventTag $EventTag
@@ -227,6 +228,53 @@ class Tag extends AppModel
         return $tagId['Tag']['id'];
     }
 
+    /** @var array<int, int>|null Tag ids with local_only set, loaded once */
+    private $localOnlyIds = null;
+
+    /**
+     * A local_only tag is only ever attached as local, whichever path saves the link.
+     *
+     * @param Model $link AttributeTag, EventTag or EventReportTag, from its beforeSave()
+     * @return void
+     */
+    public function enforceLocalOnly(Model $link)
+    {
+        $data = isset($link->data[$link->alias]) ? $link->data[$link->alias] : [];
+        if (!empty($data['local'])) {
+            return;
+        }
+        if (isset($data['tag_id'])) {
+            $tagId = $data['tag_id'];
+        } elseif (array_key_exists('local', $data) && !empty($link->id)) {
+            $tagId = $link->field('tag_id');
+        } else {
+            return;
+        }
+        if ($this->localOnlyIds === null) {
+            $ids = $this->find('column', [
+                'conditions' => ['Tag.local_only' => 1],
+                'fields' => ['Tag.id'],
+            ]);
+            $this->localOnlyIds = array_flip(array_map('intval', $ids));
+        }
+        if (is_numeric($tagId) && isset($this->localOnlyIds[(int)$tagId])) {
+            $link->data[$link->alias]['local'] = 1;
+        }
+    }
+
+    /**
+     * Whether a user's imported data may carry tags: the roles canModifyTag() accepts.
+     *
+     * @param array $user
+     * @return bool
+     */
+    public static function userCanAttachTags(array $user)
+    {
+        return !empty($user['Role']['perm_site_admin']) ||
+            !empty($user['Role']['perm_tagger']) ||
+            !empty($user['Role']['perm_sync']);
+    }
+
     /**
      * Tags among $tagIds that $user may attach, restricted tags included only for their org/user.
      *
@@ -376,6 +424,7 @@ class Tag extends AppModel
      */
     public function captureTag(array $tag, array $user, $force=false)
     {
+        $tag['name'] = LegacyStixIngest::current()->tagName($tag['name']);
         // Every casing of the name matches, off the unique index - see
         // nameCondition() for how each engine spells that.
         $existingTag = $this->find('first', array(

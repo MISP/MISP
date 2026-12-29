@@ -31,6 +31,12 @@ class EventReportTag extends AppModel
         ],
     ];
 
+    public function beforeSave($options = array())
+    {
+        $this->Tag->enforceLocalOnly($this);
+        return parent::beforeSave($options);
+    }
+
     /**
      * attachTags
      *

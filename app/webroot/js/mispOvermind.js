@@ -168,6 +168,8 @@ function openModal(url, size = 'xl') {
             // while a modal is already open must not spawn a second Bootstrap.Modal instance
             let modal = bootstrap.Modal.getOrCreateInstance(document.getElementById('mainModal'));
             modal.show();
+        }, error => {
+            showToast('No answer came back from the server (' + error.message + ').', 'danger');
         });
 }
 
@@ -668,6 +670,7 @@ function renderMainModalContent(html) {
 function openModalPostChained(url, body, size = 'xl') {
     const el = document.getElementById('mainModal');
     const inst = el ? bootstrap.Modal.getInstance(el) : null;
+    const chained = !!(inst && el.classList.contains('show'));
     const run = () => {
         setModalSize(size, el.querySelector('.modal-dialog'));
         fetch(url, { method: 'POST', body: body, headers: { 'X-Requested-With': 'XMLHttpRequest' } })
@@ -675,9 +678,16 @@ function openModalPostChained(url, body, size = 'xl') {
             .then(html => {
                 renderMainModalContent(html);
                 bootstrap.Modal.getOrCreateInstance(el).show();
+            }, error => {
+                // Hiding kept the submitted form in the modal: show it again for a retry
+                if (chained) {
+                    bootstrap.Modal.getOrCreateInstance(el).show();
+                }
+                showToast('No answer came back from the server (' + error.message
+                    + '). If the form included a file, select it again before retrying.', 'danger');
             });
     };
-    if (inst && el.classList.contains('show')) {
+    if (chained) {
         el.addEventListener('hidden.bs.modal', function handler() {
             el.removeEventListener('hidden.bs.modal', handler);
             run();

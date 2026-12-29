@@ -35,6 +35,12 @@ class CompressedRequestHandlerComponent extends Component
         if (!in_array($contentEncoding, DecompressTool::supportedEncodings(), true)) {
             throw new BadRequestException("This server doesn't support {$names[$contentEncoding]} compressed requests.");
         }
+        // Only these are rebuilt from the decoded input() by RequestHandler; any other
+        // type would keep data parsed from the encoded bytes.
+        list($contentType) = explode(';', (string)$controller->request->contentType());
+        if (!in_array($controller->response->mapType(trim($contentType)), ['json', 'xml'], true)) {
+            throw new HttpException('Compressed requests must be JSON or XML.', 415);
+        }
 
         $input = $controller->request->input();
         if ($input === false || $input === null || $input === '') {
@@ -48,6 +54,7 @@ class CompressedRequestHandlerComponent extends Component
             throw new BadRequestException('Invalid compressed data.');
         }
         $controller->request->setInput($decoded);
+        $controller->request->data = [];
     }
 
     /**

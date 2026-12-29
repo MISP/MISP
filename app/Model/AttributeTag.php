@@ -1,5 +1,6 @@
 <?php
 App::uses('AppModel', 'Model');
+App::uses('LegacyStixIngest', 'Tools');
 
 /**
  * @property Tag $Tag
@@ -33,6 +34,12 @@ class AttributeTag extends AppModel
             'className' => 'Tag',
         ),
     );
+
+    public function beforeSave($options = array())
+    {
+        $this->Tag->enforceLocalOnly($this);
+        return parent::beforeSave($options);
+    }
 
     public function afterSave($created, $options = array())
     {
@@ -257,14 +264,15 @@ class AttributeTag extends AppModel
     // This function help mirroring the tags at attribute level. It will delete tags that are not present on the remote attribute
     public function pruneOutdatedAttributeTagsFromSync($newerTags, $originalGlobalAttributeTags)
     {
-        $newerTagsName = array();
-        foreach ($newerTags as $tag) {
-            $newerTagsName[] = strtolower($tag['name']);
+        $links = [];
+        foreach ($originalGlobalAttributeTags as $attributeTag) {
+            $id = $attributeTag['AttributeTag']['id'];
+            $links[$id] = $attributeTag['Tag']['name'];
         }
-        foreach ($originalGlobalAttributeTags as $k => $attributeTag) {
-            if (!in_array(strtolower($attributeTag['Tag']['name']), $newerTagsName)) {
-                $this->softDelete($attributeTag['AttributeTag']['id']);
-            }
+        $outdated = LegacyStixIngest::current()
+            ->outdatedLinks($newerTags, $links);
+        foreach ($outdated as $id) {
+            $this->softDelete($id);
         }
     }
 

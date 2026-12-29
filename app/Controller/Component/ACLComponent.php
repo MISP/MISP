@@ -1,5 +1,6 @@
 <?php
 App::uses('Component', 'Controller');
+App::uses('User', 'Model');
 
 class ACLComponent extends Component
 {
@@ -698,7 +699,7 @@ class ACLComponent extends Component
         ),
         'restClientHistory' => array(
             'delete' => array('not_read_only_authkey'),
-            'index' => array('*')
+            'index' => array('not_read_only_authkey')
         ),
         'roles' => array(
             'admin_add' => array(),
@@ -1118,8 +1119,14 @@ class ACLComponent extends Component
             return true;
         };
         $this->dynamicChecks['add_user_enabled'] = function (array $user) {
-            if (Configure::read('MISP.disable_user_add') && !$user['Role']['perm_site_admin']) {
+            if (!empty($user['Role']['perm_site_admin'])) {
+                return true;
+            }
+            if (Configure::read('MISP.disable_user_add')) {
                 throw new ForbiddenException('Adding users has been disabled on this instance.');
+            }
+            if (User::externalAuthEnabled()) {
+                throw new ForbiddenException('Only site admins can add users while external authentication is configured.');
             }
             return true;
         };

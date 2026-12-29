@@ -1,8 +1,10 @@
 """permissive_plyara repairs a rule body that has no header, and only that."""
 
 import os
+import re
 import sys
 import tempfile
+import time
 import unittest
 from pathlib import Path
 from unittest import mock
@@ -51,6 +53,57 @@ class PermissivePlyaraNoNameTest(unittest.TestCase):
                 with self.assertRaises(ParseError):
                     self.parse(source)
             self.assertFalse(fix.called, source)
+
+
+def _old_starts_with_body(yara_src):
+    uncommented = re.sub(r'/\*.*?\*/|//[^\n]*', '', yara_src, flags=re.DOTALL)
+    return uncommented.lstrip().startswith('{')
+
+
+class StartsWithBodyTest(unittest.TestCase):
+
+    def assertFast(self, source, expected, limit=0.5):
+        start = time.perf_counter()
+        result = permissive_plyara._starts_with_body(source)
+        elapsed = time.perf_counter() - start
+        self.assertIs(result, expected)
+        self.assertLess(elapsed, limit)
+
+    def test_many_unterminated_comment_openers_after_brace(self):
+        self.assertFast('{' + '/*a' * 21844, True)
+
+    def test_many_unterminated_comment_openers_before_brace(self):
+        self.assertFast('/*a' * 21844 + '{', False)
+
+    def test_many_line_comment_openers_without_newline(self):
+        self.assertFast('// x' * 16000, False)
+
+    def test_equivalent_to_the_regex_implementation(self):
+        for source in ('{ condition: true }', '  \n{ x }', '/* c */ { x }',
+                       '// c\n{ x }', '/* a */ /* b */\n// c\n  {',
+                       'rule a { condition: true }', '/* unterminated { ',
+                       '// only comment', '', '   ', '/**/{', '/*/ {',
+                       '{/* x */'):
+            self.assertEqual(permissive_plyara._starts_with_body(source),
+                             _old_starts_with_body(source), repr(source))
+
+    def test_parse_string_of_pathological_value_is_fast(self):
+        tmp = tempfile.TemporaryDirectory()
+        tables = YARA / 'parsetab.py'
+        had_tables = tables.exists()
+        cwd = os.getcwd()
+        os.chdir(tmp.name)
+        try:
+            start = time.perf_counter()
+            with self.assertRaises(ParseError):
+                permissive_plyara.PermissivePlyara().parse_string(
+                    '{' + '/*a' * 21844)
+            self.assertLess(time.perf_counter() - start, 2)
+        finally:
+            os.chdir(cwd)
+            tmp.cleanup()
+            if not had_tables:
+                tables.unlink(missing_ok=True)
 
 
 if __name__ == '__main__':

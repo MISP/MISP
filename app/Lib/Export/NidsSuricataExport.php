@@ -33,7 +33,9 @@ class NidsSuricataExport extends NidsExport
             $ruleFormatMsg = 'msg: "MISP e' . $item['Event']['id'] . ' %s"';
             $ruleMeta = $this->convertTagsToMeta($tagsArray);
             $ruleMeta[] = 'misp_event_uuid ' . $item['Event']['uuid'];
-            $ruleMeta[] = 'misp_ioc ' . $this->metaToken($item['Attribute']['value']);
+            if (isset($item['Attribute']['value'])) { // an object's rule has no single value
+                $ruleMeta[] = 'misp_ioc ' . $this->metaToken($item['Attribute']['value']);
+            }
             $ruleMeta[] = 'created_at ' . date('Y_m_d', $item['Attribute']['timestamp']);
             $ruleMeta[] = 'updated_at ' . date('Y_m_d', time());
             $ruleMeta = implode(',', $ruleMeta);

@@ -6,7 +6,7 @@ App::uses('EventTemplateDependencyMissingException', 'Tools');
  * feature.
  *
  * MISP's standard upgrade flow (git pull + `cake Admin runUpdates`) does NOT
- * run `composer install`. Operators must do that manually after upgrading.
+ * run composer: operators run `composer update --no-dev` after upgrading.
  * Until they do, event-templating controllers and libs should surface a
  * clear admin-instruction message rather than throwing raw type errors
  * from "class not found" at the first use site.

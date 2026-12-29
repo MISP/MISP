@@ -1,6 +1,7 @@
 <?php
 App::uses('AppModel', 'Model');
 App::uses('TmpFileTool', 'Tools');
+App::uses('LegacyStixIngest', 'Tools');
 
 /**
  * @property Tag $Tag
@@ -807,7 +808,6 @@ class GalaxyCluster extends AppModel
             }
         }
         $cluster = $this->captureOrganisationAndSG($cluster, 'GalaxyCluster', $user);
-        $cluster['GalaxyCluster']['tag_name'] = sprintf('misp-galaxy:%s="%s"', $cluster['GalaxyCluster']['type'], $cluster['GalaxyCluster']['uuid']);
         if (!isset($cluster['GalaxyCluster']['distribution'])) {
             $cluster['GalaxyCluster']['distribution'] = Configure::read('MISP.default_event_distribution'); // use default event distribution
         }
@@ -819,20 +819,39 @@ class GalaxyCluster extends AppModel
         }
         if (empty($existingGalaxyCluster)) {
             $galaxy = $this->Galaxy->captureGalaxy($user, $cluster['GalaxyCluster']['Galaxy'], $fromPull, $orgId, $server);
-            if ($galaxy === false) {
+            if (empty($galaxy['Galaxy']['id'])) {
                 $results['errors'][] = __('Could not save Galaxy');
                 $results['failed']++;
                 return $results;
             }
-            $cluster['GalaxyCluster']['galaxy_id'] = $galaxy['Galaxy']['id'];
+            $cluster['GalaxyCluster'] = self::__placeInGalaxy(
+                $cluster['GalaxyCluster'],
+                $galaxy['Galaxy'],
+                true
+            );
             // Cake adds the primary key to any fieldList: dropping or forcing the id is what pins the row.
             unset($cluster['GalaxyCluster']['id']);
             $this->create();
             $saveSuccess = $this->save($cluster, ['fieldList' => self::CAPTURE_FIELDS]);
         } else {
             if ($cluster['GalaxyCluster']['version'] > $existingGalaxyCluster['GalaxyCluster']['version']) {
-                $cluster['GalaxyCluster']['id'] = $existingGalaxyCluster['GalaxyCluster']['id'];
-                $cluster['GalaxyCluster']['galaxy_id'] = $existingGalaxyCluster['GalaxyCluster']['galaxy_id'];
+                $existing = $existingGalaxyCluster['GalaxyCluster'];
+                $localGalaxy = $this->Galaxy->find('first', [
+                    'recursive' => -1,
+                    'fields' => [
+                        'Galaxy.id', 'Galaxy.type', 'Galaxy.default',
+                    ],
+                    'conditions' => ['Galaxy.id' => $existing['galaxy_id']],
+                ]);
+                $cluster['GalaxyCluster']['id'] = $existing['id'];
+                $cluster['GalaxyCluster'] = self::__placeInGalaxy(
+                    $cluster['GalaxyCluster'],
+                    $localGalaxy['Galaxy'] ?? [
+                        'id' => $existing['galaxy_id'],
+                        'type' => $existing['type'],
+                    ],
+                    !empty($cluster['GalaxyCluster']['GalaxyElement'])
+                );
                 $saveSuccess = $this->save($cluster, [
                     'fieldList' => array_values(array_diff(self::CAPTURE_FIELDS, ['org_id', 'orgc_id'])),
                 ]);
@@ -871,6 +890,36 @@ class GalaxyCluster extends AppModel
         }
         $results['success'] = $results['imported'] > 0;
         return $results;
+    }
+
+    /**
+     * A captured cluster goes into a local galaxy: its galaxy, type and cluster
+     * tag are that galaxy's, whichever galaxy type the payload names. A
+     * legacy STIX cluster placed in its STIX galaxy keeps its spec version.
+     *
+     * @param array $cluster The payload cluster, without its model alias
+     * @param array $galaxy The local galaxy, at least its id and type
+     * @param bool $writesElements Whether the capture writes the elements:
+     *   a new cluster, or a payload replacing them
+     * @return array
+     */
+    private static function __placeInGalaxy(
+        array $cluster,
+        array $galaxy,
+        $writesElements
+    ) {
+        $specVersion = LegacyStixIngest::specVersionElement($cluster, $galaxy);
+        if ($specVersion !== null && $writesElements) {
+            $cluster['GalaxyElement'][] = $specVersion;
+        }
+        $cluster['galaxy_id'] = $galaxy['id'];
+        $cluster['type'] = $galaxy['type'];
+        $cluster['tag_name'] = sprintf(
+            'misp-galaxy:%s="%s"',
+            $galaxy['type'],
+            $cluster['uuid']
+        );
+        return $cluster;
     }
 
     /**

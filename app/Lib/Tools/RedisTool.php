@@ -127,6 +127,63 @@ class RedisTool
     }
 
     /**
+     * Send many commands in pipelines of a bounded size. Nothing reads the
+     * replies until a pipeline is sent, so a huge one can stall for good.
+     *
+     * After a failure the connection still holds replies of the lost
+     * pipeline: it is closed, and init() returns a new one.
+     *
+     * @param Redis $redis
+     * @param iterable $commands [method, ...arguments] of each command
+     * @param int $batchSize
+     * @throws RedisException
+     */
+    public static function pipelineInBatches(Redis $redis, iterable $commands, $batchSize = 5000)
+    {
+        $queued = 0;
+        try {
+            $redis->clearLastError();
+            foreach ($commands as $command) {
+                if ($queued === 0) {
+                    $redis->pipeline();
+                }
+                $method = array_shift($command);
+                $redis->$method(...$command);
+                if (++$queued === $batchSize) {
+                    self::execPipeline($redis, $queued);
+                    $queued = 0;
+                }
+            }
+            if ($queued > 0) {
+                self::execPipeline($redis, $queued);
+            }
+        } catch (Throwable $e) {
+            if (self::$connection === $redis) {
+                self::$connection = null;
+            }
+            try {
+                $redis->close();
+            } catch (RedisException $ignored) {
+            }
+            throw $e;
+        }
+    }
+
+    /**
+     * @param Redis $redis
+     * @param int $expected Number of queued commands
+     * @throws RedisException
+     */
+    private static function execPipeline(Redis $redis, $expected)
+    {
+        $replies = $redis->exec();
+        $error = $redis->getLastError();
+        if (!is_array($replies) || count($replies) !== $expected || $error !== null) {
+            throw new RedisException('Redis pipeline failed: ' . ($error ?? 'not every command was sent and answered.'));
+        }
+    }
+
+    /**
      * @param Redis $redis
      * @param string $prefix
      * @return array[int, int]

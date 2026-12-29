@@ -31,6 +31,21 @@ class MysqlGrammar extends AbstractGrammar
         'varbinary' => array('name' => 'varbinary'),
     );
 
+    /**
+     * The operations alterTable() can join, each rendered by <operation>Clause().
+     *
+     * @var array
+     */
+    private static $clauseOperations = array(
+        'addColumn',
+        'changeColumn',
+        'renameColumn',
+        'dropColumn',
+        'addIndex',
+        'dropIndex',
+        'dropPrimaryKey',
+    );
+
     public function flavour()
     {
         return self::FLAVOUR_MYSQL;
@@ -79,62 +94,63 @@ class MysqlGrammar extends AbstractGrammar
 
     public function addColumn($table, $column, $type, array $options = array())
     {
-        $spec = array_merge($options, array('name' => $column, 'type' => $type));
-        return array(sprintf(
-            'ALTER TABLE %s ADD %s%s%s;',
-            $this->name($table),
-            $this->buildColumn($spec),
-            $this->primaryKeyClause($spec),
-            $this->positionClause($options)
-        ));
+        return $this->alter($table, array($this->addColumnClause($table, $column, $type, $options)));
+    }
+
+    public function dropColumn($table, $column)
+    {
+        return $this->alter($table, array($this->dropColumnClause($table, $column)));
     }
 
     public function dropPrimaryKey($table)
     {
-        return array(sprintf('ALTER TABLE %s DROP PRIMARY KEY;', $this->name($table)));
+        return $this->alter($table, array($this->dropPrimaryKeyClause($table)));
     }
 
     protected function renderChangeColumn($table, $column, $type, array $options)
     {
-        $spec = array_merge($options, array('name' => $column, 'type' => $type));
-        return array(sprintf(
-            'ALTER TABLE %s MODIFY %s%s;',
-            $this->name($table),
-            $this->buildColumn($spec),
-            $this->positionClause($options)
-        ));
+        return $this->alter($table, array($this->changeColumnClause($table, $column, $type, $options)));
     }
 
     protected function renderRenameColumn($table, $from, $to, $type, array $options)
     {
-        // CHANGE restates the whole definition, which is why the DSL asks for the
-        // type on a rename even though a rename alone does not obviously need one.
-        $spec = array_merge($options, array('name' => $to, 'type' => $type));
-        return array(sprintf(
-            'ALTER TABLE %s CHANGE %s %s%s;',
-            $this->name($table),
-            $this->name($from),
-            $this->buildColumn($spec),
-            $this->positionClause($options)
-        ));
+        return $this->alter($table, array($this->renameColumnClause($table, $from, $to, $type, $options)));
     }
 
     public function addIndex($table, $columns, array $options = array())
     {
-        return array(sprintf(
-            'ALTER TABLE %s ADD %s;',
-            $this->name($table),
-            $this->indexClause($table, $columns, $options)
-        ));
+        return $this->alter($table, array($this->addIndexClause($table, $columns, $options)));
     }
 
     public function dropIndex($table, $columnsOrName)
     {
-        return array(sprintf(
-            'ALTER TABLE %s DROP INDEX %s;',
-            $this->name($table),
-            $this->name($this->indexName($table, $columnsOrName))
-        ));
+        return $this->alter($table, array($this->dropIndexClause($table, $columnsOrName)));
+    }
+
+    /**
+     * One ALTER TABLE carrying each operation's clause, in order.
+     */
+    public function alterTable($table, array $operations)
+    {
+        $clauses = array();
+        foreach ($operations as $operation) {
+            if (
+                !in_array($operation['operation'], self::$clauseOperations, true) ||
+                $operation['arguments'][0] !== $table
+            ) {
+                throw new InvalidArgumentException(sprintf(
+                    '%s on %s cannot be part of an ALTER TABLE on %s.',
+                    $operation['operation'],
+                    $operation['arguments'][0],
+                    $table
+                ));
+            }
+            $clauses[] = call_user_func_array(
+                array($this, $operation['operation'] . 'Clause'),
+                $operation['arguments']
+            );
+        }
+        return $this->alter($table, $clauses);
     }
 
     /**
@@ -149,7 +165,68 @@ class MysqlGrammar extends AbstractGrammar
         return implode('_', $this->columnList($columns));
     }
 
+    // --------------------------------------------------------------- clauses
+
+    private function addColumnClause($table, $column, $type, array $options = array())
+    {
+        $spec = array_merge($options, array('name' => $column, 'type' => $type));
+        return 'ADD ' . $this->buildColumn($spec)
+            . $this->primaryKeyClause($spec)
+            . $this->positionClause($options);
+    }
+
+    private function dropColumnClause($table, $column)
+    {
+        return 'DROP COLUMN ' . $this->name($column);
+    }
+
+    private function dropPrimaryKeyClause($table)
+    {
+        return 'DROP PRIMARY KEY';
+    }
+
+    private function changeColumnClause($table, $column, $type, array $options = array())
+    {
+        $this->assertCompleteRedefinition('changeColumn', $table, $column, $options);
+        $spec = array_merge($options, array('name' => $column, 'type' => $type));
+        return 'MODIFY ' . $this->buildColumn($spec) . $this->positionClause($options);
+    }
+
+    private function renameColumnClause($table, $from, $to, $type, array $options = array())
+    {
+        $this->assertCompleteRedefinition('renameColumn', $table, $to, $options);
+        // CHANGE restates the whole definition, which is why the DSL asks for the
+        // type on a rename even though a rename alone does not obviously need one.
+        $spec = array_merge($options, array('name' => $to, 'type' => $type));
+        return sprintf(
+            'CHANGE %s %s%s',
+            $this->name($from),
+            $this->buildColumn($spec),
+            $this->positionClause($options)
+        );
+    }
+
+    private function addIndexClause($table, $columns, array $options = array())
+    {
+        return 'ADD ' . $this->indexClause($table, $columns, $options);
+    }
+
+    private function dropIndexClause($table, $columnsOrName)
+    {
+        return 'DROP INDEX ' . $this->name($this->indexName($table, $columnsOrName));
+    }
+
     // --------------------------------------------------------------- helpers
+
+    /**
+     * @param string $table
+     * @param array $clauses
+     * @return array One statement.
+     */
+    private function alter($table, array $clauses)
+    {
+        return array(sprintf('ALTER TABLE %s %s;', $this->name($table), implode(', ', $clauses)));
+    }
 
     /**
      * The shared part of ADD INDEX and the create-table index clause.

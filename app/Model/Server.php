@@ -4247,7 +4247,7 @@ class Server extends AppModel
     {
         $expected = array(
             'stix' => '>=1.2.0.11', 'cybox' => '>=2.1.0.21', 'mixbox' => '>=1.0.5', 'maec' => '>=4.1.0.17',
-            'stix2' => '>=3.0.1', 'pymisp' => '>=2.5.1', 'misp-stix' => '>=2026.10.12'
+            'stix2' => '>=3.0.1', 'pymisp' => '>=2.5.1', 'misp-stix' => '>=2026.12.10'
         );
         // check if the STIX and Cybox libraries are working using the test script stixtest.py
         $scriptFile = APP . 'files' . DS . 'scripts' . DS . 'stixtest.py';
@@ -5437,12 +5437,27 @@ class Server extends AppModel
                 $jobId = false;
             }
         }
+        $failed = [];
         foreach ($servers as $k => $server) {
-            $this->__cacheInstance($server, $redis, $jobId);
+            $message = 'Server ' . $server['Server']['id'] . ' cached.';
+            try {
+                $this->__cacheInstance($server, $redis, $jobId);
+            } catch (RedisException $e) {
+                $this->logException("Could not store the cache of server {$server['Server']['id']}.", $e);
+                $failed[] = $server['Server']['id'];
+                $message = 'Failed to cache server ' . $server['Server']['id'] . '.';
+                $redis = $this->setupRedis();
+                if ($redis === false) {
+                    return 'Redis not reachable.';
+                }
+            }
             if ($jobId) {
                 $job->saveField('progress', 100 * $k / count($servers));
-                $job->saveField('message', 'Server ' . $server['Server']['id'] . ' cached.');
+                $job->saveField('message', $message);
             }
+        }
+        if (!empty($failed)) {
+            return 'Could not store the cache of server ' . implode(', ', $failed) . '. See error logs for more details.';
         }
         return true;
     }
@@ -5507,16 +5522,17 @@ class Server extends AppModel
             if ($fastCaching) {
                 $count += count($data);
             }
-            $pipe = $redis->pipeline();
-            foreach ($data as $entry) {
-                list($value, $uuid) = explode(',', $entry);
-                if (!empty($value)) {
-                    $redis->sAdd('misp:server_cache:' . $serverId, $value);
-                    $redis->sAdd('misp:server_cache:combined', $value);
-                    $redis->sAdd('misp:server_cache:event_uuid_lookup:' . $value, $serverId . '/' . $uuid);
+            $commands = function () use ($data, $serverId) {
+                foreach ($data as $entry) {
+                    list($value, $uuid) = explode(',', $entry);
+                    if (!empty($value)) {
+                        yield ['sAdd', 'misp:server_cache:' . $serverId, $value];
+                        yield ['sAdd', 'misp:server_cache:combined', $value];
+                        yield ['sAdd', 'misp:server_cache:event_uuid_lookup:' . $value, $serverId . '/' . $uuid];
+                    }
                 }
-            }
-            $pipe->exec();
+            };
+            RedisTool::pipelineInBatches($redis, $commands());
             if ($jobId) {
                 if ($fastCaching) {
                     $job->saveProgress($jobId, 'Server ' . $server['Server']['id'] . ': ' . $count . ' attributes cached.');
@@ -7582,15 +7598,15 @@ class Server extends AppModel
                 ),
                 'api_key_quick_lookup' => [
                     'level' => self::SETTING_CRITICAL,
-                    'description' => __('Allow for the temporary storing of hashed API keys in redis for a short period of time, to allow for faster authentication of consecutive API requests. This is a massive speed-up for tools unable to continue the session, querying fast endpoints of MISP in rapid succession, at the cost of storing HMAC hashed api keys in redis.'),
-                    'value' => false,
+                    'description' => __('Remember successful API key checks in redis for a short time, so that consecutive requests with the same key skip the costly password hash verification. Redis holds a keyed HMAC per API key, neither the key nor user data. The key is still looked up in the database on every request, so revoked, expired and deleted keys stop working at once. Enabled unless set to false.'),
+                    'value' => true,
                     'null' => true,
                     'test' => 'testBool',
                     'type' => 'boolean',
                 ],
                 'api_key_quick_lookup_expiration' => [
                     'level' => self::SETTING_CRITICAL,
-                    'description' => __('If the api key quick lookup is enabled, this setting will allow you to tune the expiration of the keys in redis. A longer expiration means fewer costly lookups during high frequency queries, at the cost of longer persistence. When an API key is revoked, they stay valid until this expiration kicks in. The value is specified in seconds.'),
+                    'description' => __('How long, in seconds, a successful API key check is remembered in redis when the api key quick lookup is enabled. A longer time means fewer password hash verifications for keys used now and then. It does not delay revocation: the key is checked against the database on every request. Defaults to 180.'),
                     'value' => 180,
                     'null' => true,
                     'test' => 'testForNumeric',

@@ -1,6 +1,6 @@
 <?php
 
-$fixCommand = 'cd ' . rtrim(APP, DS) . ' && composer install';
+$fixCommand = 'cd ' . rtrim(APP, DS) . ' && composer update --no-dev';
 
 /*
  * Containerised installs need a different recipe (no composer binary in the

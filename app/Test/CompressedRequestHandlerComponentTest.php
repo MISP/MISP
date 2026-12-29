@@ -58,6 +58,8 @@ if (!class_exists('DecompressStubRequest', false)) {
     class DecompressStubRequest
     {
         public $body;
+        public $data = [];
+        public $type = 'application/json';
         public $inputCalls = 0;
         public $failOnInput = false;
 
@@ -78,6 +80,11 @@ if (!class_exists('DecompressStubRequest', false)) {
         public function setInput($input)
         {
             $this->body = $input;
+        }
+
+        public function contentType()
+        {
+            return $this->type;
         }
     }
 }
@@ -106,8 +113,26 @@ class CompressedRequestHandlerComponentTest extends TestCase
 
     private function controller($body, $class = 'Controller')
     {
-        $controller = new $class();
+        $controller = $class === 'Controller' ? new class extends Controller {
+            public $request;
+            public $response;
+        } : new $class();
         $controller->request = new DecompressStubRequest($body);
+        if ($class !== 'Controller') {
+            return $controller;
+        }
+        $controller->response = new class {
+            public function mapType($ctype)
+            {
+                $types = ['json' => ['application/json'], 'xml' => ['application/xml', 'text/xml']];
+                foreach ($types as $alias => $mimes) {
+                    if (in_array($ctype, $mimes, true)) {
+                        return $alias;
+                    }
+                }
+                return null;
+            }
+        };
         return $controller;
     }
 
@@ -162,6 +187,40 @@ class CompressedRequestHandlerComponentTest extends TestCase
         $controller = $this->controller(gzencode('{"limit": 1}'));
         (new CompressedRequestHandlerComponent())->decodeRequest($controller);
         $this->assertSame('{"limit": 1}', $controller->request->body);
+    }
+
+    public function testDecodeRequestDropsDataParsedFromEncodedBody(): void
+    {
+        $_SERVER['HTTP_CONTENT_ENCODING'] = 'gzip';
+        $controller = $this->controller(gzencode('{"Event": {"info": "signed"}}'));
+        $controller->request->data = ['Event' => ['info' => 'from the encoded bytes']];
+        (new CompressedRequestHandlerComponent())->decodeRequest($controller);
+        $this->assertSame([], $controller->request->data);
+        $this->assertSame('{"Event": {"info": "signed"}}', $controller->request->body);
+    }
+
+    public function testDecodeRequestAcceptsJsonAndXmlOnly(): void
+    {
+        $component = new CompressedRequestHandlerComponent();
+        $_SERVER['HTTP_CONTENT_ENCODING'] = 'gzip';
+        foreach (['application/json; charset=utf-8', 'application/xml', 'text/xml'] as $type) {
+            $controller = $this->controller(gzencode('<a/>'));
+            $controller->request->type = $type;
+            $component->decodeRequest($controller);
+            $this->assertSame('<a/>', $controller->request->body, $type);
+        }
+        $refused = ['application/x-www-form-urlencoded', 'multipart/form-data; boundary=x', 'text/plain', '', null];
+        foreach ($refused as $type) {
+            $controller = $this->controller(gzencode('a=1'));
+            $controller->request->type = $type;
+            $controller->request->failOnInput = true;
+            try {
+                $component->decodeRequest($controller);
+                $this->fail('No exception thrown for ' . var_export($type, true));
+            } catch (HttpException $e) {
+                $this->assertSame(415, $e->getCode());
+            }
+        }
     }
 
     public function testDecodeRequestWithoutEncodingIsNoop(): void

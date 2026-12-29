@@ -1,5 +1,7 @@
 <?php
 App::uses('AppModel', 'Model');
+App::uses('LegacyStixGalaxies', 'Tools');
+App::uses('LegacyStixIngest', 'Tools');
 
 /**
  * @property GalaxyCluster $GalaxyCluster
@@ -298,6 +300,7 @@ class Galaxy extends AppModel
     {
         $relations = [];
         $elements = [];
+        $saved = 0;
         $this->GalaxyCluster->bulkEntry = true;
 
         // Start transaction
@@ -334,6 +337,7 @@ class Galaxy extends AppModel
                 $this->log("Could not save galaxy cluster with UUID {$cluster_to_save['uuid']}.");
                 continue;
             }
+            $saved++;
             $galaxyClusterId = $this->GalaxyCluster->id;
             if (isset($cluster['meta'])) {
                 foreach ($cluster['meta'] as $key => $value) {
@@ -381,7 +385,7 @@ class Galaxy extends AppModel
         // Commit transaction
         $this->getDataSource()->commit();
 
-        return [$elements, $relations];
+        return [$elements, $relations, $saved];
     }
 
     /**
@@ -465,32 +469,76 @@ class Galaxy extends AppModel
         $files = new GlobIterator(APP . 'files' . DS . 'misp-galaxy' . DS . 'clusters' . DS . '*.json');
         $force = (bool)$force;
         $allRelations = [];
-        foreach ($files as $file) {
-            $cluster_package = FileAccessTool::readJsonFromFile($file->getPathname());
-            if (!isset($galaxies[$cluster_package['type']])) {
-                continue;
-            }
-            $template = $this->__update_prepare_template($cluster_package, $galaxies);
-            $existingClusters = $this->__getPreExistingClusters($galaxies, $cluster_package);
-            $cluster_package = $this->__deleteOutdated($force, $cluster_package, $existingClusters);
+        $imported = [];
+        // One summary log entry for the import, not one row per cluster and relation
+        $silenced = $this->__disableRowLogging();
+        try {
+            foreach ($files as $file) {
+                $cluster_package = FileAccessTool::readJsonFromFile($file->getPathname());
+                if (!isset($galaxies[$cluster_package['type']])) {
+                    continue;
+                }
+                $template = $this->__update_prepare_template($cluster_package, $galaxies);
+                $existingClusters = $this->__getPreExistingClusters($galaxies, $cluster_package);
+                $cluster_package = $this->__deleteOutdated($force, $cluster_package, $existingClusters);
 
-            // create all clusters
-            list($elements, $relations) = $this->__createClusters($cluster_package, $template);
-            if (!empty($elements)) {
-                $db = $this->getDataSource();
-                $fields = array('galaxy_cluster_id', 'key', 'value');
-                $db->insertMulti('galaxy_elements', $fields, $elements);
+                // create all clusters
+                list($elements, $relations, $saved) = $this->__createClusters($cluster_package, $template);
+                if ($saved > 0) {
+                    $imported[$cluster_package['type']] = $saved;
+                }
+                if (!empty($elements)) {
+                    $db = $this->getDataSource();
+                    $fields = array('galaxy_cluster_id', 'key', 'value');
+                    $db->insertMulti('galaxy_elements', $fields, $elements);
+                }
+                array_push($allRelations, ...$relations);
             }
-            array_push($allRelations, ...$relations);
-        }
-        // Save relation as last part when all clusters are created
-        if (!empty($allRelations)) {
-            $this->GalaxyCluster->GalaxyClusterRelation->bulkSaveRelations($allRelations);
+            // Save relation as last part when all clusters are created
+            if (!empty($allRelations)) {
+                $this->GalaxyCluster->GalaxyClusterRelation->bulkSaveRelations($allRelations);
+            }
+        } finally {
+            foreach ($silenced as list($model, $behavior)) {
+                $model->Behaviors->enable($behavior);
+            }
         }
         $this->__removeMisplacedClusters($galaxies, $otherGalaxyIds);
         // Probably unnecessary anymore
         $this->GalaxyCluster->generateMissingRelations();
+        (new LegacyStixGalaxies())->fold();
+        if (!empty($imported)) {
+            $breakdown = [];
+            foreach ($imported as $type => $count) {
+                $breakdown[] = "$type ($count)";
+            }
+            $this->loadLog()->createLogEntry(
+                'SYSTEM',
+                'update',
+                'Galaxy',
+                0,
+                __('Galaxy update imported %s clusters and %s relations', array_sum($imported), count($allRelations)),
+                implode(', ', $breakdown)
+            );
+        }
         return true;
+    }
+
+    /**
+     * @return array [model, behavior] pairs switched off, for update() to switch back on
+     */
+    private function __disableRowLogging()
+    {
+        $disabled = [];
+        foreach ([$this->GalaxyCluster, $this->GalaxyCluster->GalaxyClusterRelation] as $model) {
+            foreach (['AuditLog', 'SysLogLogable'] as $behavior) {
+                if ($model->Behaviors->enabled($behavior)) {
+                    $model->Behaviors->disable($behavior);
+                    $disabled[] = [$model, $behavior];
+                }
+            }
+        }
+        return $disabled;
     }
 
     /**
@@ -537,9 +585,14 @@ class Galaxy extends AppModel
             }
         }
 
+        // A Legacy STIX galaxy is never recreated once its STIX galaxy exists
+        $stixGalaxyId = LegacyStixIngest::current()
+            ->stixGalaxyId($galaxy['type'] ?? null);
         $existingGalaxy = $this->find('first', [
             'recursive' => -1,
-            'conditions' => ['Galaxy.uuid' => $galaxy['uuid']],
+            'conditions' => $stixGalaxyId === null
+                ? ['Galaxy.uuid' => $galaxy['uuid']]
+                : ['Galaxy.id' => $stixGalaxyId],
         ]);
         if (!empty($existingGalaxy) && !$this->__mayUpdateCapturedGalaxy($user, $existingGalaxy['Galaxy'])) {
             // Refusing the update must not refuse the clusters: they still go into the galaxy as it is.
@@ -674,9 +727,14 @@ class Galaxy extends AppModel
             } elseif (!empty($cluster['GalaxyCluster']['type'])) {
                 // The whole row rather than the id: captureCluster() needs the
                 // galaxy itself for a cluster that carries only its type.
+                $type = $cluster['GalaxyCluster']['type'];
+                $stixGalaxyId = LegacyStixIngest::current()
+                    ->stixGalaxyId($type);
                 $existingGalaxy = $this->find('first', array(
                     'recursive' => -1,
-                    'conditions' => array('Galaxy.type' => $cluster['GalaxyCluster']['type']),
+                    'conditions' => $stixGalaxyId === null
+                        ? array('Galaxy.type' => $type)
+                        : array('Galaxy.id' => $stixGalaxyId),
                 ));
                 if (empty($existingGalaxy)) { // We don't have enough info to create the galaxy
                     $results['failed']++;
