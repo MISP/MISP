@@ -464,8 +464,9 @@ jobs:
         run: |
           . ./venv/bin/activate
           pip install -q --target "$RUNNER_TEMP/magic" pure-magic-rs &
+          magic_pid=$!
           python tests/testlive_collection_sync.py
-          wait
+          wait "$magic_pid"
           pushd PyMISP
           PYTHONPATH="$RUNNER_TEMP/magic" python -m pytest -q \
             tests/test_analyst_data.py \
