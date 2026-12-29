@@ -26,6 +26,13 @@ class AadAuthenticateAuthenticate extends BaseAuthenticate
 	protected static $ad_tenant;
 
 	/**
+	 * Tenants allowed to log in when ad_tenant is a multi-tenant endpoint: tenant ID => list of email domains
+	 *
+	 * @var array
+	 */
+	protected static $allowed_tenants;
+
+	/**
 	 * Client Secret, remember that this expires someday unless you haven't set it not to do so
 	 *
 	 * @var string
@@ -106,6 +113,7 @@ class AadAuthenticateAuthenticate extends BaseAuthenticate
 	{
 		self::$client_id = Configure::read('AadAuth.client_id');
 		self::$ad_tenant =  Configure::read('AadAuth.ad_tenant');
+		self::$allowed_tenants = Configure::read('AadAuth.allowed_tenants');
 		self::$client_secret =  Configure::read('AadAuth.client_secret');
 		self::$redirect_uri =  Configure::read('AadAuth.redirect_uri');
 		self::$auth_provider =  Configure::read('AadAuth.auth_provider');
@@ -216,6 +224,11 @@ class AadAuthenticateAuthenticate extends BaseAuthenticate
 			return false;
 		}
 
+		if ($this->_isMultiTenant() && (empty(self::$allowed_tenants) || !is_array(self::$allowed_tenants))) {
+			$this->_log("error", "AadAuth.allowed_tenants must be set when AadAuth.ad_tenant is '" . self::$ad_tenant . "'; refusing to proceed with AAD authentication.");
+			return false;
+		}
+
 		if (!headers_sent()) {
 			if (!isset($_GET["code"]) and !isset($_GET["error"])) {
 				// Generate a dedicated, single-use, cryptographically random anti-CSRF
@@ -232,7 +245,8 @@ class AadAuthenticateAuthenticate extends BaseAuthenticate
 
 				$url = self::$auth_provider . self::$ad_tenant . "/oauth2/v2.0/authorize?";
 				$url .= "state=" . urlencode($state);
-				$url .= "&scope=User.Read";
+				// openid adds the ID token, which tells the tenant of the user
+				$url .= "&scope=" . ($this->_isMultiTenant() ? "openid%20User.Read" : "User.Read");
 				$url .= "&response_type=code";
 				$url .= "&approval_prompt=auto";
 				$url .= "&client_id=" . self::$client_id;
@@ -321,6 +335,10 @@ class AadAuthenticateAuthenticate extends BaseAuthenticate
 				if (isset($userdata[self::$auth_property_name])) {
 					$authProperty = $userdata[self::$auth_property_name];
 
+					if (!$this->_isTenantAllowed($authdata, $authProperty)) {
+						return false;
+					}
+
 					/*
 					 * TODO: add code to create users that exist in AAD but not in MISP
 					 * 		 similar as in ApacheShibbAuthenticate
@@ -357,6 +375,80 @@ class AadAuthenticateAuthenticate extends BaseAuthenticate
 
 		// fall back
 		return false;
+	}
+
+	/**
+	 * Check whether ad_tenant lets accounts of any tenant sign in
+	 *
+	 * @return bool
+	 */
+	private function _isMultiTenant()
+	{
+		$multiTenant = [
+			'common',
+			'organizations',
+			'consumers',
+			'9188040d-6c67-4c5b-b112-36a304b66dad', // tenant ID of personal Microsoft accounts
+		];
+		return in_array(strtolower(trim((string)self::$ad_tenant, " /")), $multiTenant, true);
+	}
+
+	/**
+	 * Check that the tenant of the user is allowed, and may vouch for the domain of the given identity
+	 *
+	 * With a specific ad_tenant, Microsoft already refuses accounts from elsewhere.
+	 *
+	 * @param array $authdata The authdata array received from Azure
+	 * @param mixed $identity Email address or user principal name
+	 * @return bool
+	 */
+	private function _isTenantAllowed(array $authdata, $identity)
+	{
+		if (!$this->_isMultiTenant()) {
+			return true;
+		}
+
+		$claims = $this->_idTokenClaims($authdata);
+		$tenantId = $claims['tid'] ?? null;
+		if (!$this->_isObjectId($tenantId) || ($claims['aud'] ?? null) !== self::$client_id) {
+			$this->_log("warning", "Could not determine the AAD tenant of the user, login rejected.");
+			return false;
+		}
+
+		$allowedTenants = array_change_key_case((array)self::$allowed_tenants, CASE_LOWER);
+		$domains = $allowedTenants[strtolower($tenantId)] ?? null;
+		if (empty($domains) || !is_array($domains)) {
+			$this->_log("warning", "AAD tenant {$tenantId} is not in AadAuth.allowed_tenants, login rejected.");
+			return false;
+		}
+
+		$at = is_string($identity) ? strrpos($identity, '@') : false;
+		$domain = $at === false ? '' : strtolower(substr($identity, $at + 1));
+		if ($domain === '' || !in_array($domain, array_map('strtolower', $domains), true)) {
+			$this->_log("warning", "AAD tenant {$tenantId} is not allowed to log in users of this email domain, login rejected.");
+			return false;
+		}
+
+		return true;
+	}
+
+	/**
+	 * Read the claims of the ID token
+	 *
+	 * The signature is not checked: the token must come straight from the token endpoint over TLS, never from the browser.
+	 *
+	 * @param array $authdata The authdata array received from Azure
+	 * @return array Empty if there is no valid token
+	 */
+	private function _idTokenClaims(array $authdata)
+	{
+		$idToken = $authdata['id_token'] ?? null;
+		$parts = is_string($idToken) ? explode('.', $idToken) : [];
+		if (count($parts) !== 3) {
+			return [];
+		}
+		$claims = json_decode((string)base64_decode(strtr($parts[1], '-_', '+/')), true);
+		return is_array($claims) ? $claims : [];
 	}
 
 	/**

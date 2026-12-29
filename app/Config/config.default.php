@@ -254,6 +254,7 @@ $config = array(
     'AadAuth' => array(
         'client_id' => '', // Client ID (see Azure AD)
         'ad_tenant' => '', // Directory ID (see Azure AD)
+        //'allowed_tenants' => array('<tenant ID>' => array('example.com')), // Required if ad_tenant is 'common', 'organizations' or 'consumers': tenants that may log in, and the email domains each may log in
         'client_secret' => '', // Client secret (see Azure AD)
         'redirect_uri' => '', // Your MISP URI, must be the same as in Azure AD
         'auth_provider' => 'https://login.microsoftonline.com/',	// Can be left to this default

@@ -21,6 +21,9 @@ class AadAuthRoleTest extends TestCase
     const GRAPH = 'https://graph.example/';
     const GUID = '11111111-2222-3333-4444-55555555abcd';
 
+    const TENANT = 'aaaaaaaa-2222-3333-4444-555555555555';
+    const FOREIGN_TENANT = 'bbbbbbbb-2222-3333-4444-555555555555';
+
     private $model;
     private $auth;
 
@@ -47,6 +50,13 @@ class AadAuthRoleTest extends TestCase
     {
         $conf = array_merge(array(
             'auth_provider_user' => self::GRAPH,
+            'auth_provider' => 'https://login.example/',
+            'redirect_uri' => 'https://misp.example/users/login',
+            'auth_property_name' => 'mail',
+            'check_ad_groups' => true,
+            'client_id' => 'misp-app',
+            'ad_tenant' => self::TENANT,
+            'allowed_tenants' => null,
             'misp_user' => 'Misp Users',
             'misp_orgadmin' => 'Misp Org Admins',
             'misp_siteadmin' => 'Misp Site Admins',
@@ -203,5 +213,76 @@ class AadAuthRoleTest extends TestCase
         $this->configure(array('misp_siteadmin' => self::GUID));
         $this->assertFalse($this->accessLevel(array(self::group(self::GUID))));
         $this->assertSame('siteadmin', $this->accessLevel(array(self::group('Any', strtoupper(self::GUID)))));
+    }
+
+    /**
+     * Second stage of the login, for a site admin account and a tenant that has a matching group
+     */
+    private function login($tenantId, $mail, array $claims = array())
+    {
+        $claims += array('tid' => $tenantId, 'aud' => 'misp-app');
+        $payload = rtrim(strtr(base64_encode(json_encode($claims)), '+/', '-_'), '=');
+        $this->auth->socket->tokens = array('access_token' => 'token', 'id_token' => "e30.$payload.sig");
+        $this->auth->socket->pages = array(
+            self::GRAPH . '/v1.0/me' => array('mail' => $mail),
+            self::GRAPH . '/v1.0/me/memberOf' => array('value' => array(self::group('Misp Site Admins'))),
+        );
+        $this->model->row = array('id' => 7, 'org_id' => 9, 'role_id' => 1, 'disabled' => false);
+        $_GET = array('code' => 'code', 'state' => 'state');
+        $_SESSION['AadAuth']['state'] = 'state';
+        return $this->call('_getUserAad', array(new CakeRequest()));
+    }
+
+    public function testSpecificTenantNeedsNoAllowlist(): void
+    {
+        $this->assertEquals(7, $this->login(self::TENANT, 'alice@example.com')['id']);
+    }
+
+    public function testMultiTenantIsRejectedWithoutAllowlist(): void
+    {
+        foreach (array('common', 'Organizations', 'consumers', 'common/') as $tenant) {
+            foreach (array(null, array(), '') as $allowed) {
+                $this->configure(array('ad_tenant' => $tenant, 'allowed_tenants' => $allowed));
+                $this->assertFalse($this->login(self::TENANT, 'alice@example.com'));
+            }
+        }
+    }
+
+    public function testMultiTenantOnlyAcceptsAllowedTenants(): void
+    {
+        $this->configure(array(
+            'ad_tenant' => 'common',
+            'allowed_tenants' => array(strtoupper(self::TENANT) => array('Example.com')),
+        ));
+        $this->assertEquals(7, $this->login(self::TENANT, 'alice@EXAMPLE.com')['id']);
+        $this->assertFalse($this->login(self::FOREIGN_TENANT, 'alice@example.com'));
+        $this->assertFalse($this->login(null, 'alice@example.com'));
+        $this->assertFalse($this->login(self::TENANT, 'alice@example.com', array('aud' => 'other-app')));
+    }
+
+    public function testAllowedTenantCannotUseTheDomainOfAnother(): void
+    {
+        $this->configure(array(
+            'ad_tenant' => 'common',
+            'allowed_tenants' => array(
+                self::TENANT => array('example.com'),
+                self::FOREIGN_TENANT => array('partner.example'),
+            ),
+        ));
+        $this->assertEquals(7, $this->login(self::FOREIGN_TENANT, 'bob@partner.example')['id']);
+        foreach (array('alice@example.com', 'a@partner.example@example.com', 'a@sub.partner.example', 'partner.example', '') as $mail) {
+            $this->assertFalse($this->login(self::FOREIGN_TENANT, $mail));
+        }
+    }
+
+    public function testMissingIdTokenIsRejected(): void
+    {
+        $this->configure(array(
+            'ad_tenant' => 'common',
+            'allowed_tenants' => array(self::TENANT => array('example.com')),
+        ));
+        foreach (array(array(), array('id_token' => 'x'), array('id_token' => 'a.b.c')) as $authdata) {
+            $this->assertFalse($this->call('_isTenantAllowed', array($authdata, 'alice@example.com')));
+        }
     }
 }
