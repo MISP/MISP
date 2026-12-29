@@ -95,6 +95,7 @@ Scroll down to near the bottom of the page and add in the following configuratio
   array (
     'client_id' => '', // Client ID (see Azure AD)
     'ad_tenant' => '', // Directory ID (see Azure AD)
+    // 'allowed_tenants' => array('<tenant ID>' => array('example.com')), // Only for a multi-tenant ad_tenant, see Security considerations
     'client_secret' => '', // Client secret (see Azure AD)
     'redirect_uri' => 'https://misp.mydomain.com/users/login', // Your MISP URI, must be the same as in Azure AD
     'auth_provider' => 'https://login.microsoftonline.com/', // No change required
@@ -152,9 +153,23 @@ This way users will not be able to change their passwords and by-pass the AAD lo
 
 ## Security considerations
 
-`ad_tenant` and `check_ad_groups` work together, not independently.
+Set `ad_tenant` to the ID of your own tenant, and register the application as single-tenant, unless users of several tenants have to log in.
 
-If `ad_tenant` is set to `common` (multi-tenant) and `check_ad_groups` is `false`, the only thing standing between an external Microsoft account and a MISP login is a matching email address. In that configuration, *any* Microsoft account - personal, or from a different organization entirely - that authenticates and shares an email with an existing MISP user will be logged in as that user. Use a specific tenant ID rather than `common` unless there's a clear reason not to, and keep `check_ad_groups` enabled so that AD group membership is also required.
+With `common`, `organizations` or `consumers`, accounts of any tenant can reach MISP. The administrator of a tenant freely chooses the `mail` of its users and the names of its groups, so neither proves anything about an account from an unknown tenant. `allowed_tenants` is therefore required with these values, and all AAD logins are rejected without it. It lists the tenants that may log in, and the email domains each of them may log in:
+
+```PHP
+'ad_tenant' => 'organizations',
+'allowed_tenants' => array(
+  '11111111-2222-3333-4444-555555555555' => array('example.com', 'example.org'),
+  '66666666-7777-8888-9999-000000000000' => array('partner.example'),
+),
+```
+
+The domain is that of the property set in `auth_property_name`. Subdomains have to be listed separately. Only assign a domain to the tenant of the organisation that owns it: the administrators of that tenant can log in as any MISP user of the domain, limited only by the role check above.
+
+`allowed_tenants` has no effect when `ad_tenant` is a specific tenant.
+
+Prefer object IDs over names for the group settings. An object ID belongs to a single tenant, so if several tenants have to log in with `check_ad_groups` enabled, the groups can only be matched by name.
 
 ## Known problems
 ### tls_process_server_certificate:certificate verify failed in CakeSocket.php

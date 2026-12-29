@@ -53,6 +53,12 @@ if (!class_exists('CakeLog', false)) {
     }
 }
 
+if (!class_exists('CakeRequest', false)) {
+    class CakeRequest
+    {
+    }
+}
+
 if (!class_exists('BaseAuthenticate', false)) {
     class BaseAuthenticate
     {
@@ -70,6 +76,12 @@ require_once __DIR__ . '/../Plugin/AadAuth/Controller/Component/Auth/AadAuthenti
 class AadAuthRoleFakeSocket
 {
     public $pages = array();
+    public $tokens = array();
+
+    public function post($uri)
+    {
+        return new AadAuthRoleFakeResponse($this->tokens);
+    }
 
     public function get($uri)
     {
