@@ -92,7 +92,7 @@
         echo $this->Form->input('Attribute.' . $k . '.distribution', array(
           'class' => 'Attribute_distribution_select',
           'options' => $distributionData['levels'],
-          'default' => !empty($element['distribution']) ? $element['distribution'] : $distributionData['initial'],
+          'default' => isset($element['distribution']) ? $element['distribution'] : $distributionData['initial'],
           'style' => 'margin-bottom:0px;',
           'label' => false,
           'div' => false

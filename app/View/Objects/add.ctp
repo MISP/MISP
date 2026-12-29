@@ -376,10 +376,10 @@
 
     $(".Attribute_distribution_select").change(function() {
       checkAndEnable($(this).parent().find('.Attribute_sharing_group_id_select'), $(this).val() == 4);
-    });
+    }).change();
     $(".Object_distribution_select").change(function() {
       checkAndEnable($(this).parent().find('.Object_sharing_group_id_select'), $(this).val() == 4);
-    });
+    }).change();
     $('.add_attribute_row').click(function() {
         var selector = $(this).data('target');
         var count = $(this).parent().children(selector).length;

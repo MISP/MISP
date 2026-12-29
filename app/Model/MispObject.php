@@ -1047,7 +1047,7 @@ class MispObject extends AppModel
                                 }
                             }
                         }
-                        $v['disable_correlation'] = $request_item['disable_correlation'];
+                        $v['disable_correlation'] = $request_item['disable_correlation'] ?? false;
                         if (isset($request_item['distribution'])) {
                             $v['distribution'] = $request_item['distribution'];
                             $v['sharing_group_id'] = $request_item['sharing_group_id'] ?? 0;
