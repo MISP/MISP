@@ -3698,6 +3698,9 @@ function serverRulesUpdateState(context) {
     validFields.forEach(function(field) {
         var $fieldContainer = $rootContainer.find('.scope-' + field)
         rules[context][field] = $fieldContainer.data('rules')
+        // Closing the modal restores these lists, so they have to match the rules just applied
+        $fieldContainer.data('initial-rules-allow', $fieldContainer.find('.rules-allow').children())
+        $fieldContainer.data('initial-rules-block', $fieldContainer.find('.rules-block').children())
     })
     if (context === 'pull') {
         rules[context]["url_params"] = $rootContainer.find('textarea#urlParams').val();
