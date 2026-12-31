@@ -53,6 +53,27 @@ jobs:
             if grep -q '<skipped' /tmp/retention-junit.xml; then exit 1; fi
           done
 
+      - name: Test real log table upgrade and retention
+        if: matrix.php == '8.3'
+        env:
+          MISP_RETENTION_UPGRADE_TEST: '1'
+          MISP_RETENTION_UPGRADE_DB_DRIVER: mysql
+          MISP_RETENTION_UPGRADE_DB_PORT: ${{ job.services.database.ports[3306] }}
+          DATABASE_IMAGE: ${{ matrix.database }}
+          DATABASE_CONTAINER: ${{ job.services.database.id }}
+        run: |
+          git submodule update --init app/Lib/cakephp
+          composer install --working-dir=app --no-dev --no-progress --no-interaction
+          for name in bootstrap core config; do
+            cp "app/Config/${name}.default.php" "app/Config/${name}.php"
+          done
+          cp tests/retention_upgrade_database.php app/Config/database.php
+          mkdir -p app/tmp/cache/{persistent,models,views} app/tmp/logs
+          schema=INSTALL/MYSQL.sql
+          if [[ "$DATABASE_IMAGE" == mariadb:* ]]; then schema=INSTALL/MARIADB.sql; fi
+          docker exec -i "$DATABASE_CONTAINER" mysql -uretention -pretention-test retention_test < "$schema"
+          php tests/test_log_retention_upgrade.php
+
   postgresql:
     runs-on: ubuntu-24.04
     strategy:
@@ -92,3 +113,20 @@ jobs:
             if grep -q '<skipped' /tmp/retention-junit.xml; then exit 1; fi
           done
           php tests/test_log_retention_postgresql.php competing-delete
+      - name: Test real log table upgrade and retention
+        if: matrix.php == '8.3'
+        env:
+          MISP_RETENTION_UPGRADE_TEST: '1'
+          MISP_RETENTION_UPGRADE_DB_DRIVER: pgsql
+          MISP_RETENTION_UPGRADE_DB_PORT: ${{ job.services.database.ports[5432] }}
+          DATABASE_CONTAINER: ${{ job.services.database.id }}
+        run: |
+          git submodule update --init app/Lib/cakephp
+          composer install --working-dir=app --no-dev --no-progress --no-interaction
+          for name in bootstrap core config; do
+            cp "app/Config/${name}.default.php" "app/Config/${name}.php"
+          done
+          cp tests/retention_upgrade_database.php app/Config/database.php
+          mkdir -p app/tmp/cache/{persistent,models,views} app/tmp/logs
+          docker exec -i "$DATABASE_CONTAINER" psql -U retention -d retention_test -v ON_ERROR_STOP=1 < INSTALL/POSTGRESQL.sql
+          php tests/test_log_retention_upgrade.php
