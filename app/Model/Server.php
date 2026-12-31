@@ -1332,6 +1332,14 @@ class Server extends AppModel
         while (true) {
             $eventArray = $this->getEventIndexFromServer($serverSync, $ignoreFilterRules, ['page' => $page, 'limit' => $pageSize], $remoteCount);
             $fetched = count($eventArray);
+            $eventIds = array_column($eventArray, 'id');
+            if ($fetched !== 0 && empty($eventIds)) {
+                // Not a list of events, e.g. {"response":[]} from a remote whose
+                // responses are rewritten on the way (#11426): handle it as an
+                // empty page rather than fail in max() below.
+                $serverSync->debug("Page $page of the event index holds no event IDs, handled as an empty page");
+                $fetched = 0;
+            }
             // The remote drops protected events after paging, so a short or even
             // empty page is not the end. X-Result-Count is counted before that
             // filter; without it (cached page) only an empty page proves the end.
@@ -1351,7 +1359,7 @@ class Server extends AppModel
             // Safety net against a remote that honours `limit` but ignores `page`
             // (would otherwise loop forever): the minimal index is sorted by
             // Event.id asc, so the max id must strictly advance between pages.
-            $maxId = (int)max(array_column($eventArray, 'id'));
+            $maxId = (int)max($eventIds);
             $notAdvancing = ($previousMaxId !== null && $maxId <= $previousMaxId);
             $previousMaxId = $maxId;
 
