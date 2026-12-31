@@ -1,6 +1,7 @@
 <?php
 App::uses('AppShell', 'Console/Command');
 App::uses('AuditLog', 'Model');
+require_once __DIR__ . '/../../Lib/Tools/AuditLogRetentionPolicy.php';
 App::uses('RedisTool', 'Tools');
 App::uses('ProcessTool', 'Tools');
 App::uses('FileAccessTool', 'Tools');
@@ -819,7 +820,7 @@ class AdminShell extends AppShell
         $recorded = false;
         try {
             $settings = Configure::read('MISP') ?: [];
-            $days = AuditLog::parseRetentionDays(array_key_exists('audit_log_retention_days', $settings) ? $settings['audit_log_retention_days'] : 0);
+            $days = AuditLogRetentionPolicy::parseDays(array_key_exists('audit_log_retention_days', $settings) ? $settings['audit_log_retention_days'] : 0);
             if ($days === 0) {
                 $message = __('Audit log retention disabled.');
             } else {
@@ -972,7 +973,7 @@ class AdminShell extends AppShell
 
         // Preserve the original retention token: integer coercion can turn invalid
         // input into a valid deletion period before the shared validator sees it.
-        if ($value !== null && $settingName !== AuditLog::RETENTION_SETTING) {
+        if ($value !== null && $settingName !== AuditLogRetentionPolicy::SETTING) {
             if ($setting['type'] === 'boolean') {
                 $value = $this->toBoolean($value);
             } else if ($setting['type'] === 'numeric') {
@@ -996,7 +997,7 @@ class AdminShell extends AppShell
             $this->out(__('Setting "%s" changed to %s', $settingName, is_string($value) ? '"' . $value . '"' : json_encode($value)));
         } else {
             // Retention validation is mandatory; do not suggest the generic --force bypass.
-            if ($settingName === AuditLog::RETENTION_SETTING) {
+            if ($settingName === AuditLogRetentionPolicy::SETTING) {
                 $this->error(__('Setting change rejected.'), $result);
             }
             $message = __("The setting change was rejected. MISP considers the requested setting value as invalid and would lead to the following error:\n\n\"%s\"\n\nIf you still want to force this change, please supply the --force argument.\n", $result);

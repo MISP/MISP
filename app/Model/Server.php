@@ -6,7 +6,7 @@ App::uses('GpgTool', 'Tools');
 App::uses('ServerSyncTool', 'Tools');
 App::uses('SharingGroup', 'Model');
 App::uses('SystemSetting', 'Model');
-App::uses('AuditLog', 'Model');
+require_once __DIR__ . '/../Lib/Tools/AuditLogRetentionPolicy.php';
 App::uses('EncryptedValue', 'Tools');
 App::uses('GitTool', 'Tools');
 App::uses('ProcessTool', 'Tools');
@@ -2212,13 +2212,13 @@ class Server extends AppModel
 
     private function retentionValidationMessage()
     {
-        return __('Retention must be an integer between 0 and %s days.', AuditLog::MAX_RETENTION_DAYS);
+        return __('Retention must be an integer between 0 and %s days.', AuditLogRetentionPolicy::MAX_DAYS);
     }
 
     public function testLogRetentionDays($value)
     {
         try {
-            AuditLog::parseRetentionDays($value);
+            AuditLogRetentionPolicy::parseDays($value);
             return true;
         } catch (InvalidArgumentException $e) {
             return $this->retentionValidationMessage();
@@ -3073,9 +3073,9 @@ class Server extends AppModel
     {
         // Validate before normalisation and forced-save handling: invalid retention
         // values must never become active deletion periods, even with force enabled.
-        if ($setting['name'] === AuditLog::RETENTION_SETTING) {
+        if ($setting['name'] === AuditLogRetentionPolicy::SETTING) {
             try {
-                $value = AuditLog::parseRetentionDays($value);
+                $value = AuditLogRetentionPolicy::parseDays($value);
             } catch (InvalidArgumentException $e) {
                 return $this->retentionValidationMessage();
             }
@@ -3161,8 +3161,8 @@ class Server extends AppModel
     public function serverSettingsSaveValue($setting, $value, $fileOnly = false)
     {
         // Direct writes can bypass serverSettingsEditValue(); enforce the same contract.
-        if ($setting === AuditLog::RETENTION_SETTING) {
-            $value = AuditLog::parseRetentionDays($value);
+        if ($setting === AuditLogRetentionPolicy::SETTING) {
+            $value = AuditLogRetentionPolicy::parseDays($value);
         }
         if (!$fileOnly && Configure::read('MISP.system_setting_db')) {
             /** @var SystemSetting $systemSetting */
@@ -6355,7 +6355,7 @@ class Server extends AppModel
                 ),
                 'audit_log_retention_days' => [
                     'level' => self::SETTING_OPTIONAL,
-                    'description' => __('Permanently delete database audit logs older than the configured number of calendar days. A positive value automatically creates a daily scheduled task if absent; edit its schedule in Administration. Zero disables deletion; maximum %s days. Requires the audit log creation timestamp index and a completed log-table upgrade. Historical event changes may become unavailable.', AuditLog::MAX_RETENTION_DAYS),
+                    'description' => __('Permanently delete database audit logs older than the configured number of calendar days. A positive value automatically creates a daily scheduled task if absent; edit its schedule in Administration. Zero disables deletion; maximum %s days. Requires the audit log creation timestamp index and a completed log-table upgrade. Historical event changes may become unavailable.', AuditLogRetentionPolicy::MAX_DAYS),
                     'value' => 0,
                     'test' => 'testLogRetentionDays',
                     'type' => 'numeric',

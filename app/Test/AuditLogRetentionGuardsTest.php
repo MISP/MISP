@@ -19,7 +19,7 @@ class AuditLogRetentionGuardsTest extends TestCase
         if (!function_exists('__')) {
             function __($message, ...$args) { return vsprintf($message, $args); }
         }
-        foreach (['Model/AuditLog', 'Model/Server', 'Model/SystemSetting', 'Lib/Tools/EnvSetting', 'Lib/Tools/BackgroundJobs/BackgroundJob'] as $file) {
+        foreach (['Model/Server', 'Model/SystemSetting', 'Lib/Tools/EnvSetting', 'Lib/Tools/BackgroundJobs/BackgroundJob'] as $file) {
             require_once __DIR__ . '/../' . $file . '.php';
         }
     }
@@ -27,7 +27,7 @@ class AuditLogRetentionGuardsTest extends TestCase
     public function testForcedEditRejectsRawToken(): void
     {
         $server = (new ReflectionClass(Server::class))->newInstanceWithoutConstructor();
-        $setting = ['name' => AuditLog::RETENTION_SETTING, 'type' => 'numeric'];
+        $setting = ['name' => AuditLogRetentionPolicy::SETTING, 'type' => 'numeric'];
         $this->assertStringContainsString('Retention must be an integer', $server->serverSettingsEditValue('SYSTEM', $setting, '1e2', true, true));
     }
 
@@ -36,7 +36,7 @@ class AuditLogRetentionGuardsTest extends TestCase
     {
         $model = (new ReflectionClass($class))->newInstanceWithoutConstructor();
         $this->expectException(InvalidArgumentException::class);
-        $model->$method(AuditLog::RETENTION_SETTING, '1.5');
+        $model->$method(AuditLogRetentionPolicy::SETTING, '1.5');
     }
 
     public function directWrites(): array
@@ -46,11 +46,12 @@ class AuditLogRetentionGuardsTest extends TestCase
 
     public function testEnvironmentPreservesRawTokenAndScopesForwarding(): void
     {
+        $this->assertFalse(class_exists('AuditLog', false));
         $key = 'MISP_SETTING_MISP__audit_log_retention_days';
         putenv($key . '=1e2');
         putenv('RETENTION_UNRELATED_TEST=secret');
         try {
-            $this->assertSame('1e2', EnvSetting::readSettings()[AuditLog::RETENTION_SETTING]);
+            $this->assertSame('1e2', EnvSetting::readSettings()[AuditLogRetentionPolicy::SETTING]);
             $method = new ReflectionMethod(BackgroundJob::class, 'processEnvironment');
             $method->setAccessible(true);
             $retention = new BackgroundJob(['id' => '42', 'command' => 'admin', 'args' => ['enforceLogRetention']]);

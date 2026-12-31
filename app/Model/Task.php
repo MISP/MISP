@@ -1,6 +1,6 @@
 <?php
 App::uses('AppModel', 'Model');
-App::uses('AuditLog', 'Model');
+require_once __DIR__ . '/../Lib/Tools/AuditLogRetentionPolicy.php';
 App::uses('EnvSetting', 'Tools');
 App::uses('SystemSetting', 'Model');
 
@@ -69,10 +69,10 @@ class Task extends AppModel
      */
     private function currentAuditLogRetentionDays(): int
     {
-        $key = AuditLog::RETENTION_SETTING;
+        $key = AuditLogRetentionPolicy::SETTING;
         $env = EnvSetting::readSettings();
         if (array_key_exists($key, $env)) {
-            return AuditLog::parseRetentionDays($env[$key]);
+            return AuditLogRetentionPolicy::parseDays($env[$key]);
         }
 
         $path = APP . 'Config' . DS . 'config.php';
@@ -85,9 +85,9 @@ class Task extends AppModel
             $missing = new stdClass();
             $stored = ClassRegistry::init('SystemSetting')->getSetting($key, $missing);
             if ($stored !== $missing) {
-                return AuditLog::parseRetentionDays($stored);
+                return AuditLogRetentionPolicy::parseDays($stored);
             }
         }
-        return AuditLog::parseRetentionDays(array_key_exists('audit_log_retention_days', $settings) ? $settings['audit_log_retention_days'] : 0);
+        return AuditLogRetentionPolicy::parseDays(array_key_exists('audit_log_retention_days', $settings) ? $settings['audit_log_retention_days'] : 0);
     }
 }

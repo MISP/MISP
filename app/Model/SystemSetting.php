@@ -1,6 +1,6 @@
 <?php
 App::uses('AppModel', 'Model');
-App::uses('AuditLog', 'Model');
+require_once __DIR__ . '/../Lib/Tools/AuditLogRetentionPolicy.php';
 App::uses('EncryptedValue', 'Tools');
 App::uses('BetterSecurity', 'Tools');
 
@@ -111,8 +111,8 @@ class SystemSetting extends AppModel
     public function setSetting($setting, $value)
     {
         // Direct database-backed writes can bypass the Server settings validation.
-        if ($setting === AuditLog::RETENTION_SETTING) {
-            $value = AuditLog::parseRetentionDays($value);
+        if ($setting === AuditLogRetentionPolicy::SETTING) {
+            $value = AuditLogRetentionPolicy::parseDays($value);
         }
         $firstPart = explode('.', $setting)[0];
         if (!in_array($firstPart, self::ALLOWED_CATEGORIES, true) || in_array($setting, self::BLOCKED_SETTINGS, true)) {

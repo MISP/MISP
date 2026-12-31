@@ -3,6 +3,7 @@ App::uses('AppModel', 'Model');
 App::uses('LogRedactionTool', 'Tools');
 App::uses('SchemaInspector', 'Migration');
 App::uses('LogTableUpgrade', 'Migration');
+require_once __DIR__ . '/../Lib/Tools/AuditLogRetentionPolicy.php';
 
 /**
  * @property Event $Event
@@ -11,8 +12,8 @@ App::uses('LogTableUpgrade', 'Migration');
  */
 class AuditLog extends AppModel
 {
-    const RETENTION_SETTING = 'MISP.audit_log_retention_days';
-    const MAX_RETENTION_DAYS = 1825;
+    const RETENTION_SETTING = AuditLogRetentionPolicy::SETTING;
+    const MAX_RETENTION_DAYS = AuditLogRetentionPolicy::MAX_DAYS;
     private const RETENTION_BATCH_SIZE = 10000;
 
     const BROTLI_HEADER = "\xce\xb2\xcf\x81";
@@ -389,20 +390,9 @@ class AuditLog extends AppModel
         }
     }
 
-    /**
-     * Validate the original value without coercion: truncating a decimal or
-     * converting a boolean could silently enable a destructive retention policy.
-     * Zero disables retention; positive values are calendar days (maximum 1825).
-     */
     public static function parseRetentionDays($value): int
     {
-        if (is_string($value) && preg_match('/\A(?:0|[1-9][0-9]*)\z/', $value)) {
-            $value = (int)$value;
-        }
-        if (!is_int($value) || $value < 0 || $value > self::MAX_RETENTION_DAYS) {
-            throw new InvalidArgumentException(sprintf('Retention must be an integer between 0 and %s days.', self::MAX_RETENTION_DAYS));
-        }
-        return $value;
+        return AuditLogRetentionPolicy::parseDays($value);
     }
 
     /**
