@@ -1,0 +1,94 @@
+name: Log retention
+
+on:
+  push:
+    branches: ['feature/log-retention-3.0', '3.0']
+  pull_request:
+    branches: ['3.0']
+
+permissions:
+  contents: read
+
+jobs:
+  mysql-family:
+    runs-on: ubuntu-24.04
+    strategy:
+      fail-fast: false
+      matrix:
+        database: ['mariadb:10.11', 'mysql:8.4']
+        php: ['8.3', '8.5']
+    services:
+      database:
+        image: ${{ matrix.database }}
+        env:
+          MYSQL_ROOT_PASSWORD: retention-root
+          MYSQL_DATABASE: retention_test
+          MYSQL_USER: retention
+          MYSQL_PASSWORD: retention-test
+        ports:
+          - 3306/tcp
+        options: >-
+          --health-cmd="mysqladmin ping -h 127.0.0.1 -uroot -pretention-root"
+          --health-interval=5s
+          --health-timeout=5s
+          --health-retries=30
+    steps:
+      - uses: actions/checkout@v5
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: ${{ matrix.php }}
+          extensions: pdo_mysql, mbstring, xml
+          tools: phpunit:8.5
+          coverage: none
+      - name: Allow disposable trigger-based rollback tests
+        run: docker exec ${{ job.services.database.id }} mysql -uroot -pretention-root -e "SET GLOBAL log_bin_trust_function_creators = 1"
+      - name: Test retention
+        env:
+          MISP_RETENTION_TEST_DSN: mysql:host=127.0.0.1;port=${{ job.services.database.ports[3306] }};dbname=retention_test
+          MISP_RETENTION_TEST_USER: retention
+          MISP_RETENTION_TEST_PASSWORD: retention-test
+        run: |
+          for file in app/Test/AuditLogRetention*Test.php; do
+            phpunit --log-junit /tmp/retention-junit.xml "$file"
+            if grep -q '<skipped' /tmp/retention-junit.xml; then exit 1; fi
+          done
+
+  postgresql:
+    runs-on: ubuntu-24.04
+    strategy:
+      fail-fast: false
+      matrix:
+        php: ['8.3', '8.5']
+    services:
+      database:
+        image: postgres:16
+        env:
+          POSTGRES_DB: retention_test
+          POSTGRES_USER: retention
+          POSTGRES_PASSWORD: retention-test
+        ports:
+          - 5432/tcp
+        options: >-
+          --health-cmd="pg_isready -U retention -d retention_test"
+          --health-interval=5s
+          --health-timeout=5s
+          --health-retries=30
+    steps:
+      - uses: actions/checkout@v5
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: ${{ matrix.php }}
+          extensions: pdo_pgsql, mbstring, xml
+          tools: phpunit:8.5
+          coverage: none
+      - name: Test retention
+        env:
+          MISP_RETENTION_TEST_DSN: pgsql:host=127.0.0.1;port=${{ job.services.database.ports[5432] }};dbname=retention_test
+          MISP_RETENTION_TEST_USER: retention
+          MISP_RETENTION_TEST_PASSWORD: retention-test
+        run: |
+          for file in app/Test/AuditLogRetention*Test.php; do
+            phpunit --log-junit /tmp/retention-junit.xml "$file"
+            if grep -q '<skipped' /tmp/retention-junit.xml; then exit 1; fi
+          done
+          php tests/test_log_retention_postgresql.php competing-delete

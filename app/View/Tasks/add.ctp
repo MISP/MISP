@@ -186,6 +186,7 @@ echo $this->Form->create('Task', array_merge(
                         'updateObjectTemplates' => __('Update Object Templates'),
                         'checkUserValidity' => __('Check User Validity (report only)'),
                         'blockInvalidUsers' => __('Check User Validity (disable invalid users)'),
+                        'enforceLogRetention' => __('Enforce audit log retention'),
                     ], ['class' => 'form-select bg-light', 'id' => 'TaskAdminAction', 'value' => $adminActionSel, 'empty' => false]) ?>
                 </div>
 

@@ -6,7 +6,7 @@ name: misp
 # events but only for the 2.4 and develop branches
 on:
   push:
-    branches: [ '2.5', '3.0', develop, '2.4', '2.4-develop', misp-stix, taxii, ondemandcorr, attribute_filter_pipeline, crud_refactor, templating, mps-ldapauth-revamp]
+    branches: [ 'feature/log-retention-3.0', '2.5', '3.0', develop, '2.4', '2.4-develop', misp-stix, taxii, ondemandcorr, attribute_filter_pipeline, crud_refactor, templating, mps-ldapauth-revamp]
   pull_request:
     branches: [ '2.5', '3.0', develop, '2.4', '2.4-develop', misp-stix]
 
@@ -356,6 +356,7 @@ jobs:
           # to do, and no migration is pending.
           test "$(mysql -h 127.0.0.1 --port 3306 -u misp -pblah -N -e "SELECT value FROM admin_settings WHERE setting = 'db_version'" misp)" = "159"
           app/Console/cake Admin migrationStatus | grep -q "Everything on disk has been applied."
+          test "$(mysql -h 127.0.0.1 --port 3306 -u misp -pblah -N -e "SELECT COUNT(*) FROM information_schema.STATISTICS WHERE TABLE_SCHEMA = 'misp' AND TABLE_NAME = 'audit_logs' AND INDEX_NAME = 'created' AND COLUMN_NAME = 'created' AND SEQ_IN_INDEX = 1 AND NON_UNIQUE = 1" misp)" = 1
 
       - name: Legacy upgrade path
         # INSTALL/MARIADB.sql no longer exercises the legacy corpus, so this does: the
@@ -374,6 +375,7 @@ jobs:
           MISP_DB_NAME=misp_legacy app/Console/cake Admin migrationStatus | grep -q "Everything on disk has been applied."
           MISP_DB_NAME=misp_legacy app/Console/cake LogTables upgrade
           MISP_DB_NAME=misp_legacy app/Console/cake LogTables finish
+          test "$(mysql -h 127.0.0.1 --port 3306 -u misp -pblah -N -e "SELECT COUNT(*) FROM information_schema.STATISTICS WHERE TABLE_SCHEMA = 'misp_legacy' AND TABLE_NAME = 'audit_logs' AND INDEX_NAME = 'created' AND COLUMN_NAME = 'created' AND SEQ_IN_INDEX = 1 AND NON_UNIQUE = 1" misp_legacy)" = 1
           app/Console/cake Admin setSetting "MISP.background_jobs" true
           app/Console/cake Admin verifyInstallBaseline --connection legacy --database misp
 

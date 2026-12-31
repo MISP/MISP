@@ -1,5 +1,6 @@
 <?php
 App::uses('AppModel', 'Model');
+App::uses('AuditLog', 'Model');
 App::uses('EncryptedValue', 'Tools');
 App::uses('BetterSecurity', 'Tools');
 
@@ -77,13 +78,29 @@ class SystemSetting extends AppModel
         $settings = $this->find('list', [
             'fields' => ['SystemSetting.setting', 'SystemSetting.value'],
         ]);
-        return array_map(function ($value) {
-            if (EncryptedValue::isEncrypted($value)) {
-                return new EncryptedValue($value, true);
-            } else {
-                return JsonTool::decode($value);
-            }
-        }, $settings);
+        return array_map([self::class, 'decodeSettingValue'], $settings);
+    }
+
+    /**
+     * Read one eligible database setting without modifying Configure.
+     * Return the supplied default if the setting or table does not exist.
+     */
+    public function getSetting($setting, $default = null)
+    {
+        $category = explode('.', $setting)[0];
+        if (!in_array($category, self::ALLOWED_CATEGORIES, true) || in_array($setting, self::BLOCKED_SETTINGS, true) || !$this->tableExists()) {
+            return $default;
+        }
+        $value = $this->field('value', ['SystemSetting.setting' => $setting]);
+        return $value === false ? $default : self::decodeSettingValue($value);
+    }
+
+    private static function decodeSettingValue($value)
+    {
+        if (EncryptedValue::isEncrypted($value)) {
+            return new EncryptedValue($value, true);
+        }
+        return JsonTool::decode($value);
     }
 
     /**
@@ -93,6 +110,10 @@ class SystemSetting extends AppModel
      */
     public function setSetting($setting, $value)
     {
+        // Direct database-backed writes can bypass the Server settings validation.
+        if ($setting === AuditLog::RETENTION_SETTING) {
+            $value = AuditLog::parseRetentionDays($value);
+        }
         $firstPart = explode('.', $setting)[0];
         if (!in_array($firstPart, self::ALLOWED_CATEGORIES, true) || in_array($setting, self::BLOCKED_SETTINGS, true)) {
             return false; // blocked setting
