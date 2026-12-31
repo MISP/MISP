@@ -1,6 +1,7 @@
 <?php
 App::uses('AppController', 'Controller');
 App::uses('Xml', 'Utility');
+App::uses('ComplexTypeTool', 'Tools');
 App::uses('GalaxyColour', 'Tools');
 App::uses('ExtensionEventColour', 'Tools');
 App::uses('ValueLabelPriority', 'Tools/ValueIntelligence');
@@ -129,10 +130,13 @@ class EventsController extends AppController
             }
 
             foreach ($pieces as $piece) {
-                if ($piece[0] === '!') {
-                    $exclude[] =  '%' . substr($piece, 1) . '%';
-                } else {
-                    $include[] = "%$piece%";
+                $excluded = $piece[0] === '!';
+                foreach (ComplexTypeTool::searchValues($excluded ? substr($piece, 1) : $piece) as $searched) {
+                    if ($excluded) {
+                        $exclude[] = "%$searched%";
+                    } else {
+                        $include[] = "%$searched%";
+                    }
                 }
             }
 
@@ -326,7 +330,9 @@ class EventsController extends AppController
         }
         $values = array();
         foreach ($value as $v) {
-            $values[] = '%' . mb_strtolower($v) . '%';
+            foreach (ComplexTypeTool::searchValues(mb_strtolower($v)) as $searched) {
+                $values[] = '%' . $searched . '%';
+            }
         }
 
         // get all of the attributes that have a hit on the search term, in either the value or the comment field
@@ -922,9 +928,10 @@ class EventsController extends AppController
                     if (is_scalar($v)) {
                         $v = (string)$v;
                     }
+                    $searched = ComplexTypeTool::searchValues($v);
                     $conditions['OR'] = [
-                        ['Attribute.value1' => $v],
-                        ['Attribute.value2' => $v],
+                        ['Attribute.value1' => $searched],
+                        ['Attribute.value2' => $searched],
                     ];
 
                     $eventIds = $this->Event->Attribute->fetchAttributes($this->Auth->user(), array(

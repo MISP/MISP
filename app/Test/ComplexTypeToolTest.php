@@ -673,4 +673,22 @@ EOT;
             $this->assertEquals('admin@admin.test', ComplexTypeTool::refangValue($test, 'email-src'));
         }
     }
+
+    public function testSearchValuesKeepsTheGivenValue(): void
+    {
+        $toCheck = [
+            'example.com' => ['example.com'],
+            'example[.]com' => ['example[.]com', 'example.com'],
+            'hxxps://example[.]com/a' => ['hxxps://example[.]com/a', 'https://example.com/a'],
+            '%hxxp://example[.]com%' => ['%hxxp://example[.]com%', '%http://example.com%'],
+            'admin[at]example[dot]com' => ['admin[at]example[dot]com', 'admin@example.com'],
+            '2001[:]db8[:][:]1' => ['2001[:]db8[:][:]1', '2001:db8::1'],
+        ];
+        foreach ($toCheck as $value => $expected) {
+            $this->assertSame($expected, ComplexTypeTool::searchValues($value));
+        }
+        $this->assertSame([-1], ComplexTypeTool::searchValues(-1));
+        $this->assertSame(['a[.]com', 'a.com', 'b.com', 1], ComplexTypeTool::searchValues(['a[.]com', 'b.com', 1]));
+        $this->assertSame([], ComplexTypeTool::searchValues([]));
+    }
 }

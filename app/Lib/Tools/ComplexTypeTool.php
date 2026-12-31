@@ -64,6 +64,32 @@ class ComplexTypeTool
         return $value;
     }
 
+    /**
+     * The values to look for when somebody searches for $value: the value as
+     * given and, if it reads as defanged, its refanged form. Unlike
+     * refangValue() there is no attribute type to go by, so every rule applies
+     * and the given value is always kept. `%` wildcards at the start are kept.
+     *
+     * @param mixed $value One value or an array of them
+     * @return array
+     */
+    public static function searchValues($value)
+    {
+        if (is_array($value)) {
+            return array_merge([], ...array_map([self::class, 'searchValues'], array_values($value)));
+        }
+        if (!is_string($value)) {
+            return [$value];
+        }
+        $refanged = ltrim($value, '%');
+        $wildcard = substr($value, 0, strlen($value) - strlen($refanged));
+        foreach (self::REFANG_REGEX_TABLE as $regex) {
+            $refanged = preg_replace($regex['from'], $regex['to'], $refanged);
+        }
+        $refanged = $wildcard . $refanged;
+        return $refanged === $value ? [$value] : [$value, $refanged];
+    }
+
     public function setTLDs($tlds = array())
     {
         $this->__tlds = [];
