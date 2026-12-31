@@ -1,5 +1,6 @@
 <?php
 App::uses('AppController', 'Controller');
+App::uses('ComplexTypeTool', 'Tools');
 App::uses('Folder', 'Utility');
 App::uses('File', 'Utility');
 App::uses('AttachmentTool', 'Tools');
@@ -4211,7 +4212,7 @@ class AttributesController extends AppController
     {
         // search by attribute value
         if (isset($this->request->params['named']['searchvalue'])) {
-            $v = $this->request->params['named']['searchvalue'];
+            $v = ComplexTypeTool::searchValues($this->request->params['named']['searchvalue']);
             $this->paginate['conditions']['AND'][] = [
                 'OR' => [
                     ['Attribute.value1' => $v],

@@ -542,6 +542,46 @@ class AttributeValueFilterDbTest extends TestCase
         }
     }
 
+    public function testADefangedValueAlsoFindsItsRefangedForm()
+    {
+        $t = $this->token;
+        list($first, $second) = $this->events;
+        $this->addFixtures([
+            'url' => [$first, 'url', "http://$t.example.org/path"],
+            'ipv6' => [$second, 'ip-dst', '2001:db8::1'],
+            // Not a type that is refanged when saved
+            'defanged' => [$second, 'text', "$t-two[.]example[.]org"],
+        ]);
+        $cases = [
+            ["{$t}[.]example[.]org", ['domain'], [$first]],
+            ["hxxp://{$t}[.]example[.]org/path", ['url'], [$first]],
+            ["%hxxp://{$t}[.]example%", ['url'], [$first]],
+            ['2001[:]0db8[:][:]1', ['ipv6'], [$second]],
+            ["{$t}-two[.]example[.]org", ['other', 'defanged'], [$second]],
+            ["{$t}-two.example.org", ['other'], [$second]],
+            ["!{$t}[.]example[.]org", ['composite', 'tick', 'object', 'other', 'regkey', 'url', 'ipv6', 'defanged'], [$second]],
+        ];
+        foreach ($cases as $case) {
+            list($value, $attributes, $events) = $case;
+            $params = ['value' => $value];
+            $conditions = $this->event->set_filter_value($params, [], ['filter' => 'value', 'context' => 'Attribute']);
+            $this->assertSame($this->ids(...$attributes), $this->select($conditions), $value);
+            $this->assertSame($events, $this->eventIds(['eventid' => $this->events, 'value' => $value]), $value);
+        }
+        // Each value of an AND may match in either form
+        $both = ['AND' => ["{$t}[.]example[.]org", "hxxp://{$t}[.]example[.]org/path"]];
+        $this->assertSame([$first], $this->eventIds(['eventid' => $this->events, 'value' => $both]));
+
+        $controller = $this->eventsController();
+        foreach (['__quickFilter' => "{$t}[.]example", '__filterOnAttributeValue' => "{$t}[.]example"] as $name => $value) {
+            $method = new ReflectionMethod($controller, $name);
+            $method->setAccessible(true);
+            $found = $method->invoke($controller, $value);
+            $found = $name === '__quickFilter' ? $found : $found[0];
+            $this->assertSame([$first], array_values(array_unique(array_map('intval', $found))), $name);
+        }
+    }
+
     public function testAShortEventidListBoundsTheValueSubquery()
     {
         $t = $this->token;

@@ -2,6 +2,7 @@
 App::uses('AppModel', 'Model');
 App::uses('CakeEmail', 'Network/Email');
 App::uses('AttachmentTool', 'Tools');
+App::uses('ComplexTypeTool', 'Tools');
 App::uses('DistributionLevel', 'Tools');
 App::uses('TmpFileTool', 'Tools');
 App::uses('LegacyStixIngest', 'Tools');
@@ -7252,17 +7253,6 @@ class Event extends AppModel
     {
         if (!empty($params['value'])) {
             $params[$options['filter']] = $this->convert_filters($params['value']);
-            foreach (['OR', 'AND', 'NOT'] as $operand) {
-                if (!empty($params[$options['filter']][$operand])) {
-                    foreach ($params[$options['filter']][$operand] as $k => $v) {
-                        if (filter_var($v, FILTER_VALIDATE_IP, FILTER_FLAG_IPV6)) {
-                            $v = $this->compressIpv6($v);
-                        }
-                        $params[$options['filter']][$operand][$k] = $v;
-                    }
-                }
-            }
-
             if ($options['context'] !== 'Attribute') {
                 // An object's attributes are in its event, so its value subquery takes the bound too
                 $eventIds = $this->eventIdBound($params);
@@ -7274,11 +7264,35 @@ class Event extends AppModel
                     }
                 }
             } else {
+                foreach (['OR', 'AND', 'NOT'] as $operand) {
+                    if (!empty($params[$options['filter']][$operand])) {
+                        $params[$options['filter']][$operand] = $this->searchedValues((array)$params[$options['filter']][$operand]);
+                    }
+                }
                 $conditions = $this->generic_add_filter($conditions, $params['value'], ['Attribute.value1', 'Attribute.value2']);
             }
 
         }
         return $conditions;
+    }
+
+    /**
+     * The values a value filter looks for: each given one, its refanged form
+     * if it reads as defanged, and IPv6 addresses the way they are stored.
+     *
+     * @param array $values
+     * @return array
+     */
+    private function searchedValues(array $values)
+    {
+        $searched = [];
+        foreach (ComplexTypeTool::searchValues($values) as $v) {
+            if (filter_var($v, FILTER_VALIDATE_IP, FILTER_FLAG_IPV6)) {
+                $v = $this->compressIpv6($v);
+            }
+            $searched[] = $v;
+        }
+        return $searched;
     }
 
     /**
@@ -7425,6 +7439,7 @@ class Event extends AppModel
       ?callable $match = null
     ) {
         $match = $match ?? function (array $values) {
+            $values = $this->searchedValues($values);
             $sub_filter = ['OR' => $values];
             $subconditions_value1 = $this->generic_add_filter([], $sub_filter, ['Attribute.value1']);
             $sub_filter = ['OR' => $values];
