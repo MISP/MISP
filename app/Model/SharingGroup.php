@@ -213,6 +213,30 @@ class SharingGroup extends AppModel
     }
 
     /**
+     * A server entry with server_id 0 is this instance, which has no row in the servers table, so
+     * its Server comes back empty and would be written to JSON as an array. Name it instead.
+     *
+     * @param array $sg A sharing group, as found with its SharingGroupServer entries
+     * @return array
+     */
+    public function addLocalInstanceServer(array $sg)
+    {
+        if (empty($sg['SharingGroupServer'])) {
+            return $sg;
+        }
+        foreach ($sg['SharingGroupServer'] as $key => $sgs) {
+            if ($sgs['server_id'] == 0) {
+                $sg['SharingGroupServer'][$key]['Server'] = [
+                    'id' => "0",
+                    'name' => 'Local instance',
+                    'url' => empty(Configure::read('MISP.external_baseurl')) ? Configure::read('MISP.baseurl') : Configure::read('MISP.external_baseurl'),
+                ];
+            }
+        }
+        return $sg;
+    }
+
+    /**
      * @param array $sharingGroups
      * @param array|null $orgFields
      * @param array|null $serverFields
