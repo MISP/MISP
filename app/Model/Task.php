@@ -1,8 +1,5 @@
 <?php
 App::uses('AppModel', 'Model');
-require_once __DIR__ . '/../Lib/Tools/AuditLogRetentionPolicy.php';
-App::uses('EnvSetting', 'Tools');
-App::uses('SystemSetting', 'Model');
 
 class Task extends AppModel
 {
@@ -23,18 +20,23 @@ class Task extends AppModel
     ];
 
     /**
-     * Provision the initial retention schedule from current configuration.
-     * Only the native scheduler calls this method. Existing tasks (including
-     * disabled or customised tasks) are never modified.
+     * Apply the retention setting to its native scheduled task.
+     * Existing schedules keep their timing when the retention period changes.
      */
-    public function ensureAuditLogRetentionTask(): void
+    public function setAuditLogRetentionEnabled(bool $enabled): void
     {
         $conditions = ['Task.type' => 'Admin', 'Task.action' => 'enforceLogRetention'];
-        if ($this->hasAny($conditions)) {
+        if (!$enabled) {
+            if (!$this->deleteAll($conditions, false, false)) {
+                throw new RuntimeException('Could not delete audit log retention task.');
+            }
             return;
         }
 
-        if ($this->currentAuditLogRetentionDays() === 0) {
+        if ($this->hasAny($conditions)) {
+            if (!$this->updateAll(['Task.enabled' => $this->getDataSource()->value(true, 'boolean')], $conditions)) {
+                throw new RuntimeException('Could not enable audit log retention task.');
+            }
             return;
         }
 
@@ -60,34 +62,5 @@ class Task extends AppModel
         ], ['atomic' => false])) {
             throw new RuntimeException('Could not create audit log retention task.');
         }
-    }
-
-    /**
-     * Read only the current retention setting. The scheduler is long-lived;
-     * do not rely on the configuration snapshot loaded at worker startup.
-     * Match ConfigLoadTask's precedence without changing global configuration.
-     */
-    private function currentAuditLogRetentionDays(): int
-    {
-        $key = AuditLogRetentionPolicy::SETTING;
-        $env = EnvSetting::readSettings();
-        if (array_key_exists($key, $env)) {
-            return AuditLogRetentionPolicy::parseDays($env[$key]);
-        }
-
-        $path = APP . 'Config' . DS . 'config.php';
-        if (function_exists('opcache_invalidate')) {
-            opcache_invalidate($path, true);
-        }
-        require $path;
-        $settings = $config['MISP'] ?? [];
-        if (!empty($settings['system_setting_db'])) {
-            $missing = new stdClass();
-            $stored = ClassRegistry::init('SystemSetting')->getSetting($key, $missing);
-            if ($stored !== $missing) {
-                return AuditLogRetentionPolicy::parseDays($stored);
-            }
-        }
-        return AuditLogRetentionPolicy::parseDays(array_key_exists('audit_log_retention_days', $settings) ? $settings['audit_log_retention_days'] : 0);
     }
 }

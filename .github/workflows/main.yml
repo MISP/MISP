@@ -429,6 +429,9 @@ jobs:
           sudo python3 -m supervisor.supervisorctl -c /etc/supervisord.conf start all
           sudo python3 -m supervisor.supervisorctl -c /etc/supervisord.conf status
 
+      - name: Qualify scheduled audit log retention
+        run: bash tests/test_log_retention_scheduler.sh
+
       # ~7M of the 7.5M warninglist entries; no test uses these lists
       - name: Drop the largest warninglists
         run: |

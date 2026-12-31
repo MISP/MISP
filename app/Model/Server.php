@@ -2225,6 +2225,16 @@ class Server extends AppModel
         }
     }
 
+    public function auditLogRetentionAfterHook($setting, $value)
+    {
+        try {
+            ClassRegistry::init('Task')->setAuditLogRetentionEnabled($value > 0);
+            return true;
+        } catch (Throwable $e) {
+            return __('Retention setting saved, but the scheduled task could not be updated: %s. Retry saving the setting.', $e->getMessage());
+        }
+    }
+
     public function testForPositiveInteger($value)
     {
         if ((is_int($value) && $value >= 0) || ctype_digit($value)) {
@@ -6355,9 +6365,10 @@ class Server extends AppModel
                 ),
                 'audit_log_retention_days' => [
                     'level' => self::SETTING_OPTIONAL,
-                    'description' => __('Permanently delete database audit logs older than the configured number of calendar days. A positive value automatically creates a daily scheduled task if absent; edit its schedule in Administration. Zero disables deletion; maximum %s days. Requires the audit log creation timestamp index and a completed log-table upgrade. Historical event changes may become unavailable.', AuditLogRetentionPolicy::MAX_DAYS),
+                    'description' => __('Permanently delete database audit logs older than the configured number of calendar days. A positive value creates and enables a daily scheduled task when saved; edit its schedule in Administration. Zero disables deletion and deletes the scheduled task; maximum %s days. Requires the audit log creation timestamp index and a completed log-table upgrade. Historical event changes may become unavailable.', AuditLogRetentionPolicy::MAX_DAYS),
                     'value' => 0,
                     'test' => 'testLogRetentionDays',
+                    'afterHook' => 'auditLogRetentionAfterHook',
                     'type' => 'numeric',
                     'null' => false,
                 ],

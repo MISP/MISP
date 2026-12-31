@@ -12,35 +12,22 @@ class AuditLogRetentionTaskTest extends TestCase
     {
         class_alias(RetentionTaskApp::class, 'App');
         class_alias(RetentionTaskModel::class, 'AppModel');
-        class_alias(RetentionTaskEnv::class, 'EnvSetting');
-        class_alias(RetentionTaskRegistry::class, 'ClassRegistry');
         require_once __DIR__ . '/../Model/AuditLog.php';
         require_once __DIR__ . '/../Model/Task.php';
     }
 
-    /** @dataProvider policies */
-    public function testProvisioning($days, bool $exists, array $admins, bool $saved, ?string $failure = null): void
+    public function testTaskLifecycle(): void
     {
-        EnvSetting::$days = $days;
         $task = new Task();
-        $task->exists = $exists;
-        $task->User = new class($admins) {
-            private $admins;
-            public function __construct($admins) { $this->admins = $admins; }
-            public function getSiteAdmins() { return $this->admins; }
+        $task->User = new class {
+            public function getSiteAdmins() { return [5 => 'a', 2 => 'b']; }
         };
-        $task->saveFails = $failure === 'Could not create';
-        if ($failure !== null) {
-            $this->expectException(RuntimeException::class);
-            $this->expectExceptionMessage($failure);
-        }
+
+        $task->setAuditLogRetentionEnabled(false);
+        $this->assertNull($task->saved);
         $before = time();
-        $task->ensureAuditLogRetentionTask();
+        $task->setAuditLogRetentionEnabled(true);
         $this->assertSame(['Task.type' => 'Admin', 'Task.action' => 'enforceLogRetention'], $task->conditions);
-        if (!$saved) {
-            $this->assertNull($task->saved);
-            return;
-        }
         $this->assertSame('Admin', $task->saved['type']);
         $this->assertSame('enforceLogRetention', $task->saved['action']);
         $this->assertSame(2, $task->saved['user_id']);
@@ -49,32 +36,39 @@ class AuditLogRetentionTaskTest extends TestCase
         $next = $task->saved['next_execution_time'];
         $this->assertGreaterThan($before, $next);
         $this->assertSame('03:00:00', date('H:i:s', $next));
-        $task->exists = true;
-        $task->saved = null;
-        $task->ensureAuditLogRetentionTask();
+
+        $task->setAuditLogRetentionEnabled(true);
+        $this->assertSame(['Task.enabled' => '1'], $task->updated);
+        $this->assertSame($next, $task->saved['next_execution_time']);
+        $task->setAuditLogRetentionEnabled(false);
+        $this->assertFalse($task->exists);
         $this->assertNull($task->saved);
     }
 
-    /** @dataProvider configurationCases */
-    public function testConfiguration($env, $stored, array $file, int $expected): void
+    /** @dataProvider failures */
+    public function testTaskErrors(bool $enabled, bool $exists, array $admins, string $message): void
     {
-        $dir = sys_get_temp_dir() . '/retention-' . bin2hex(random_bytes(6));
-        mkdir($dir . '/Config', 0700, true);
-        define('APP', $dir . '/');
-        if (!defined('DS')) { define('DS', DIRECTORY_SEPARATOR); }
-        $path = $dir . '/Config/config.php';
-        try {
-            file_put_contents($path, '<?php $config = ' . var_export(['MISP' => $file], true) . ';');
-            EnvSetting::$days = $env;
-            ClassRegistry::$stored = $stored;
-            $method = new ReflectionMethod(Task::class, 'currentAuditLogRetentionDays');
-            $method->setAccessible(true);
-            $this->assertSame($expected, $method->invoke(new Task()));
-        } finally {
-            unlink($path);
-            rmdir($dir . '/Config');
-            rmdir($dir);
-        }
+        $task = new Task();
+        $task->exists = $exists;
+        $task->saveFails = true;
+        $task->User = new class($admins) {
+            private $admins;
+            public function __construct($admins) { $this->admins = $admins; }
+            public function getSiteAdmins() { return $this->admins; }
+        };
+        $this->expectException(RuntimeException::class);
+        $this->expectExceptionMessage($message);
+        $task->setAuditLogRetentionEnabled($enabled);
+    }
+
+    public function failures(): array
+    {
+        return [
+            [true, false, [], 'No enabled site administrator'],
+            [true, false, [2 => 'b'], 'Could not create'],
+            [true, true, [], 'Could not enable'],
+            [false, true, [], 'Could not delete'],
+        ];
     }
 
     public function testSchedulerUsesSystemIdentity(): void
@@ -105,25 +99,6 @@ class AuditLogRetentionTaskTest extends TestCase
         $this->assertSame(42, $shell->Task->saved['last_job_id']);
     }
 
-    public function configurationCases(): array
-    {
-        $file = ['system_setting_db' => true, 'audit_log_retention_days' => 30];
-        return [
-            [0, '30', $file, 0],
-            [60, '45', $file, 60],
-            [null, '0', $file, 0],
-            [null, '45', $file, 45],
-            [null, false, $file, 30],
-            [null, false, ['audit_log_retention_days' => 30], 30],
-            [null, '45', ['system_setting_db' => false], 0],
-            [null, false, [], 0],
-        ];
-    }
-
-    public function policies(): array
-    {
-        return [[0, false, [], false], [30, true, [], false], [30, false, [5 => 'a', 2 => 'b'], true], [30, false, [], false, 'No enabled site administrator'], [30, false, [2 => 'b'], false, 'Could not create']];
-    }
 }
 
 class RetentionTaskApp
@@ -131,30 +106,38 @@ class RetentionTaskApp
     public static function uses($class, $package) {}
 }
 
-class RetentionTaskEnv
-{
-    public static $days;
-    public static function readSettings() { return self::$days === null ? [] : ['MISP.audit_log_retention_days' => self::$days]; }
-}
-
 class RetentionTaskModel
 {
     public $id;
-    public $exists;
+    public $exists = false;
     public $saveFails = false;
     public $saved;
+    public $updated;
     public $User;
     public $conditions;
+    public function getDataSource() { return $this; }
+    public function value($value, $type) { return '1'; }
     public function hasAny($conditions) { $this->conditions = $conditions; return $this->exists; }
     public function create() {}
-    public function save($data, $options = []) { $this->saved = $data; return !$this->saveFails; }
-}
-
-class RetentionTaskRegistry
-{
-    public static $stored;
-    public static function init($name) { return new self(); }
-    public function getSetting($setting, $default) { return self::$stored === false ? $default : json_decode(self::$stored, true, 512, JSON_THROW_ON_ERROR); }
+    public function save($data, $options = []) {
+        $this->saved = $data;
+        $this->exists = !$this->saveFails;
+        return $this->exists;
+    }
+    public function updateAll($fields, $conditions) {
+        $this->updated = $fields;
+        $this->conditions = $conditions;
+        return !$this->saveFails;
+    }
+    public function deleteAll($conditions, $cascade, $callbacks) {
+        $this->conditions = $conditions;
+        if ($this->saveFails) {
+            return false;
+        }
+        $this->exists = false;
+        $this->saved = null;
+        return true;
+    }
 }
 
 class RetentionSchedulerBase

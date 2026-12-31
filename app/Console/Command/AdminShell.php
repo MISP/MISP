@@ -805,9 +805,6 @@ class AdminShell extends AppShell
         $this->out($this->json($result));
     }
 
-    private const RETENTION_MAINTENANCE_THRESHOLD = 100000;
-    private const RETENTION_ADVISORY_INTERVAL = 604800;
-
     public function enforceLogRetention()
     {
         $jobId = isset($this->args[0]) ? filter_var($this->args[0], FILTER_VALIDATE_INT, ['options' => ['min_range' => 1]]) : null;
@@ -849,16 +846,11 @@ class AdminShell extends AppShell
             } catch (Throwable $jobError) {
                 CakeLog::write('error', __('Could not record audit log retention job failure: %s', $jobError->getMessage()));
             }
-            $advisory = $this->auditRetentionMaintenanceAdvisory($deleted);
-            $this->notifyAuditRetentionAdmins($jobId, __('Audit log retention failed'), __('Inspect MISP error logs and the background job for details.') . ($advisory === null ? '' : "\n\n" . $advisory));
+            $this->notifyAuditRetentionAdmins($jobId, __('Audit log retention failed'), __('Inspect MISP error logs and the background job for details.'));
             $this->_stop(1);
             return;
         }
 
-        $advisory = $this->auditRetentionMaintenanceAdvisory($deleted);
-        if ($advisory !== null && $this->claimRetentionAdvisory()) {
-            $this->notifyAuditRetentionAdmins($jobId, __('Audit log database maintenance recommended'), $advisory);
-        }
     }
 
     private function recordAuditRetentionOutcome(int $days, string $cutoff, int $deleted, ?int $jobId, bool $success): void
@@ -892,29 +884,6 @@ class AdminShell extends AppShell
         } catch (Throwable $auditError) {
             CakeLog::write('error', __('Could not record audit log retention outcome in the audit trail: %s', $auditError->getMessage()));
         }
-    }
-
-    private function claimRetentionAdvisory(): bool
-    {
-        if (Configure::read('MISP.disable_emailing')) {
-            return false;
-        }
-        try {
-            return RedisTool::init()->set('misp:audit_retention:maintenance_advisory', '1', ['nx', 'ex' => self::RETENTION_ADVISORY_INTERVAL]);
-        } catch (Throwable $e) {
-            CakeLog::write('warning', __('Audit log maintenance email suppressed: could not establish notification cooldown.'));
-            return false;
-        }
-    }
-
-    private function auditRetentionMaintenanceAdvisory(int $deleted): ?string
-    {
-        if ($deleted < self::RETENTION_MAINTENANCE_THRESHOLD) {
-            return null;
-        }
-        $message = __('Audit log retention deleted %s records. Review database disk usage and, if necessary, reclaim unused space during a maintenance window: OPTIMIZE TABLE audit_logs; (MariaDB/MySQL) or VACUUM FULL audit_logs; (PostgreSQL). These operations may require additional disk space and disrupt database access.', $deleted);
-        CakeLog::write('warning', $message);
-        return $message;
     }
 
     private function notifyAuditRetentionAdmins($jobId, string $title, string $message): void

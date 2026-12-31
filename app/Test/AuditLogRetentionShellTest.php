@@ -16,7 +16,6 @@ class AuditLogRetentionShellTest extends TestCase
         class_alias(AuditRetentionShellConfig::class, 'Configure');
         class_alias(AuditRetentionShellLog::class, 'CakeLog');
         class_alias(AuditRetentionShellRegistry::class, 'ClassRegistry');
-        class_alias(AuditRetentionShellRedis::class, 'RedisTool');
         if (!function_exists('__')) {
             function __($message, ...$args) { return vsprintf($message, $args); }
         }
@@ -44,13 +43,10 @@ class AuditLogRetentionShellTest extends TestCase
     }
 
     /** @dataProvider successCases */
-    public function testSuccess(int $days, int $deleted = 7, bool $emailDisabled = false, bool $cooldown = false, bool $redisFails = false, bool $scheduled = true, bool $auditFails = false, bool $newAudit = true): void
+    public function testSuccess(int $days, int $deleted = 7, bool $scheduled = true, bool $auditFails = false, bool $newAudit = true): void
     {
         Configure::$days = $days;
-        Configure::$emailDisabled = $emailDisabled;
         ClassRegistry::$deleted = $deleted;
-        RedisTool::$claimed = $cooldown;
-        RedisTool::$fails = $redisFails;
         ClassRegistry::$auditFails = $auditFails;
         Configure::$newAudit = $newAudit;
         $shell = new AdminShell();
@@ -69,12 +65,7 @@ class AuditLogRetentionShellTest extends TestCase
         $this->assertStringContainsString($days ? "$deleted records deleted" : 'disabled', $shell->Job->saved[2]);
         $this->assertAuditOutcome($days > 0, $newAudit, $deleted, $scheduled, true);
         $this->assertSame($auditFails, strpos(implode("\n", CakeLog::$messages), 'Could not record audit log retention outcome') !== false);
-        $advisory = $days !== 0 && $deleted >= 100000;
-        $this->assertSame($advisory, strpos(implode("\n", CakeLog::$messages), 'OPTIMIZE TABLE audit_logs;') !== false);
-        $this->assertSame($advisory && !$emailDisabled && !$cooldown && !$redisFails ? [1, 2, 3] : [], $shell->User->attempts);
-        if ($advisory && !$emailDisabled && !$cooldown && !$redisFails) {
-            $this->assertStringContainsString('VACUUM FULL audit_logs;', $shell->User->messages[0][0]);
-        }
+        $this->assertSame([], $shell->User->attempts);
     }
 
     private function assertAuditOutcome(bool $expected, bool $newAudit, int $deleted, bool $scheduled, bool $success): void
@@ -113,7 +104,7 @@ class AuditLogRetentionShellTest extends TestCase
 
     public function successCases(): array
     {
-        return [[0], [30], [30, 99999], [30, 100000], [30, 100001], [30, 100000, true], [30, 100000, false, true], [30, 100000, false, false, true], [30, 0, false, false, false, false], [30, 7, false, false, false, true, true], [30, 7, false, false, false, true, false, false], [30, 0, false, false, false, false, false, false], [30, 7, false, false, false, true, true, false], [0, 0, false, false, false, true, false, false]];
+        return [[0], [30], [30, 100000], [30, 0, false], [30, 7, true, true], [30, 7, true, false, false], [30, 7, true, true, false], [0, 0, true, false, false]];
     }
 
     /** @dataProvider notificationCases */
@@ -123,7 +114,6 @@ class AuditLogRetentionShellTest extends TestCase
         Configure::$days = $enforcementFails ? 30 : 'invalid';
         Configure::$newAudit = $newAudit;
         ClassRegistry::$auditFails = $auditFails;
-        RedisTool::$claimed = true;
         ClassRegistry::$fails = $enforcementFails;
         ClassRegistry::$deleted = $committed;
         $reason = $enforcementFails ? 'injected deletion failure' : 'Retention must be an integer';
@@ -154,7 +144,6 @@ class AuditLogRetentionShellTest extends TestCase
         $this->assertStringContainsString($reason, implode("\n", $shell->errors));
         $logs = implode("\n", CakeLog::$messages);
         $this->assertStringContainsString('Audit log retention failed', $logs);
-        $this->assertSame($committed >= 100000, strpos($logs, 'OPTIMIZE TABLE audit_logs;') !== false);
         if ($jobThrows) {
             $this->assertStringContainsString('injected Job failure', $logs);
         }
@@ -166,7 +155,6 @@ class AuditLogRetentionShellTest extends TestCase
             $mail = $shell->User->messages[0][0];
             $this->assertStringContainsString('https://misp.example.test', $mail);
             $this->assertStringNotContainsString($reason, $mail);
-            $this->assertSame($committed >= 100000, strpos($mail, 'VACUUM FULL audit_logs;') !== false);
             $this->assertSame($scheduled, strpos($mail, 'Background Job ID:') !== false);
             if ($scheduled) {
                 $this->assertStringContainsString('Background Job ID: 42', $mail);
@@ -280,23 +268,3 @@ class AuditRetentionShellRegistry
     }
 }
 
-class AuditRetentionShellRedis
-{
-    public static $claimed = false;
-    public static $fails = false;
-    public static function init() { return new self(); }
-    public function set($key, $value, $options)
-    {
-        if (self::$fails) {
-            throw new RuntimeException('Redis unavailable');
-        }
-        if ($key !== 'misp:audit_retention:maintenance_advisory' || $options !== ['nx', 'ex' => 604800]) {
-            throw new LogicException('Unexpected cooldown');
-        }
-        if (self::$claimed) {
-            return false;
-        }
-        self::$claimed = true;
-        return true;
-    }
-}
