@@ -43,6 +43,27 @@ class AttributeValidationToolTest extends TestCase
         ]);
     }
 
+    public function testValidateJa4Fingerprint(): void
+    {
+        $this->shouldBeValid('ja4-fingerprint', [
+            't13d1516h2_8daaf6152771_02713d6af862',
+            'q13d1516h2_8daaf6152771_02713d6af862',
+            'ts3d1516h2_8daaf6152771_02713d6af862',
+        ]);
+        $this->shouldBeInvalid('ja4-fingerprint', [
+            't13d1516h2_8daaf6152771_02713d6af86',
+            't13d1516h2_8daaf6152771_02713d6af86z',
+            't13d1516h2-8daaf6152771-02713d6af862',
+        ]);
+        $this->assertSame(
+            't13d1516h2_8daaf6152771_02713d6af862',
+            AttributeValidationTool::modifyBeforeValidation(
+                'ja4-fingerprint',
+                'T13D1516H2_8DAAF6152771_02713D6AF862'
+            )
+        );
+    }
+
     public function testValidateIp(): void
     {
         foreach (['ip-src', 'ip-dst'] as $type) {

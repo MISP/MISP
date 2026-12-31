@@ -84,6 +84,7 @@ class AttributeValidationTool
             case 'sha3-384':
             case 'sha3-512':
             case 'ja3-fingerprint-md5':
+            case 'ja4-fingerprint':
             case 'jarm-fingerprint':
             case 'hassh-md5':
             case 'hasshserver-md5':
@@ -260,6 +261,11 @@ class AttributeValidationTool
     public static function validate($type, $value)
     {
         switch ($type) {
+            case 'ja4-fingerprint':
+                if (self::isJa4Valid($value)) {
+                    return true;
+                }
+                return __('JA4 fingerprint has an invalid format.');
             case 'md5':
             case 'imphash':
             case 'sha1':
@@ -730,6 +736,15 @@ class AttributeValidationTool
     private static function isHashValid($type, $value)
     {
         return strlen($value) === self::HASH_HEX_LENGTH[$type] && ctype_xdigit($value);
+    }
+
+    /**
+     * @param string $value
+     * @return bool
+     */
+    private static function isJa4Valid($value)
+    {
+        return preg_match('/^[tq][a-z0-9]{2}[di][0-9]{4}[a-z0-9]{2}_[a-f0-9]{12}_[a-f0-9]{12}$/D', $value) === 1;
     }
 
     /**

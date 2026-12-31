@@ -105,6 +105,10 @@
                 "default_category": "Network activity",
                 "to_ids": 1
             },
+            "ja4-fingerprint": {
+                "default_category": "Network activity",
+                "to_ids": 1
+            },
             "jarm-fingerprint": {
                 "default_category": "Network activity",
                 "to_ids": 1
@@ -809,6 +813,7 @@
             "http-method",
             "user-agent",
             "ja3-fingerprint-md5",
+            "ja4-fingerprint",
             "jarm-fingerprint",
             "favicon-mmh3",
             "hassh-md5",
@@ -1107,6 +1112,7 @@
                 "x509-fingerprint-md5",
                 "x509-fingerprint-sha256",
                 "ja3-fingerprint-md5",
+                "ja4-fingerprint",
                 "jarm-fingerprint",
                 "hassh-md5",
                 "hasshserver-md5",
@@ -1313,6 +1319,7 @@
                 "x509-fingerprint-sha1",
                 "x509-fingerprint-sha256",
                 "ja3-fingerprint-md5",
+                "ja4-fingerprint",
                 "jarm-fingerprint",
                 "hassh-md5",
                 "hasshserver-md5",
@@ -1409,6 +1416,7 @@
                 "x509-fingerprint-md5",
                 "x509-fingerprint-sha256",
                 "ja3-fingerprint-md5",
+                "ja4-fingerprint",
                 "jarm-fingerprint",
                 "hassh-md5",
                 "hasshserver-md5",
