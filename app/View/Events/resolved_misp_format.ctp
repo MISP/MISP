@@ -113,6 +113,31 @@ $tagsJson = function ($tags) {
     return h(json_encode($list));
 };
 
+// Notes, opinions and relationships -> JSON carried on a data attribute (read-only).
+$analystData = function ($element) {
+    return array_filter(array_intersect_key($element, array_flip(['Note', 'Opinion', 'Relationship'])));
+};
+
+// The same analyst data as plain text, so it is reviewed before it is imported.
+$analystDataList = function ($element) use ($analystData) {
+    $rows = '';
+    foreach ($analystData($element) as $type => $entries) {
+        foreach ($entries as $entry) {
+            if ($type === 'Note') {
+                $text = $entry['note'] ?? '';
+            } elseif ($type === 'Opinion') {
+                $text = ($entry['opinion'] ?? '') . '/100 ' . ($entry['comment'] ?? '');
+            } else {
+                $text = ($entry['relationship_type'] ?? '') . ' ' . ($entry['related_object_type'] ?? '') . ' ' . ($entry['related_object_uuid'] ?? '');
+            }
+            $rows .= '<div class="border rounded p-2 mt-2 small om-analyst-data">'
+                . '<div class="text-muted">' . h(__($type)) . (empty($entry['authors']) ? '' : ' · ' . h($entry['authors'])) . '</div>'
+                . '<div class="text-break" style="white-space:pre-wrap;">' . h(trim($text)) . '</div></div>';
+        }
+    }
+    return $rows;
+};
+
 // Small inline tag chips for display
 $tagChips = function ($tags) {
     if (empty($tags)) {
@@ -310,7 +335,8 @@ $headerTitle = $isAi ? __('Extracted indicators') : ($isImport ? __('Import resu
              data-description="<?= h($object['description'] ?? '') ?>"
              data-template-uuid="<?= h($object['template_uuid'] ?? '') ?>"
              data-template-version="<?= h($object['template_version'] ?? '') ?>"
-             data-references="<?= h(json_encode($references)) ?>">
+             data-references="<?= h(json_encode($references)) ?>"
+             data-analyst-data="<?= h(json_encode($analystData($object), JSON_FORCE_OBJECT)) ?>">
             <h2 class="accordion-header">
                 <button class="accordion-button collapsed py-2 px-3 rounded shadow-none" type="button"
                         data-bs-toggle="collapse" data-bs-target="#<?= $bodyId ?>"
@@ -431,6 +457,7 @@ $headerTitle = $isAi ? __('Extracted indicators') : ($isImport ? __('Import resu
                     </table>
                     </div>
                     <?php endif; ?>
+                    <?= $analystDataList($object) ?>
                 </div>
             </div>
         </div>
@@ -455,6 +482,7 @@ $headerTitle = $isAi ? __('Extracted indicators') : ($isImport ? __('Import resu
                         data-fs="<?= h($attribute['first_seen'] ?? '') ?>"
                         data-ls="<?= h($attribute['last_seen'] ?? '') ?>"
                         data-tags="<?= $tagsJson($attribute['Tag'] ?? []) ?>"
+                        data-analyst-data="<?= h(json_encode($analystData($attribute), JSON_FORCE_OBJECT)) ?>"
                         <?php if (!$catIsArray): ?>data-category="<?= h($attribute['category'] ?? '') ?>"<?php endif; ?>
                         <?php if (!$typeIsArray): ?>data-type="<?= h($attribute['type'] ?? '') ?>"<?php endif; ?>
                         <?php if (!$typeIsArray && in_array($attribute['type'] ?? '', $typesWithData, true)): ?>
@@ -463,7 +491,7 @@ $headerTitle = $isAi ? __('Extracted indicators') : ($isImport ? __('Import resu
                         <?php endif; ?>>
                         <td class="ps-3"><button type="button" class="btn btn-sm btn-light text-danger p-1 om-remove" title="<?= __('Remove from import') ?>"><i class="fas fa-trash"></i></button></td>
                         <td class="pe-3"><?= $distPicker('om-attr', $attribute['distribution'] ?? null) ?></td>
-                        <td class="text-break"><?= $valueDisplay($attribute) ?><?= $tagChips($attribute['Tag'] ?? []) ?></td>
+                        <td class="text-break"><?= $valueDisplay($attribute) ?><?= $tagChips($attribute['Tag'] ?? []) ?><?= $analystDataList($attribute) ?></td>
                         <td>
                             <?php if ($catIsArray): ?>
                                 <select class="form-select form-select-sm om-attr-cat-select">
@@ -657,6 +685,11 @@ $headerTitle = $isAi ? __('Extracted indicators') : ($isImport ? __('Import resu
         try { return JSON.parse(el.getAttribute('data-tags') || '[]'); }
         catch (e) { return []; }
     }
+    // Notes, opinions and relationships the module attached to the element.
+    function addAnalystData(target, el) {
+        var data = JSON.parse(el.getAttribute('data-analyst-data') || '{}');
+        Object.keys(data).forEach(function (type) { target[type] = Object.values(data[type]); });
+    }
     function dist(scope, el) {
         /* `select.`: TomSelect copies a select's classes onto the wrapper div it
          * builds, so an unqualified class matches two nodes and the div first. */
@@ -737,6 +770,7 @@ $headerTitle = $isAi ? __('Extracted indicators') : ($isImport ? __('Import resu
                 objAttrs.push(a);
             });
             if (objAttrs.length) { obj.Attribute = objAttrs; }
+            addAnalystData(obj, objEl);
             objects.push(obj);
         });
         if (objects.length) { collected.Object = objects; }
@@ -766,6 +800,7 @@ $headerTitle = $isAi ? __('Extracted indicators') : ($isImport ? __('Import resu
             if (aTags.length) { a.Tag = aTags; }
             if (row.hasAttribute('data-attach') && row.getAttribute('data-attach')) { a.data = row.getAttribute('data-attach'); }
             if (row.hasAttribute('data-encrypt') && row.getAttribute('data-encrypt')) { a.encrypt = row.getAttribute('data-encrypt'); }
+            addAnalystData(a, row);
             attributes.push(a);
         });
         if (attributes.length) { collected.Attribute = attributes; }
