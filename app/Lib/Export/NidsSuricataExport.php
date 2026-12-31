@@ -235,10 +235,26 @@ class NidsSuricataExport extends NidsExport
         );
     }
 
+    // A regex as a pcre option, null when it does not compile: one rule Suricata rejects can block the whole export
+    private static function pcreOption($regex)
+    {
+        // the option is quoted and ends at a semicolon, the first key skips escaped backslashes
+        $regex = strtr($regex, ['\\\\' => '\\\\', '\"' => '\x22', '"' => '\x22', '\;' => '\x3b', ';' => '\x3b',
+            // after a space or a comma, Suricata takes these for the names of captured variables
+            'flow:' => 'flow\x3a', 'pkt:' => 'pkt\x3a', 'alert:' => 'alert\x3a']);
+        $regex = preg_replace_callback('/[\x00-\x1F\x7F]/', function ($m) {
+            return sprintf('\x%02x', ord($m[0]));
+        }, $regex);
+        return @preg_match("\x01$regex\x01", '') === false ? null : 'pcre:"/' . $regex . '/";';
+    }
+
     protected function patternInFileRule($ruleFormat, $attribute, &$sid)
     {
-        $attribute['value'] = NidsExport::replaceIllegalChars($attribute['value']);  // substitute chars not allowed in rule
-        $content = 'file.data; pcre:\"/' . $attribute['value'] . '/\";';
+        $pcre = self::pcreOption($attribute['value']);
+        if ($pcre === null) {
+            return;
+        }
+        $content = 'file.data; ' . $pcre;
         $this->rules[] = sprintf(
             $ruleFormat,
                 'tcp',						// proto
@@ -257,8 +273,11 @@ class NidsSuricataExport extends NidsExport
 
     protected function filenamePatternRule($ruleFormat, $attribute, &$sid)
     {
-        $attribute['value'] = NidsExport::replaceIllegalChars($attribute['value']);  // substitute chars not allowed in rule
-        $content = 'file.name; pcre:\"/' . $attribute['value'] . '/\";';
+        $pcre = self::pcreOption($attribute['value']);
+        if ($pcre === null) {
+            return;
+        }
+        $content = 'file.name; ' . $pcre;
         $this->rules[] = sprintf(
             $ruleFormat,
                 'tcp',						// proto
@@ -297,8 +316,10 @@ class NidsSuricataExport extends NidsExport
             }
         }
         if (!empty($filenameIoc)) {
+            // over HTTP the name can be the whole path of the URL
+            $pcre = self::pcreOption('(^|[\/\\\\])' . preg_quote($filenameIoc['value'], '/') . '$');
             $filenameIoc['value'] = NidsExport::replaceIllegalChars($filenameIoc['value']);  // substitute chars not allowed in rule
-            $content = 'content:"' . $filenameIoc['value'] . '"; startswith; endswith;';
+            $content = 'file.name; content:"' . $filenameIoc['value'] . '"; endswith; ' . $pcre;
             $this->rules[] = sprintf(
                 $ruleFormat,
                     'tcp',						// proto
