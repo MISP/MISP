@@ -6294,9 +6294,15 @@ components:
         properties:
           Event:
             type: object
+            # sighting_timestamp is not part of the restSearch output
             allOf:
               - $ref: "#/components/schemas/ExtendedEvent"
-              - $ref: "#/components/schemas/SlimEvent"
+              - type: object
+                required:
+                  - id
+                  - timestamp
+                  - published
+                  - uuid
 
     # Objects
     ObjectId:
