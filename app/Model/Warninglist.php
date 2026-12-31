@@ -31,9 +31,6 @@ class Warninglist extends AppModel
                 'message' => 'Warninglist with same name already exists.'
             ],
         ),
-        'description' => array(
-            'rule' => array('valueNotEmpty'),
-        ),
         'version' => array(
             'rule' => array('numeric'),
         ),
@@ -82,6 +79,15 @@ class Warninglist extends AppModel
 
     public function beforeValidate($options = array())
     {
+        // The description is optional, but the column is NOT NULL: store an empty string
+        // when a new list has none, or when an edit clears it.
+        if (isset($this->data['Warninglist']) && !isset($this->data['Warninglist']['description'])) {
+            $isNew = empty($this->id) && empty($this->data['Warninglist']['id']);
+            if ($isNew || array_key_exists('description', $this->data['Warninglist'])) {
+                $this->data['Warninglist']['description'] = '';
+            }
+        }
+
         if (isset($this->data['WarninglistEntry'])) {
             $values = array_column($this->data['WarninglistEntry'], 'value');
             foreach ($this->entryErrors($this->data['Warninglist']['type'], $values) as $error) {
