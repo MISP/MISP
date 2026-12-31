@@ -584,7 +584,8 @@ class ComplexTypeTool
                         return array('types' => array('url'), 'default_type' => 'url', 'comment' => $input['comment'], 'value' => $input['refanged_no_port']);
                     }
                 }
-                if ($this->__resolveFilename($input['raw'])) {
+                // Abbreviations such as "U.S." or "A.F." (single capital letters joined by dots) are not filenames
+                if (!preg_match('/^(?:\p{Lu}\.)+\p{Lu}$/u', $input['raw']) && $this->__resolveFilename($input['raw'])) {
                     return array('types' => array('filename'), 'default_type' => 'filename', 'value' => $input['raw']);
                 }
             }
