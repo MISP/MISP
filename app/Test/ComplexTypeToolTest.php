@@ -425,6 +425,26 @@ EOT;
         }
     }
 
+    public function testCheckFreeTextUrlBracketedSeparator(): void
+    {
+        $complexTypeTool = new ComplexTypeTool();
+        $toCheck = [
+            'hxxps[://]www[.]example[.]com/path?a=1' => 'https://www.example.com/path?a=1',
+            'hxxp[://]example[.]com:8080/path' => 'http://example.com:8080/path',
+            'http[://]1[.]2[.]3[.]4/a' => 'http://1.2.3.4/a',
+            'ftp[://]example[.]com/a' => 'ftp://example.com/a',
+        ];
+        foreach ($toCheck as $test => $expected) {
+            $results = $complexTypeTool->checkFreeText("Payload from $test seen");
+            $this->assertCount(1, $results, $test);
+            $this->assertEquals($expected, $results[0]['value']);
+            $this->assertEquals('url', $results[0]['default_type']);
+            foreach (['url', 'link'] as $type) {
+                $this->assertEquals($expected, ComplexTypeTool::refangValue($test, $type));
+            }
+        }
+    }
+
     public function testCheckFreeTextBtc(): void
     {
         $complexTypeTool = new ComplexTypeTool();
