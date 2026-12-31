@@ -11811,6 +11811,27 @@ class Event extends AppModel
     }
 
     /**
+     * Saves the notes, opinions and relationships a module attached to an attribute or object it created.
+     * They always describe that element, whatever target the module names.
+     */
+    private function __captureModuleResultAnalystData(array $user, array $element, $type, $id)
+    {
+        $analystData = array_filter(array_intersect_key($element, array_flip(['Note', 'Opinion', 'Relationship'])), 'is_array');
+        if (empty($analystData) || (empty($user['Role']['perm_analyst_data']) && empty($user['Role']['perm_site_admin']))) {
+            return;
+        }
+        $uuid = $this->{$type}->field('uuid', ["$type.id" => $id]);
+        foreach ($analystData as $dataType => $entries) {
+            $analystData[$dataType] = [];
+            foreach (array_filter($entries, 'is_array') as $entry) {
+                unset($entry['id']);
+                $analystData[$dataType][] = ['object_type' => $type, 'object_uuid' => $uuid] + $entry;
+            }
+        }
+        $this->captureAnalystData($user, $analystData, $type, $uuid);
+    }
+
+    /**
      * @param array $user
      * @param array $resolved_data
      * @param int $id
@@ -11895,6 +11916,7 @@ class Event extends AppModel
                 unset($attribute[$this->Attribute->alias]);
                 if ($this->Attribute->save($attribute)) {
                     $saved_attributes++;
+                    $this->__captureModuleResultAnalystData($user, $attribute, 'Attribute', $this->Attribute->id);
                     if (!empty($attribute['Tag']) && Tag::userCanAttachTags($user)) {
                         foreach ($attribute['Tag'] as $tag) {
                             $tag_id = $this->Attribute->AttributeTag->Tag->captureTag($tag, $user);
@@ -12019,6 +12041,7 @@ class Event extends AppModel
                             unset($object[$this->Object->alias]);
                             if ($this->Object->save($object)) {
                                 $object_id = $this->Object->id;
+                                $this->__captureModuleResultAnalystData($user, $object, 'Object', $object_id);
                                 foreach ($object['Attribute'] as $object_attribute) {
                                     if ($this->__saveObjectAttribute($object_attribute, null, $event, $object_id, $user)) {
                                         $saved_object_attributes++;
@@ -12043,6 +12066,7 @@ class Event extends AppModel
                         unset($object[$this->Object->alias]);
                         if ($this->Object->save($object)) {
                             $object_id = $this->Object->id;
+                            $this->__captureModuleResultAnalystData($user, $object, 'Object', $object_id);
                             $saved_objects++;
                         } else {
                             $failed_objects++;
