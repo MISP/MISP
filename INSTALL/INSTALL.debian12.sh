@@ -204,8 +204,8 @@ sudo apt-get update &>> $logfile
 sudo apt-get upgrade -y &>> $logfile
 error_check "Base system update"
 
-print_status "Installing apt packages (git curl python3 python3-pip python3-virtualenv apache2 zip gcc sudo binutils openssl supervisor)..."
-declare -a packages=( git curl python3 python3-pip python3-virtualenv apache2 zip gcc sudo binutils openssl supervisor );
+print_status "Installing apt packages (git curl python3 python3-pip python3-virtualenv apache2 zip gcc sudo binutils openssl supervisor logrotate)..."
+declare -a packages=( git curl python3 python3-pip python3-virtualenv apache2 zip gcc sudo binutils openssl supervisor logrotate );
 install_packages ${packages[@]}
 error_check "Basic dependencies installation"
 
@@ -580,6 +580,12 @@ redirect_stderr=false
 stderr_logfile=$MISP_PATH/app/tmp/logs/misp-workers-errors.log
 stdout_logfile=$MISP_PATH/app/tmp/logs/misp-workers.log
 user=$APACHE_USER"  | sudo tee /etc/supervisor/conf.d/misp-workers.conf  &>> $logfile
+
+print_status "Installing the MISP logrotate configuration..."
+[ -f "${MISP_PATH}/INSTALL/misp.logrotate" ] &&
+    sed "s|/var/www/MISP|${MISP_PATH}|g" "${MISP_PATH}/INSTALL/misp.logrotate" | sudo tee /etc/logrotate.d/misp &>> $logfile &&
+    sudo chmod 0644 /etc/logrotate.d/misp
+error_check_soft "Logrotate configuration"
 
 sudo systemctl restart supervisor  &>> $logfile
 error_check "Background workers setup"
