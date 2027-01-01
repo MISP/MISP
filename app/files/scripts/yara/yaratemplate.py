@@ -30,7 +30,7 @@ class YaraRuleTemplate:
 
     class _YaraStringsItem:
         def __init__(self, stringstype, name, value,
-                        modifiers, force_escape=True):
+                        modifiers, force_escape=True, regex_flags=''):
             if not name.startswith('$'):
                 name = '${}'.format(name)
             if stringstype == 'byte':
@@ -45,7 +45,7 @@ class YaraRuleTemplate:
                     value = re.sub(r'(?<=[^\\])/', r'\\'+r'/', value)
                 # # quick and dirty way to get rid of illegal line carriages in regexes
                 # value = ''.join([l.strip() for l in value.splitlines()])
-                value = '/{}/'.format(value)
+                value = '/{}/{}'.format(value, regex_flags)
             self.stringstype = stringstype
             self.name = name
             self.value = value
@@ -106,11 +106,16 @@ class YaraRuleTemplate:
         if 'strings' in plyara_out:
             for s in plyara_out['strings']:
                 s_modifiers = s['modifiers'] if 'modifiers' in s else []
-                if s['type'] == 'byte' or s['type'] == 'regex':
+                regex_flags = ''
+                if s['type'] == 'byte':
                     value = s['value'][1:-1]
+                elif s['type'] == 'regex':
+                    # the i and s flags follow the closing slash
+                    value, _, regex_flags = s['value'][1:].rpartition('/')
                 else:
                     value = s['value']
-                rule._strings(s['type'], s['name'], value, s_modifiers)
+                rule._strings(s['type'], s['name'], value, s_modifiers,
+                              regex_flags)
         if 'raw_condition' in plyara_out:
             _, cond = plyara_out['raw_condition'].split("condition:",1)
             rule.condition = cond
@@ -212,11 +217,12 @@ class YaraRuleTemplate:
     # Adds an entry to the 'strings' section
     # str_type can be 'byte', 'text' or 'regex'
     # name could be None for anonymous strings
-    def _strings(self, str_type, name, value, modifiers):
+    def _strings(self, str_type, name, value, modifiers, regex_flags=''):
         if name == '$' or not name:
             name = '$'
         force_escape = False if self.loaded_from_source else True
-        str_entry = self._YaraStringsItem(str_type, name, value, modifiers, force_escape)
+        str_entry = self._YaraStringsItem(str_type, name, value, modifiers,
+                                          force_escape, regex_flags)
         if str_entry.name == '$' or str_entry.name not in (o.name for o in self.strings):
             self.strings.append(str_entry)
         else:
