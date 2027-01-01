@@ -356,6 +356,7 @@ jobs:
           # to do, and no migration is pending.
           test "$(mysql -h 127.0.0.1 --port 3306 -u misp -pblah -N -e "SELECT value FROM admin_settings WHERE setting = 'db_version'" misp)" = "159"
           app/Console/cake Admin migrationStatus | grep -q "Everything on disk has been applied."
+          test "$(mysql -h 127.0.0.1 --port 3306 -u misp -pblah -N -e "SELECT COUNT(*) FROM information_schema.STATISTICS WHERE TABLE_SCHEMA = 'misp' AND TABLE_NAME = 'audit_logs' AND INDEX_NAME = 'created' AND COLUMN_NAME = 'created' AND SEQ_IN_INDEX = 1 AND NON_UNIQUE = 1" misp)" = 1
 
       - name: Legacy upgrade path
         # INSTALL/MARIADB.sql no longer exercises the legacy corpus, so this does: the
@@ -364,7 +365,7 @@ jobs:
         # the schema a fresh install starts with, once the optional log table upgrade
         # has run too. Bump the tag when a release moves the baseline.
         run: |
-          git fetch --depth 1 origin tag v2.5.45
+          git fetch --depth 1 https://github.com/MISP/MISP.git tag v2.5.45
           mysql -h 127.0.0.1 --port 3306 -u root -pbar -e "create database misp_legacy; grant all privileges on misp_legacy.* to misp@'%';"
           git show v2.5.45:INSTALL/MYSQL.sql | mysql -h 127.0.0.1 --port 3306 -u misp -pblah misp_legacy
           # what its migrations queue would run against this instance's database
@@ -374,6 +375,7 @@ jobs:
           MISP_DB_NAME=misp_legacy app/Console/cake Admin migrationStatus | grep -q "Everything on disk has been applied."
           MISP_DB_NAME=misp_legacy app/Console/cake LogTables upgrade
           MISP_DB_NAME=misp_legacy app/Console/cake LogTables finish
+          test "$(mysql -h 127.0.0.1 --port 3306 -u misp -pblah -N -e "SELECT COUNT(*) FROM information_schema.STATISTICS WHERE TABLE_SCHEMA = 'misp_legacy' AND TABLE_NAME = 'audit_logs' AND INDEX_NAME = 'created' AND COLUMN_NAME = 'created' AND SEQ_IN_INDEX = 1 AND NON_UNIQUE = 1" misp_legacy)" = 1
           app/Console/cake Admin setSetting "MISP.background_jobs" true
           app/Console/cake Admin verifyInstallBaseline --connection legacy --database misp
 
@@ -426,6 +428,9 @@ jobs:
           sudo python3 -m supervisor.supervisord -c /etc/supervisord.conf
           sudo python3 -m supervisor.supervisorctl -c /etc/supervisord.conf start all
           sudo python3 -m supervisor.supervisorctl -c /etc/supervisord.conf status
+
+      - name: Qualify scheduled audit log retention
+        run: bash tests/test_log_retention_scheduler.sh
 
       # ~7M of the 7.5M warninglist entries; no test uses these lists
       - name: Drop the largest warninglists

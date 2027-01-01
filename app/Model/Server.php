@@ -6,6 +6,7 @@ App::uses('GpgTool', 'Tools');
 App::uses('ServerSyncTool', 'Tools');
 App::uses('SharingGroup', 'Model');
 App::uses('SystemSetting', 'Model');
+require_once __DIR__ . '/../Lib/Tools/AuditLogRetentionPolicy.php';
 App::uses('EncryptedValue', 'Tools');
 App::uses('GitTool', 'Tools');
 App::uses('ProcessTool', 'Tools');
@@ -2209,6 +2210,31 @@ class Server extends AppModel
         return true;
     }
 
+    private function retentionValidationMessage()
+    {
+        return __('Retention must be an integer between 0 and %s days.', AuditLogRetentionPolicy::MAX_DAYS);
+    }
+
+    public function testLogRetentionDays($value)
+    {
+        try {
+            AuditLogRetentionPolicy::parseDays($value);
+            return true;
+        } catch (InvalidArgumentException $e) {
+            return $this->retentionValidationMessage();
+        }
+    }
+
+    public function auditLogRetentionAfterHook($setting, $value)
+    {
+        try {
+            ClassRegistry::init('Task')->setAuditLogRetentionEnabled($value > 0);
+            return true;
+        } catch (Throwable $e) {
+            return __('Retention setting saved, but the scheduled task could not be updated: %s. Retry saving the setting.', $e->getMessage());
+        }
+    }
+
     public function testForPositiveInteger($value)
     {
         if ((is_int($value) && $value >= 0) || ctype_digit($value)) {
@@ -3055,6 +3081,15 @@ class Server extends AppModel
      */
     public function serverSettingsEditValue($user, array $setting, $value, $forceSave = false, $cli = false)
     {
+        // Validate before normalisation and forced-save handling: invalid retention
+        // values must never become active deletion periods, even with force enabled.
+        if ($setting['name'] === AuditLogRetentionPolicy::SETTING) {
+            try {
+                $value = AuditLogRetentionPolicy::parseDays($value);
+            } catch (InvalidArgumentException $e) {
+                return $this->retentionValidationMessage();
+            }
+        }
         if (isset($setting['beforeHook'])) {
             $beforeResult = $this->{$setting['beforeHook']}($setting['name'], $value);
             if ($beforeResult !== true) {
@@ -3135,6 +3170,10 @@ class Server extends AppModel
      */
     public function serverSettingsSaveValue($setting, $value, $fileOnly = false)
     {
+        // Direct writes can bypass serverSettingsEditValue(); enforce the same contract.
+        if ($setting === AuditLogRetentionPolicy::SETTING) {
+            $value = AuditLogRetentionPolicy::parseDays($value);
+        }
         if (!$fileOnly && Configure::read('MISP.system_setting_db')) {
             /** @var SystemSetting $systemSetting */
             $systemSetting = ClassRegistry::init('SystemSetting');
@@ -6324,6 +6363,15 @@ class Server extends AppModel
                     'test' => 'testBool',
                     'type' => 'boolean',
                 ),
+                'audit_log_retention_days' => [
+                    'level' => self::SETTING_OPTIONAL,
+                    'description' => __('Permanently delete database audit logs older than the configured number of calendar days. Back up required audit records before enabling; historical event changes may become unavailable. A positive value creates and enables a daily scheduled task; zero disables deletion and removes the task (a running job may finish). Maximum %s days. Older installations may require a log-table upgrade first.', AuditLogRetentionPolicy::MAX_DAYS),
+                    'value' => 0,
+                    'test' => 'testLogRetentionDays',
+                    'afterHook' => 'auditLogRetentionAfterHook',
+                    'type' => 'numeric',
+                    'null' => false,
+                ],
                 'log_skip_db_logs_completely' => array(
                     'level' => 0,
                     'description' => __('This functionality allows you to completely disable any logs from being saved in your SQL backend. This is HIGHLY advised against, you lose all the functionalities provided by the audit log subsystem along with the event history (as these are built based on the logs on the fly). Only enable this if you understand and accept the associated risks.'),

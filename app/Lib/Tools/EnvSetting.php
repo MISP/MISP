@@ -1,5 +1,6 @@
 <?php
 App::uses('SystemSetting', 'Model');
+require_once __DIR__ . '/AuditLogRetentionPolicy.php';
 
 /**
  * Loads MISP settings from environment variables as a third configuration
@@ -64,7 +65,11 @@ class EnvSetting
             if (!in_array($firstPart, SystemSetting::ALLOWED_CATEGORIES, true)) {
                 continue;
             }
-            $settings[$settingName] = self::castValue($value);
+            // Keep retention input uncoerced so malformed numeric tokens cannot
+            // silently become valid deletion periods.
+            $settings[$settingName] = $settingName === AuditLogRetentionPolicy::SETTING
+                ? $value
+                : self::castValue($value);
         }
         return $settings;
     }

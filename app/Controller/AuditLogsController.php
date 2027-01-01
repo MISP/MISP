@@ -19,6 +19,7 @@ class AuditLogsController extends AppController
         'Attribute',
         'AnalystDataBlocklist',
         'AuthKey',
+        'AuditLog',
         'Bookmark',
         'Cerebrate',
         'CorrelationExclusion',

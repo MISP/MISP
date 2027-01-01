@@ -39,7 +39,8 @@ class SchedulerWorkerShell extends AppShell
         // reporting variant changes nothing; the blocking one disables users
         // it no longer backs, so it is a separate, explicit choice.
         'checkUserValidity',
-        'blockInvalidUsers'
+        'blockInvalidUsers',
+        'enforceLogRetention'
     ];
 
     public function getOptionParser(): ConsoleOptionParser
@@ -692,10 +693,16 @@ class SchedulerWorkerShell extends AppShell
             return;
         }
 
-        $user = $this->User->getAuthUser($task['user_id']);
-        if (empty($user)) {
-            $this->logMessage('error', $task['id'], "user ID do not match an existing user.");
-            return;
+        if ($task['action'] === 'enforceLogRetention') {
+            // Instance-wide maintenance must not stop when the schedule's
+            // administrative owner is deleted or disabled.
+            $user = 'SYSTEM';
+        } else {
+            $user = $this->User->getAuthUser($task['user_id']);
+            if (empty($user)) {
+                $this->logMessage('error', $task['id'], "user ID do not match an existing user.");
+                return;
+            }
         }
 
         $jobId = $this->Job->createJob(

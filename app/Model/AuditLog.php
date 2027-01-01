@@ -1,6 +1,9 @@
 <?php
 App::uses('AppModel', 'Model');
 App::uses('LogRedactionTool', 'Tools');
+App::uses('SchemaInspector', 'Migration');
+App::uses('LogTableUpgrade', 'Migration');
+require_once __DIR__ . '/../Lib/Tools/AuditLogRetentionPolicy.php';
 
 /**
  * @property Event $Event
@@ -9,6 +12,8 @@ App::uses('LogRedactionTool', 'Tools');
  */
 class AuditLog extends AppModel
 {
+    private const RETENTION_BATCH_SIZE = 10000;
+
     const BROTLI_HEADER = "\xce\xb2\xcf\x81";
     const COMPRESS_MIN_LENGTH = 256;
     const CHANGE_MAX_SIZE = 64 * 1024; // MySQL type blob
@@ -380,6 +385,102 @@ class AuditLog extends AppModel
         }
         if ($this->save(['AuditLog' => $data], ['atomic' => false]) === false) {
             throw new Exception("Could not save audit log because of validation errors: " . JsonTool::encode($this->validationErrors));
+        }
+    }
+
+    /**
+     * Delete expired audit records using independent batch transactions.
+     */
+    public function enforceRetention($days, ?int &$deleted = null, ?string &$cutoff = null): int
+    {
+        $deleted = 0;
+        $cutoff = null;
+        $days = AuditLogRetentionPolicy::parseDays($days);
+        if ($days === 0) {
+            return 0;
+        }
+        // Fix the cutoff at local midnight minus the retention period for this run.
+        // Records exactly at the cutoff are retained.
+        $cutoff = (new DateTimeImmutable('today'))->modify("-{$days} days")->format('Y-m-d H:i:s');
+        // Use the model's PDO connection directly so each batch has a real
+        // transaction, rather than relying on CakePHP's nested transaction bookkeeping.
+        $db = $this->getDataSource();
+        $schema = new SchemaInspector($db);
+        $upgrade = new LogTableUpgrade($schema);
+        // The upgrade resumes copying from the oldest row already copied.
+        // Deleting those rows during or between upgrade runs changes its
+        // progress marker. Hold the same lock throughout all deletion batches.
+        if (!$upgrade->lock()) {
+            throw new RuntimeException('Audit log retention deferred: another log-table maintenance operation holds the lock.');
+        }
+        try {
+            if ($schema->hasTable(LogTableUpgrade::legacyName('audit_logs'))) {
+                throw new RuntimeException('Audit log retention deferred: complete the audit log table upgrade and finish it first.');
+            }
+            if (!$schema->hasIndex('audit_logs', 'created', false)) {
+                throw new RuntimeException('Audit log retention deferred: the audit_logs.created index is missing. Upgrade the audit log table first.');
+            }
+            return $this->deleteExpiredAuditRecords($db, $cutoff, $deleted);
+        } finally {
+            $upgrade->unlock();
+        }
+    }
+
+    private function deleteExpiredAuditRecords($db, string $cutoff, int &$deleted): int
+    {
+        $pdo = $db->getConnection();
+        $table = $db->fullTableName($this);
+        // MariaDB/MySQL support bounded DELETE directly. Avoid a subquery that
+        // may scan the entire expired range on each batch on older versions.
+        // PostgreSQL has no DELETE LIMIT, so select the same bounded set by ID.
+        // Lock candidates as they are selected: at READ COMMITTED, rows removed
+        // by a competing transaction are skipped and the limit is filled from
+        // remaining eligible rows, instead of returning a stale empty batch.
+        $batchSize = self::RETENTION_BATCH_SIZE;
+        if ($this->getSqlDialect()->flavour() === SqlDialect::FLAVOUR_MYSQL) {
+            $delete = $pdo->prepare("DELETE FROM {$table} WHERE created < ? ORDER BY created, id LIMIT {$batchSize}");
+            $parameters = [$cutoff];
+        } else {
+            $delete = $pdo->prepare("DELETE FROM {$table} WHERE created < ? AND id IN (
+                SELECT id FROM {$table} WHERE created < ? ORDER BY created, id LIMIT {$batchSize} FOR UPDATE
+            )");
+            $parameters = [$cutoff, $cutoff];
+        }
+        if (!$delete || $pdo->inTransaction()) {
+            throw new RuntimeException('Could not initialise audit log retention.');
+        }
+        try {
+            do {
+                if (!$pdo->beginTransaction()) {
+                    throw new RuntimeException('Could not begin audit log retention transaction.');
+                }
+                try {
+                    if (!$delete->execute($parameters)) {
+                        throw new RuntimeException('Could not delete expired audit logs.');
+                    }
+                    $count = $delete->rowCount();
+                    $delete->closeCursor();
+                    if (!$pdo->commit()) {
+                        throw new RuntimeException('Could not commit audit log retention transaction.');
+                    }
+                } catch (Throwable $e) {
+                    if ($pdo->inTransaction()) {
+                        try {
+                            if (!$pdo->rollBack()) {
+                                throw new RuntimeException('Rollback returned false.');
+                            }
+                        } catch (Throwable $rollbackError) {
+                            throw new RuntimeException('Deletion failed: ' . $e->getMessage() . '; rollback failed: ' . $rollbackError->getMessage(), 0, $e);
+                        }
+                    }
+                    throw $e;
+                }
+                // Count only committed deletions; earlier batches survive a later failure.
+                $deleted += $count;
+            } while ($count > 0);
+            return $deleted;
+        } catch (Throwable $e) {
+            throw new RuntimeException(sprintf('Audit log retention stopped after %d committed deletions: %s', $deleted, $e->getMessage()), 0, $e);
         }
     }
 

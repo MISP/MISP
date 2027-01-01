@@ -181,6 +181,9 @@ class TasksController extends AppController
         } else {
             $this->CRUD->edit($id, [
                 'afterFind' => function (array $task) {
+                    if ($task['Task']['type'] === 'Admin') {
+                        $task['Task']['admin_action'] = $task['Task']['action'];
+                    }
                     if (isset($task['Task']['params'])) {
                         $params = explode(',', $task['Task']['params']);
                         if ($task['Task']['type'] === 'Server') {

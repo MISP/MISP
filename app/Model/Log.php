@@ -112,6 +112,7 @@ class Log extends AppModel
     public $searchModelList = [
         'Attribute',
         'AuthKey',
+        'AuditLog',
         'Event',
         'EventBlocklist',
         'EventTag',
