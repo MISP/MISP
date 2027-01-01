@@ -18,7 +18,7 @@ jobs:
     timeout-minutes: 60
 
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@v7
 
       # The installer clones MISP_REPO at MISP_BRANCH as root
       - name: Make the checkout installable
