@@ -22,6 +22,11 @@ class LdapAuthenticate extends BaseAuthenticate
     // ADS_UF_ACCOUNTDISABLE, the ACCOUNTDISABLE bit of userAccountControl.
     const ADS_UF_ACCOUNTDISABLE = 2;
 
+    // Server variables the client fills in itself: every request header
+    // (HTTP_*), plus the two the CGI convention passes without the prefix.
+    // Reading the peer from one of them would let the client pick it.
+    const CLIENT_CONTROLLED_SERVER_VARIABLES = ['CONTENT_TYPE', 'CONTENT_LENGTH'];
+
     /* 
     'LdapAuth' => [
         'ldapServer' => 'ldap://openldap:1389',
@@ -67,6 +72,7 @@ class LdapAuthenticate extends BaseAuthenticate
             'ldapHeaderAuth' => Configure::read('LdapAuth.ldapHeaderAuth') ?? false,
             'ldapHeaderAuthHeader' => Configure::read('LdapAuth.ldapHeaderAuthHeader') ?? '',
             'ldapHeaderAuthTrustedProxies' => Configure::read('LdapAuth.ldapHeaderAuthTrustedProxies') ?? [],
+            'ldapHeaderAuthProxyAddrVariable' => Configure::read('LdapAuth.ldapHeaderAuthProxyAddrVariable') ?: 'REMOTE_ADDR',
         ];
 
         if (is_string(self::$conf['ldapHeaderAuthTrustedProxies'])) {
@@ -554,19 +560,58 @@ class LdapAuthenticate extends BaseAuthenticate
             return null;
         }
 
-        // REMOTE_ADDR, never a forwarded-for style header: the peer address is
-        // the one thing in the request the client cannot choose. MISP's own
+        // The peer address, never a forwarded-for style header: it is the one
+        // thing in the request the client cannot choose. MISP's own
         // _remoteIp() honours MISP.log_client_ip_header, which is fine for
         // logging and useless for a trust decision.
-        $peer = isset($_SERVER['REMOTE_ADDR']) ? $_SERVER['REMOTE_ADDR'] : '';
+        $peer = $this->getPeerAddress();
+        if ($peer === null) {
+            return null;
+        }
         if (!$this->isTrustedProxy($peer, self::$conf['ldapHeaderAuthTrustedProxies'])) {
+            $variable = self::$conf['ldapHeaderAuthProxyAddrVariable'];
             CakeLog::error(
-                "[LdapAuth] Ignoring the authentication header for '$username': the request came from '$peer', which is not in ldapHeaderAuthTrustedProxies."
+                "[LdapAuth] Ignoring the authentication header for '$username': the request came from '$peer' (per $variable), which is not in ldapHeaderAuthTrustedProxies."
             );
             return null;
         }
 
         return $username;
+    }
+
+    // The address of the host that connected to the web server, read from
+    // the server variable named by `ldapHeaderAuthProxyAddrVariable`.
+    //
+    // That is REMOTE_ADDR by default, which is right unless the web server
+    // rewrites it: nginx with `real_ip_header X-Forwarded-For` puts the
+    // client's address there and keeps the proxy's only in
+    // $realip_remote_addr, which then has to be passed on as a fastcgi_param
+    // of its own and named here.
+    //
+    // Returns null, refusing the header, when the setting names a variable
+    // the client controls or one the web server did not set.
+    private function getPeerAddress()
+    {
+        $variable = self::$conf['ldapHeaderAuthProxyAddrVariable'];
+
+        if (!is_string($variable)
+            || stripos($variable, 'HTTP_') === 0
+            || in_array(strtoupper($variable), self::CLIENT_CONTROLLED_SERVER_VARIABLES, true)
+        ) {
+            CakeLog::error(
+                "[LdapAuth] ldapHeaderAuthProxyAddrVariable must name a server variable set by the web server, not one the client sends; refusing to trust the authentication header."
+            );
+            return null;
+        }
+
+        if (!isset($_SERVER[$variable]) || trim((string)$_SERVER[$variable]) === '') {
+            CakeLog::error(
+                "[LdapAuth] ldapHeaderAuthProxyAddrVariable is '$variable', which the web server did not set for this request; refusing to trust the authentication header."
+            );
+            return null;
+        }
+
+        return trim((string)$_SERVER[$variable]);
     }
 
     // Reads the configured header, accepting either the HTTP header name
