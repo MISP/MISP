@@ -8,10 +8,10 @@
         && !empty($me['Role']['perm_analyst_data']);
     // Tagging is offered as the event page's tag card offers it; the
     // event's own attributes answer the same as the event.
-    $canTag = $this->Acl->canModifyTag($data)
+    $canTag = $this->Acl->canModifyTag($data, true)
         && $this->Acl->canAccess('events', 'editEventTags')
         && $this->Acl->canAccess('attributes', 'editAttributeTags');
-    $canCluster = $this->Acl->canModifyTag($data)
+    $canCluster = $this->Acl->canModifyTag($data, true)
         && $this->Acl->canAccess('events', 'editEventGalaxies')
         && $this->Acl->canAccess('attributes', 'editAttributeGalaxies');
     $canGraph = $this->Acl->canAccess('analystData', 'add')

@@ -127,7 +127,7 @@
             'markings' => ($overviewMarkings ?? []) + [
                 'refreshUrl' => $baseurl . '/events/viewEventMarkings/' . $event['Event']['id'],
                 'tagsUid' => 'evt-tags-' . $event['Event']['id'],
-            ] + ($this->Acl->canModifyTag($event)
+            ] + ($this->Acl->canModifyTag($event, true)
                 ? ['editUrl' => $baseurl . '/events/editEventTags/' . $event['Event']['id']]
                 : []),
             'outliers' => $outliers,

@@ -14,6 +14,8 @@
  *   $currentLocalClusters  [{id, name, galaxy, hue, tag_name}, ...]  pre-selected (local)
  *   $mayModify             bool
  * Optional params:
+ *   $mayModifyGlobal       bool    defaults to $mayModify
+ *   $mayModifyLocal        bool    defaults to $mayModify
  *   $headerEyebrow         string  small uppercase label (default "Galaxies")
  *   $title                 string  modal title (default "Edit Galaxy Clusters")
  *   $description           string  one line under the title
@@ -27,6 +29,8 @@ App::uses('IndexPicker', 'Tools');
 
 $headerEyebrow = $headerEyebrow ?? __('Galaxies');
 $reloadHook    = $reloadHook ?? '';
+$mayModifyGlobal = isset($mayModifyGlobal) ? (bool)$mayModifyGlobal : (bool)$mayModify;
+$mayModifyLocal  = isset($mayModifyLocal)  ? (bool)$mayModifyLocal  : (bool)$mayModify;
 
 $postUrl   = h($saveUrl);
 
@@ -100,6 +104,8 @@ $browser = [
     var postUrl    = <?= json_encode($postUrl) ?>;
     var uid        = <?= json_encode($uid) ?>;
     var reloadHook = <?= json_encode($reloadHook) ?>;
+    var mayModifyGlobal = <?= json_encode($mayModifyGlobal) ?>;
+    var mayModifyLocal  = <?= json_encode($mayModifyLocal) ?>;
     var browserCfg = <?= json_encode($browser, JSON_HEX_TAG | JSON_HEX_AMP | JSON_UNESCAPED_UNICODE) ?>;
     var browserAssets = <?= $this->element('genericElementsBS5/Modals/index_filter_browser_assets', ['extraCss' => ['misp-matrix']]) ?>;
     var root       = document.getElementById(uid + '-picker');
@@ -166,24 +172,30 @@ $browser = [
             el.querySelectorAll('.hg-unit[data-cluster-id]').forEach(function (unit) {
                 var c = byId[unit.getAttribute('data-cluster-id')];
                 if (!c) { return; }
+                var canModifySide = side === 'global' ? mayModifyGlobal : mayModifyLocal;
+                var canMoveToOther = canModifySide && (other === 'global' ? mayModifyGlobal : mayModifyLocal);
                 unit.title = labels.showWhere;
                 unit.style.cursor = 'pointer';
                 unit.addEventListener('click', function () {
                     if (browser) { browser.reveal(c.tag_name); }
                 });
-                unit.appendChild(chipButton(
-                    '<i class="fas ' + (side === 'global' ? 'fa-user' : 'fa-globe') + '"></i>',
-                    side === 'global' ? labels.makeLocal : labels.makeGlobal,
-                    function () {
+                if (canMoveToOther) {
+                    unit.appendChild(chipButton(
+                        '<i class="fas ' + (side === 'global' ? 'fa-user' : 'fa-globe') + '"></i>',
+                        side === 'global' ? labels.makeLocal : labels.makeGlobal,
+                        function () {
+                            delete picked[side][c.tag_name];
+                            if (!picked[other][c.tag_name]) { picked[other][c.tag_name] = c; }
+                            changed();
+                        }
+                    ));
+                }
+                if (canModifySide) {
+                    unit.appendChild(chipButton('&times;', labels.remove, function () {
                         delete picked[side][c.tag_name];
-                        if (!picked[other][c.tag_name]) { picked[other][c.tag_name] = c; }
                         changed();
-                    }
-                ));
-                unit.appendChild(chipButton('&times;', labels.remove, function () {
-                    delete picked[side][c.tag_name];
-                    changed();
-                }));
+                    }));
+                }
             });
         });
     }
@@ -195,15 +207,20 @@ $browser = [
 
     function onToggle(row, on) {
         if (on) {
-            picked.global[row.value] = {
-                id: row.id,
-                name: row.label,
-                galaxy: row.style && row.style.galaxy ? row.style.galaxy : '',
-                tag_name: row.value
-            };
+            if (!picked.global[row.value] && !picked.local[row.value]) {
+                var side = mayModifyGlobal ? 'global' : 'local';
+                if (side === 'global' ? mayModifyGlobal : mayModifyLocal) {
+                    picked[side][row.value] = {
+                        id: row.id,
+                        name: row.label,
+                        galaxy: row.style && row.style.galaxy ? row.style.galaxy : '',
+                        tag_name: row.value
+                    };
+                }
+            }
         } else {
-            delete picked.global[row.value];
-            delete picked.local[row.value];
+            if (mayModifyGlobal) { delete picked.global[row.value]; }
+            if (mayModifyLocal)  { delete picked.local[row.value]; }
         }
         changed();
     }

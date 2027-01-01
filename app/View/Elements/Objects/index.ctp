@@ -27,7 +27,7 @@ $canEdit = isset($event)
 // Tag/galaxy "+" buttons on object attributes follow the event's tag-modify
 // rights (galaxy clusters are attached as tags, so they share the permission).
 $canTagObj = isset($event)
-    ? $this->Acl->canModifyTag($event)
+    ? $this->Acl->canModifyTag($event, true)
     : false;
 
 $_enrichmentEnabled = (bool)Configure::read('Plugin.Enrichment_services_enable');

@@ -84,7 +84,7 @@ $attributes = AttributeLanes::attach($attributes ?? [], $me, $model);
 
 $canTagAttr = false;
 if (empty($show_event_id) && !empty($event['Event']['id'])) {
-    $canTagAttr = $this->Acl->canModifyTag($event);
+    $canTagAttr = $this->Acl->canModifyTag($event, true);
 }
 
 // In an extended / extending view a row may belong to an event you cannot

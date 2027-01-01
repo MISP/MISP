@@ -17,6 +17,8 @@ echo $this->element('genericElementsBS5/Modals/tag_picker', [
     'tagCollections'    => $tagCollections,
     'currentGlobalTags' => $currentGlobalTags,
     'currentLocalTags'  => $currentLocalTags,
-    'mayModify'         => true,
+    'mayModify'         => $mayModify,
+    'mayModifyGlobal'   => $mayModifyGlobal,
+    'mayModifyLocal'    => $mayModifyLocal,
     'subject'           => 'attributes',
 ]);
