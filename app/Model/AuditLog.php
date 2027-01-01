@@ -12,8 +12,6 @@ require_once __DIR__ . '/../Lib/Tools/AuditLogRetentionPolicy.php';
  */
 class AuditLog extends AppModel
 {
-    const RETENTION_SETTING = AuditLogRetentionPolicy::SETTING;
-    const MAX_RETENTION_DAYS = AuditLogRetentionPolicy::MAX_DAYS;
     private const RETENTION_BATCH_SIZE = 10000;
 
     const BROTLI_HEADER = "\xce\xb2\xcf\x81";
@@ -390,11 +388,6 @@ class AuditLog extends AppModel
         }
     }
 
-    public static function parseRetentionDays($value): int
-    {
-        return AuditLogRetentionPolicy::parseDays($value);
-    }
-
     /**
      * Delete expired audit records using independent batch transactions.
      */
@@ -402,7 +395,7 @@ class AuditLog extends AppModel
     {
         $deleted = 0;
         $cutoff = null;
-        $days = self::parseRetentionDays($days);
+        $days = AuditLogRetentionPolicy::parseDays($days);
         if ($days === 0) {
             return 0;
         }

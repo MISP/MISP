@@ -12,7 +12,6 @@ class AuditLogRetentionTaskTest extends TestCase
     {
         class_alias(RetentionTaskApp::class, 'App');
         class_alias(RetentionTaskModel::class, 'AppModel');
-        require_once __DIR__ . '/../Model/AuditLog.php';
         require_once __DIR__ . '/../Model/Task.php';
     }
 
@@ -98,7 +97,6 @@ class AuditLogRetentionTaskTest extends TestCase
         $this->assertSame(['enforceLogRetention', 42], $shell->queue->args);
         $this->assertSame(42, $shell->Task->saved['last_job_id']);
     }
-
 }
 
 class RetentionTaskApp

@@ -6365,7 +6365,7 @@ class Server extends AppModel
                 ),
                 'audit_log_retention_days' => [
                     'level' => self::SETTING_OPTIONAL,
-                    'description' => __('Permanently delete database audit logs older than the configured number of calendar days. A positive value creates and enables a daily scheduled task when saved; edit its schedule in Administration. Zero disables deletion and deletes the scheduled task; maximum %s days. Requires the audit log creation timestamp index and a completed log-table upgrade. Historical event changes may become unavailable.', AuditLogRetentionPolicy::MAX_DAYS),
+                    'description' => __('Permanently delete database audit logs older than the configured number of calendar days. Back up required audit records before enabling; historical event changes may become unavailable. A positive value creates and enables a daily scheduled task; zero disables deletion and removes the task (a running job may finish). Maximum %s days. Older installations may require a log-table upgrade first.', AuditLogRetentionPolicy::MAX_DAYS),
                     'value' => 0,
                     'test' => 'testLogRetentionDays',
                     'afterHook' => 'auditLogRetentionAfterHook',

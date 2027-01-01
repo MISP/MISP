@@ -850,7 +850,6 @@ class AdminShell extends AppShell
             $this->_stop(1);
             return;
         }
-
     }
 
     private function recordAuditRetentionOutcome(int $days, string $cutoff, int $deleted, ?int $jobId, bool $success): void

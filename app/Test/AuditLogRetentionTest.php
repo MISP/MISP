@@ -24,11 +24,11 @@ class AuditLogRetentionTest extends TestCase
     public function testValidation(): void
     {
         foreach ([0, '0', 1, '1825', 1825] as $valid) {
-            $this->assertSame((int)$valid, AuditLog::parseRetentionDays($valid));
+            $this->assertSame((int)$valid, AuditLogRetentionPolicy::parseDays($valid));
         }
         foreach ([null, true, false, -1, 1826, 1.0, '1.5', '1e2', ' 1', '01', '', []] as $invalid) {
             try {
-                AuditLog::parseRetentionDays($invalid);
+                AuditLogRetentionPolicy::parseDays($invalid);
                 $this->fail('Invalid retention accepted.');
             } catch (InvalidArgumentException $e) {
                 $this->assertNotEmpty($e->getMessage());
