@@ -2,7 +2,7 @@ name: Log retention
 
 on:
   push:
-    branches: ['feature/log-retention-3.0', '3.0']
+    branches: ['3.0']
   pull_request:
     branches: ['3.0']
 

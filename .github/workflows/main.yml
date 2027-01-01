@@ -6,7 +6,7 @@ name: misp
 # events but only for the 2.4 and develop branches
 on:
   push:
-    branches: [ 'feature/log-retention-3.0', '2.5', '3.0', develop, '2.4', '2.4-develop', misp-stix, taxii, ondemandcorr, attribute_filter_pipeline, crud_refactor, templating, mps-ldapauth-revamp]
+    branches: [ '2.5', '3.0', develop, '2.4', '2.4-develop', misp-stix, taxii, ondemandcorr, attribute_filter_pipeline, crud_refactor, templating, mps-ldapauth-revamp]
   pull_request:
     branches: [ '2.5', '3.0', develop, '2.4', '2.4-develop', misp-stix]
 
