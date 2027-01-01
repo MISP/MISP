@@ -166,7 +166,7 @@ foreach (['attribution', 'behaviour', 'classification', 'confidence', 'clusters'
     }
 }
 $labelCount = $tagCount + $clusterCount;
-$mayModifyTags = !$readOnly && ($this->Acl->canModifyTag($event) || !empty($isSiteAdmin));
+$mayModifyTags = !$readOnly && ($this->Acl->canModifyTag($event, true) || !empty($isSiteAdmin));
 // Anyone who may add at least a local tag may accept AI suggestions.
 $aiTagsUrl = !$readOnly && Configure::read('Plugin.AI_services_enable')
     && $this->Acl->canModifyTag($event, true)

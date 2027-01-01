@@ -2944,9 +2944,11 @@ class AttributesController extends AppController
         if (empty($attribute)) {
             throw new NotFoundException(__('Invalid attribute'));
         }
-        $mayModify    = $this->__canModifyTag($attribute);
-        $attributeId  = (int)$attribute['Attribute']['id'];
-        $eventId      = (int)$attribute['Attribute']['event_id'];
+        $mayModifyGlobal = $this->__canModifyTag($attribute, false);
+        $mayModifyLocal  = $this->__canModifyTag($attribute, true);
+        $mayModify       = $mayModifyGlobal || $mayModifyLocal;
+        $attributeId     = (int)$attribute['Attribute']['id'];
+        $eventId         = (int)$attribute['Attribute']['event_id'];
 
         /* ── POST: apply the desired tag state ── */
         if ($this->request->is('post')) {
@@ -2980,10 +2982,10 @@ class AttributesController extends AppController
                 }
             }
 
-            $toAddGlobal    = array_diff($desiredGlobal, array_keys($currentGlobal));
-            $toAddLocal     = array_diff($desiredLocal,  array_keys($currentLocal));
-            $toRemoveGlobal = array_diff(array_keys($currentGlobal), $desiredGlobal);
-            $toRemoveLocal  = array_diff(array_keys($currentLocal),  $desiredLocal);
+            $toAddGlobal    = $mayModifyGlobal ? array_diff($desiredGlobal, array_keys($currentGlobal)) : [];
+            $toAddLocal     = $mayModifyLocal  ? array_diff($desiredLocal,  array_keys($currentLocal))  : [];
+            $toRemoveGlobal = $mayModifyGlobal ? array_diff(array_keys($currentGlobal), $desiredGlobal) : [];
+            $toRemoveLocal  = $mayModifyLocal  ? array_diff(array_keys($currentLocal),  $desiredLocal)  : [];
 
             $AttributeTag = $this->MispAttribute->AttributeTag;
             $attachable = $AttributeTag->Tag->attachableTagIdsForUser(
@@ -3053,6 +3055,8 @@ class AttributesController extends AppController
         $this->set('currentLocalTags',  $currentLocalTags);
         $this->set('attributeId',       $attributeId);
         $this->set('mayModify',         $mayModify);
+        $this->set('mayModifyGlobal',   $mayModifyGlobal);
+        $this->set('mayModifyLocal',    $mayModifyLocal);
         $this->layout = false;
     }
 
@@ -3090,8 +3094,10 @@ class AttributesController extends AppController
         if (empty($attribute)) {
             throw new NotFoundException(__('Invalid attribute'));
         }
-        $mayModify   = $this->__canModifyTag($attribute);
-        $attributeId = (int)$attribute['Attribute']['id'];
+        $mayModifyGlobal = $this->__canModifyTag($attribute, false);
+        $mayModifyLocal  = $this->__canModifyTag($attribute, true);
+        $mayModify       = $mayModifyGlobal || $mayModifyLocal;
+        $attributeId     = (int)$attribute['Attribute']['id'];
 
         /* Current galaxy clusters attached to the attribute, split by locality */
         $clustersByTagId = $this->_clustersByTagId(
@@ -3144,10 +3150,10 @@ class AttributesController extends AppController
                 array_map('intval',
                     (array)($this->request->data['local_ids'] ?? [])))));
 
-            $toAddGlobal    = array_diff($desiredGlobal, $currentGlobalIds);
-            $toAddLocal     = array_diff($desiredLocal,  $currentLocalIds);
-            $toRemoveGlobal = array_diff($currentGlobalIds, $desiredGlobal);
-            $toRemoveLocal  = array_diff($currentLocalIds,  $desiredLocal);
+            $toAddGlobal    = $mayModifyGlobal ? array_diff($desiredGlobal, $currentGlobalIds) : [];
+            $toAddLocal     = $mayModifyLocal  ? array_diff($desiredLocal,  $currentLocalIds)  : [];
+            $toRemoveGlobal = $mayModifyGlobal ? array_diff($currentGlobalIds, $desiredGlobal) : [];
+            $toRemoveLocal  = $mayModifyLocal  ? array_diff($currentLocalIds,  $desiredLocal)  : [];
 
             $this->loadModel('Galaxy');
             try {
@@ -3203,6 +3209,8 @@ class AttributesController extends AppController
         $this->set('currentLocalClusters',  $currentLocalClusters);
         $this->set('attributeId',           $attributeId);
         $this->set('mayModify',             $mayModify);
+        $this->set('mayModifyGlobal',       $mayModifyGlobal);
+        $this->set('mayModifyLocal',        $mayModifyLocal);
         $this->layout = false;
     }
 
@@ -3225,12 +3233,21 @@ class AttributesController extends AppController
         $carried = $this->__carriedTags($attributes);
 
         if (!$this->request->is('post')) {
+            $mayModifyGlobal = false;
+            $mayModifyLocal  = false;
+            foreach ($attributes as $attribute) {
+                $mayModifyGlobal = $mayModifyGlobal || $this->__canModifyTag($attribute, false);
+                $mayModifyLocal  = $mayModifyLocal  || $this->__canModifyTag($attribute, true);
+            }
             $this->loadModel('TagCollection');
             $this->set('tagCollections', $this->TagCollection->pickerList($user));
             $total = count($attributes);
             $this->set('currentGlobalTags', $this->__carriedEntries($carried[0], $total));
             $this->set('currentLocalTags', $this->__carriedEntries($carried[1], $total));
             $this->set('selectionIds', array_keys($attributes));
+            $this->set('mayModify', $mayModifyGlobal || $mayModifyLocal);
+            $this->set('mayModifyGlobal', $mayModifyGlobal);
+            $this->set('mayModifyLocal', $mayModifyLocal);
             $this->layout = false;
             return;
         }
@@ -3325,10 +3342,19 @@ class AttributesController extends AppController
         $carried = $this->__carriedClusters($attributes, $user);
 
         if (!$this->request->is('post')) {
+            $mayModifyGlobal = false;
+            $mayModifyLocal  = false;
+            foreach ($attributes as $attribute) {
+                $mayModifyGlobal = $mayModifyGlobal || $this->__canModifyTag($attribute, false);
+                $mayModifyLocal  = $mayModifyLocal  || $this->__canModifyTag($attribute, true);
+            }
             $total = count($attributes);
             $this->set('currentGlobalClusters', $this->__carriedEntries($carried[0], $total));
             $this->set('currentLocalClusters', $this->__carriedEntries($carried[1], $total));
             $this->set('selectionIds', array_keys($attributes));
+            $this->set('mayModify', $mayModifyGlobal || $mayModifyLocal);
+            $this->set('mayModifyGlobal', $mayModifyGlobal);
+            $this->set('mayModifyLocal', $mayModifyLocal);
             $this->layout = false;
             return;
         }

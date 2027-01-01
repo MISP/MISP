@@ -15,6 +15,8 @@
  *   $currentLocalTags  [{id, name, colour, local_only, tag_name}, ...]  pre-selected (local)
  *   $mayModify         bool
  * Optional params:
+ *   $mayModifyGlobal   bool    defaults to $mayModify
+ *   $mayModifyLocal    bool    defaults to $mayModify
  *   $headerEyebrow     string  small uppercase label (default "Tags")
  *   $title             string  modal title (default "Edit Tags")
  *   $description       string  one line under the title
@@ -34,6 +36,8 @@ App::uses('IndexPicker', 'Tools');
 
 $headerEyebrow = $headerEyebrow ?? __('Tags');
 $reloadHook    = $reloadHook ?? '';
+$mayModifyGlobal = isset($mayModifyGlobal) ? (bool)$mayModifyGlobal : (bool)$mayModify;
+$mayModifyLocal  = isset($mayModifyLocal)  ? (bool)$mayModifyLocal  : (bool)$mayModify;
 
 $postUrl   = h($saveUrl);
 
@@ -107,6 +111,8 @@ $browser = [
     var postUrl    = <?= json_encode($postUrl) ?>;
     var uid        = <?= json_encode($uid) ?>;
     var reloadHook = <?= json_encode($reloadHook) ?>;
+    var mayModifyGlobal = <?= json_encode($mayModifyGlobal) ?>;
+    var mayModifyLocal  = <?= json_encode($mayModifyLocal) ?>;
     var browserCfg = <?= json_encode($browser, JSON_HEX_TAG | JSON_HEX_AMP | JSON_UNESCAPED_UNICODE) ?>;
     var browserAssets = <?= $this->element('genericElementsBS5/Modals/index_filter_browser_assets') ?>;
     var root       = document.getElementById(uid + '-picker');
@@ -174,6 +180,8 @@ $browser = [
                 var chip = unit.querySelector('[data-tag-id]');
                 var t = chip ? byId[chip.getAttribute('data-tag-id')] : null;
                 if (!t) { return; }
+                var canModifySide = side === 'global' ? mayModifyGlobal : mayModifyLocal;
+                var canMoveToOther = canModifySide && (other === 'global' ? mayModifyGlobal : mayModifyLocal);
                 unit.title = labels.showWhere;
                 unit.style.cursor = 'pointer';
                 unit.addEventListener('click', function (e) {
@@ -182,7 +190,7 @@ $browser = [
                 });
                 if (t.local_only && side === 'local') {
                     unit.title = labels.localOnly;
-                } else {
+                } else if (canMoveToOther) {
                     unit.appendChild(chipButton(
                         '<i class="fas ' + (side === 'global' ? 'fa-user' : 'fa-globe') + '"></i>',
                         side === 'global' ? labels.makeLocal : labels.makeGlobal,
@@ -193,10 +201,12 @@ $browser = [
                         }
                     ));
                 }
-                unit.appendChild(chipButton('&times;', labels.remove, function () {
-                    delete picked[side][t.tag_name];
-                    changed();
-                }));
+                if (canModifySide) {
+                    unit.appendChild(chipButton('&times;', labels.remove, function () {
+                        delete picked[side][t.tag_name];
+                        changed();
+                    }));
+                }
             });
         });
     }
@@ -208,7 +218,9 @@ $browser = [
 
     function pick(t) {
         if (picked.global[t.tag_name] || picked.local[t.tag_name]) { return; }
-        picked[t.local_only ? 'local' : 'global'][t.tag_name] = t;
+        var side = (t.local_only || !mayModifyGlobal) ? 'local' : 'global';
+        if (side === 'global' ? !mayModifyGlobal : !mayModifyLocal) { return; }
+        picked[side][t.tag_name] = t;
     }
 
     /* A collection row adds its tags, or removes them all once each is picked. */
@@ -228,8 +240,8 @@ $browser = [
             if (on) {
                 pick(t);
             } else {
-                delete picked.global[t.tag_name];
-                delete picked.local[t.tag_name];
+                if (mayModifyGlobal) { delete picked.global[t.tag_name]; }
+                if (mayModifyLocal)  { delete picked.local[t.tag_name]; }
             }
         });
         changed();

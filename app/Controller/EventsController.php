@@ -2336,7 +2336,7 @@ class EventsController extends AppController
             $set['events'][$extensionEventId]['mayModify'] =
                 $this->ACL->canModifyEvent($user, $shell);
             $set['events'][$extensionEventId]['mayModifyTag'] =
-                $this->ACL->canModifyTag($user, $shell);
+                $this->ACL->canModifyTag($user, $shell, true);
         }
 
         $this->set('extended', empty($extended) ? 0 : 1);
@@ -3386,9 +3386,7 @@ class EventsController extends AppController
         );
         $this->set('eventId', $event['Event']['id']);
 
-        $mayModify = $this->__canModifyTag(
-            $event, $user
-        );
+        $mayModify = $this->__canModifyTag($event, true);
         $this->set('mayModify', $mayModify);
         $this->layout = false;
     }
@@ -3428,7 +3426,7 @@ class EventsController extends AppController
         }
 
         $markings = $this->__overviewMarkings($user, $event['EventTag'] ?? []);
-        if ($this->__canModifyTag($event)) {
+        if ($this->__canModifyTag($event, true)) {
             $markings['editUrl'] = $this->baseurl
                 . '/events/editEventTags/' . $event['Event']['id'];
         }
@@ -3467,8 +3465,10 @@ class EventsController extends AppController
         if (empty($event)) {
             throw new NotFoundException(__('Invalid event'));
         }
-        $mayModify = $this->__canModifyEvent($event, $user);
-        $eventId   = (int)$event['Event']['id'];
+        $mayModifyGlobal = $this->__canModifyTag($event, false);
+        $mayModifyLocal  = $this->__canModifyTag($event, true);
+        $mayModify       = $mayModifyGlobal || $mayModifyLocal;
+        $eventId         = (int)$event['Event']['id'];
 
         /* ── POST: apply the desired tag state ── */
         if ($this->request->is('post')) {
@@ -3502,10 +3502,10 @@ class EventsController extends AppController
                 }
             }
 
-            $toAddGlobal    = array_diff($desiredGlobal, array_keys($currentGlobal));
-            $toAddLocal     = array_diff($desiredLocal,  array_keys($currentLocal));
-            $toRemoveGlobal = array_diff(array_keys($currentGlobal), $desiredGlobal);
-            $toRemoveLocal  = array_diff(array_keys($currentLocal),  $desiredLocal);
+            $toAddGlobal    = $mayModifyGlobal ? array_diff($desiredGlobal, array_keys($currentGlobal)) : [];
+            $toAddLocal     = $mayModifyLocal  ? array_diff($desiredLocal,  array_keys($currentLocal))  : [];
+            $toRemoveGlobal = $mayModifyGlobal ? array_diff(array_keys($currentGlobal), $desiredGlobal) : [];
+            $toRemoveLocal  = $mayModifyLocal  ? array_diff(array_keys($currentLocal),  $desiredLocal)  : [];
 
             $attachable = $this->Event->EventTag->Tag->attachableTagIdsForUser(
                 $user, array_merge($toAddGlobal, $toAddLocal));
@@ -3532,7 +3532,8 @@ class EventsController extends AppController
                 $this->Event->EventTag->detachTagFromEvent(
                     $eventId, $tagId, true);
             }
-            if ($toAddGlobal || $toAddLocal || $toRemoveGlobal || $toRemoveLocal) {
+            /* Only global tag changes bump the event */
+            if ($toAddGlobal || $toRemoveGlobal) {
                 $this->Event->touch($eventId);
             }
 
@@ -3576,6 +3577,8 @@ class EventsController extends AppController
         $this->set('currentLocalTags',  $currentLocalTags);
         $this->set('eventId',           $eventId);
         $this->set('mayModify',         $mayModify);
+        $this->set('mayModifyGlobal',   $mayModifyGlobal);
+        $this->set('mayModifyLocal',    $mayModifyLocal);
         $openTaxonomy = $this->request->query['taxonomy'] ?? null;
         $this->set('openTaxonomy', is_string($openTaxonomy) ? $openTaxonomy : null);
         $this->layout = false;
@@ -3889,8 +3892,10 @@ class EventsController extends AppController
         if (empty($event)) {
             throw new NotFoundException(__('Invalid event'));
         }
-        $mayModify = $this->__canModifyEvent($event, $user);
-        $eventId   = (int)$event['Event']['id'];
+        $mayModifyGlobal = $this->__canModifyTag($event, false);
+        $mayModifyLocal  = $this->__canModifyTag($event, true);
+        $mayModify       = $mayModifyGlobal || $mayModifyLocal;
+        $eventId         = (int)$event['Event']['id'];
 
         /* Current galaxy clusters attached to the event, split by locality */
         $galaxyTagNames = [];
@@ -3957,10 +3962,10 @@ class EventsController extends AppController
                 array_map('intval',
                     (array)($this->request->data['local_ids'] ?? [])))));
 
-            $toAddGlobal    = array_diff($desiredGlobal, $currentGlobalIds);
-            $toAddLocal     = array_diff($desiredLocal,  $currentLocalIds);
-            $toRemoveGlobal = array_diff($currentGlobalIds, $desiredGlobal);
-            $toRemoveLocal  = array_diff($currentLocalIds,  $desiredLocal);
+            $toAddGlobal    = $mayModifyGlobal ? array_diff($desiredGlobal, $currentGlobalIds) : [];
+            $toAddLocal     = $mayModifyLocal  ? array_diff($desiredLocal,  $currentLocalIds)  : [];
+            $toRemoveGlobal = $mayModifyGlobal ? array_diff($currentGlobalIds, $desiredGlobal) : [];
+            $toRemoveLocal  = $mayModifyLocal  ? array_diff($currentLocalIds,  $desiredLocal)  : [];
 
             $this->loadModel('Galaxy');
             try {
@@ -4015,6 +4020,8 @@ class EventsController extends AppController
         $this->set('currentLocalClusters',  $currentLocalClusters);
         $this->set('eventId',               $eventId);
         $this->set('mayModify',             $mayModify);
+        $this->set('mayModifyGlobal',       $mayModifyGlobal);
+        $this->set('mayModifyLocal',        $mayModifyLocal);
         $this->layout = false;
     }
 
