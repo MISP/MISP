@@ -582,4 +582,25 @@ class DatasourceCapabilitiesTest extends TestCase
         $this->assertCount(1, $db->executed, 'no sequence to advance for a key that owns none');
     }
 
+    /**
+     * system_settings is keyed by its text column "setting". Cake's describe()
+     * reuses the previous column's nextval() match for a column without a
+     * default, so it maps "setting" to system_settings_id_seq, and setval()
+     * of a sequence to MAX() of a text column fails on PostgreSQL.
+     */
+    public function testCreateLeavesSequencesAloneForATextKey()
+    {
+        $db = new DatasourceTestPostgresObserverExtended();
+        $db->primeSequenceMap('system_settings', 'setting', 'public.system_settings_id_seq');
+        $SystemSetting = new Model('SystemSetting', array('id', 'setting', 'value'), 'system_settings');
+        $SystemSetting->primaryKey = 'setting';
+
+        $this->assertTrue($db->create($SystemSetting, array('setting', 'value'), array('MISP.footermidleft', 'x')));
+        $this->assertSame('MISP.footermidleft', $SystemSetting->id);
+        $this->assertSame(
+            array('INSERT INTO "public"."system_settings" ("setting", "value") VALUES (\'MISP.footermidleft\', \'x\')'),
+            $db->executed
+        );
+    }
+
 }

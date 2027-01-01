@@ -355,7 +355,17 @@ class PostgresObserverExtended extends Postgres
     {
         $named = $fields === null ? array_keys((array)$Model->data) : $fields;
         $created = parent::create($Model, $fields, $values);
-        if ($created && in_array($Model->primaryKey, $named, true)) {
+        // Only an integer key can own a sequence; Cake's describe() can map a
+        // text key such as system_settings.setting to the id column's one.
+        if (
+            $created &&
+            in_array($Model->primaryKey, $named, true) &&
+            in_array(
+                $Model->getColumnType($Model->primaryKey),
+                ['integer', 'smallinteger', 'tinyinteger', 'biginteger'],
+                true
+            )
+        ) {
             $this->advanceSequencePastMax($this->fullTableName($Model, false, false), $Model->primaryKey);
         }
         return $created;
