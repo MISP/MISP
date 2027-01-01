@@ -413,7 +413,7 @@ jobs:
           node --version
           node --test app/Test/js/*.test.mjs
           . ./venv/bin/activate
-          python -m pytest -v -rs tests/test_yara_comment_out.py tests/test_yara_permissive_plyara.py
+          python -m pytest -v -rs tests/test_yara_*.py
           deactivate
 
       - name: Clone test files
