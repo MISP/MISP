@@ -10,6 +10,7 @@ App::uses('BlowfishConstantPasswordHasher', 'Controller/Component/Auth');
 App::uses('BetterCakeEventManager', 'Tools');
 App::uses('MispTheme', 'Lib/MispTheme');
 App::uses('CakeCacheTool', 'Tools');
+App::uses('AttachmentTool', 'Tools');
 
 /**
  * Application Controller
@@ -183,6 +184,12 @@ class AppController extends Controller
         }
 
         $this->_setupDatabaseConnection();
+
+        try {
+            (new AttachmentTool())->syncImagesFromS3();
+        } catch (Throwable $e) {
+            $this->log('Could not sync logos from S3: ' . $e->getMessage());
+        }
 
         $this->set('debugMode', Configure::read('debug') >= 1 ? 'debugOn' : 'debugOff');
         $isAjax = $this->request->is('ajax');

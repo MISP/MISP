@@ -2,6 +2,8 @@
 App::uses('AppController', 'Controller');
 App::uses('OrganisationRailCards', 'Tools/RailCards');
 App::uses('ComplexQueryTool', 'Tools');
+App::uses('AttachmentTool', 'Tools');
+App::uses('FileAccessTool', 'Tools');
 
 /**
  * @property Organisation $Organisation
@@ -738,7 +740,9 @@ class OrganisationsController extends AppController
             }
 
             if (!empty($tmp_name) && is_uploaded_file($tmp_name)) {
-                return move_uploaded_file($tmp_name, APP . 'files/img/orgs/' . $filename);
+                $path = APP . 'files/img/orgs/' . $filename;
+                (new AttachmentTool())->saveImageToS3($path, FileAccessTool::readFromFile($tmp_name));
+                return move_uploaded_file($tmp_name, $path);
             }
         }
 
