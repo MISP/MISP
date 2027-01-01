@@ -146,6 +146,9 @@ class JSONConverterTool
         if (isset($event['errors'])) {
             $result = array_merge($result, array('errors' => $event['errors']));
         }
+        if (isset($event['stix_conversion'])) {
+            $result['stix_conversion'] = $event['stix_conversion'];
+        }
         if ($raw) {
             return $result;
         }
@@ -182,11 +185,13 @@ class JSONConverterTool
                 yield ($firstKey === $key ? '' : ',') . json_encode($key) . ":" . json_encode($value, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
             }
         }
-        if (isset($event['errors'])) {
-            yield '},"errors":' . json_encode($event['errors'], JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES) . '}';
-        } else {
-            yield "}}";
+        yield '}';
+        foreach (['errors', 'stix_conversion'] as $field) {
+            if (isset($event[$field])) {
+                yield ',"' . $field . '":' . JsonTool::encode($event[$field]);
+            }
         }
+        yield '}';
     }
 
     /**
