@@ -103,6 +103,7 @@ Scroll down to near the bottom of the page and add in the following configuratio
     'misp_orgadmin' => 'Misp Org Admins', // The AD group for MISP administrators
     'misp_siteadmin' => 'Misp Site Admins', // The AD group for MISP site administrators
     'check_ad_groups' => true, // Should we check if the user belongs to one of the above AD groups?
+    'check_nested_groups' => false, // Should membership through nested AD groups count too?
     'auth_property_name' => 'userPrincipalName' // The name of the property to use for authentication. The value must be either 'mail' or 'userPrincipalName'
   ),
 ```
@@ -112,6 +113,8 @@ Add the information we made a note of earlier when creating the `App Registratio
 ![AadAuth.configuration](.images/Picture38.png)
 
 All fields need to match explicitly without any leading or trailing whitespace, if you added the groups these are case-sensitive.
+
+By default only direct members of the AD groups can log in. Set `check_nested_groups` to `true` to also accept users who are in one of these groups through another group. Everyone in a nested group then gets access, so check the members of the nested groups first.
 
 ### Disable users password change
 By default MISP will still create a password for the user, when enrolling a new user on MISP, uncheck the _"Send credentials automatically"_ checkbox.
