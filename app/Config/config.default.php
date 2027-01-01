@@ -268,7 +268,8 @@ $config = array(
         'misp_user' => 'MISP Users',	// The AD group for MISP users
         'misp_orgadmin' => 'MISP Administrators',	// The AD group for MISP administrators
         'misp_siteadmin' => 'MISP Site Administrators', 	// The AD group for MISP site administrators
-        'check_ad_groups' => true	// Should we check if the user belongs to one of the above AD groups?
+        'check_ad_groups' => true,	// Should we check if the user belongs to one of the above AD groups?
+        'check_nested_groups' => false	// Should membership through nested AD groups count too?
     ),
     */
 );

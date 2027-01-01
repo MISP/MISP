@@ -68,6 +68,13 @@ class AadAuthenticateAuthenticate extends BaseAuthenticate
 	protected static $check_ad_groups;
 
 	/**
+	 * Flag that indicates if membership through nested AD groups counts too
+	 *
+	 * @var bool
+	 */
+	protected static $check_nested_groups;
+
+	/**
 	 * AD group MISP user
 	 *
 	 * @var string
@@ -100,6 +107,7 @@ class AadAuthenticateAuthenticate extends BaseAuthenticate
 		self::$misp_orgadmin =  Configure::read('AadAuth.misp_orgadmin');
 		self::$misp_siteadmin =  Configure::read('AadAuth.misp_siteadmin');
 		self::$check_ad_groups =  Configure::read('AadAuth.check_ad_groups');
+		self::$check_nested_groups =  (bool)Configure::read('AadAuth.check_nested_groups');
 		self::$auth_property_name =  Configure::read('AadAuth.auth_property_name') ?? 'userPrincipalName';
 
 		$this->Log = ClassRegistry::init('Log');
@@ -351,7 +359,8 @@ class AadAuthenticateAuthenticate extends BaseAuthenticate
 		];
 
 		$has_next_page = true;
-		$url = self::$auth_provider_user . "/v1.0/me/memberOf";
+		// memberOf only lists direct memberships, transitiveMemberOf includes nested groups
+		$url = self::$auth_provider_user . (self::$check_nested_groups ? "/v1.0/me/transitiveMemberOf" : "/v1.0/me/memberOf");
 		while ($has_next_page) {
 			$response = ($this->_createHttpSocket())->get($url, array(), $options);
 
@@ -370,6 +379,11 @@ class AadAuthenticateAuthenticate extends BaseAuthenticate
 
 			// Now check if the user has any of the MISP AAD groups enabled
 			foreach ($groupdata["value"] as $group) {
+				// Graph returns a null displayName for objects the app may not read. Such a
+				// value would loosely match a role group that is not configured.
+				if (!isset($group["displayName"]) || $group["displayName"] === "") {
+					continue;
+				}
 				$groupdisplayName = $group["displayName"];
 				if ($groupdisplayName == self::$misp_siteadmin) {
 					return self::$misp_siteadmin;
