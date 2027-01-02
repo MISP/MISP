@@ -492,6 +492,26 @@ class ValueEnrichmentRun extends AppModel
     }
 
     /**
+     * Every organisation's runs of one module: changing a module's
+     * configuration invalidates stored answers produced under the old one.
+     *
+     * @param string $module
+     * @return int Rows deleted
+     */
+    public function purgeModule($module)
+    {
+        $module = (string)$module;
+        if ($module === '') {
+            return 0;
+        }
+        $this->deleteAll(
+            array('ValueEnrichmentRun.module' => $module),
+            false
+        );
+        return $this->getAffectedRows();
+    }
+
+    /**
      * `RUN_RETENTION_DAYS`, raised to fit the longest reuse window any
      * enabled profile declares.
      *

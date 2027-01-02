@@ -5491,6 +5491,13 @@
             return (_enrichStored[itemKey(pair.item)] || {})[pair.module] || null;
         }
 
+        // Only a fresh successful answer can be reused from the store;
+        // errors, timeouts, refusals and empty answers must be re-asked on press.
+        function hasFreshAnswer(pair) {
+            var s = storedFor(pair);
+            return !!(s && s.fresh && s.state === 'ok');
+        }
+
         function storedLabel(module, rows) {
             if (rows.length !== 1) {
                 var held = rows.filter(Boolean).length;
@@ -5513,8 +5520,7 @@
             var ticked = {};
             pairs.forEach(function (p) {
                 (_enrichTypes.profile.ticked[p.item.type] || []).forEach(function (m) { ticked[m] = true; });
-                var s = storedFor(p);
-                if (s && s.fresh) ticked[p.module] = true;
+                if (hasFreshAnswer(p)) ticked[p.module] = true;
             });
             order.sort();
             return {
@@ -5536,10 +5542,10 @@
             var out = new Array(pairs.length), next = 0;
             function worker() {
                 if (next >= pairs.length) return Promise.resolve();
-                var i = next++, p = pairs[i], s = storedFor(p);
+                var i = next++, p = pairs[i];
                 return postJson('/values/enrichmentRun.json', {
                     value: p.item.value, type: p.item.type, module: p.module,
-                    mode: s && s.fresh ? 'stored' : 'press'
+                    mode: hasFreshAnswer(p) ? 'stored' : 'press'
                 }, signal).then(function (r) {
                     out[i] = { pair: p, run: (r && r.run) || {} };
                 }, function (err) {
@@ -5888,7 +5894,7 @@
                     return loadStored(items, signal).then(function () {
                         var picked = pickedModules(narrowing, facetFor(nodes, narrowing));
                         pairs = enrichPairs(nodes, narrowing).filter(function (p) { return picked.indexOf(p.module) !== -1; });
-                        var asked = pairs.filter(function (p) { var s = storedFor(p); return !(s && s.fresh); }).length;
+                        var asked = pairs.filter(function (p) { return !hasFreshAnswer(p); }).length;
                         if (asked > ENRICH_ASK_CAP) {
                             throw new Error(asked + ' module queries would be sent; ' + ENRICH_ASK_CAP
                                 + ' at most per run — untick modules or select fewer nodes.');
@@ -5896,12 +5902,12 @@
                         return runPairs(pairs, signal);
                     }).then(function (answers) {
                         var landed = landEnrichment(answers);
-                        if (!landed.answered && landed.missed.length) throw new Error(landed.missed.join(' · '));
                         var g = ctx && ctx.graph;
-                        if (landed.missed.length && g && g.notifier) g.notifier.warning('Enrichment', landed.missed.join(' · '));
                         // The store now holds what was just asked, so the counts are re-read.
                         pairs.forEach(function (p) { delete _enrichStored[itemKey(p.item)]; });
                         if (g && g.pivots) g.pivots.invalidate(ENRICH_PIVOT, nodes);
+                        if (!landed.answered && landed.missed.length) throw new Error(landed.missed.join(' · '));
+                        if (landed.missed.length && g && g.notifier) g.notifier.warning('Enrichment', landed.missed.join(' · '));
                         return landed.result;
                     });
                 }

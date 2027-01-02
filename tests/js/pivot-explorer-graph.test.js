@@ -3975,10 +3975,58 @@ test('enrich: a run drops the cached counts of what it asked', async () => {
 
 test('enrich: a run where no module answered fails with their reasons', async () => {
     const g = await enrichGraph();
+    const node = IP('8.8.8.8');
     let msg = null;
-    await pivot(g, 'enrich').fetch([IP('8.8.8.8')], { module: ['whois'] }, { graph: g.graph })
+    await pivot(g, 'enrich').fetch([node], { module: ['whois'] }, { graph: g.graph })
         .catch(e => { msg = e.message; });
     eq('the reason is the error', msg, 'whois: Whois local instance address is missing');
+    ok('a failed run still invalidates the Enrich summary', g.graph.pivots.invalidated.includes('enrich'));
+    const before = g.fetchLog.filter(f => /enrichmentStored/.test(f.url)).length;
+    await pivot(g, 'enrich').summarize([node], {}, {});
+    eq('the store is re-read after a failed run', g.fetchLog.filter(f => /enrichmentStored/.test(f.url)).length, before + 1);
+});
+
+test('enrich: fresh stored failures and silent runs are not reused or pre-ticked (#11434)', async () => {
+    const stored = body => JSON.parse(body.body).items.map(i => ({
+        value: i.value, type: i.type,
+        modules: i.value === '8.8.8.8' ? {
+            ipasn: { state: 'ok', ran_at: NOW() - 60, total: 2, fresh: true },
+            whois: { state: 'error', ran_at: NOW() - 60, total: 0, fresh: true },
+            mmdb_lookup: { state: 'timeout', ran_at: NOW() - 60, total: 0, fresh: true },
+            shodan: { state: 'silent', ran_at: NOW() - 60, total: 0, fresh: true },
+        } : {},
+    }));
+    const types = {
+        types: { 'ip-dst': ['ipasn', 'mmdb_lookup', 'whois', 'shodan'] },
+        modules: { ipasn: { format: 'misp_standard' }, mmdb_lookup: { format: 'misp_standard' },
+                   whois: { format: 'simplified' }, shodan: { format: 'misp_standard' } },
+        profile: { ticked: {}, never: {} },
+    };
+    const g = await enrichGraph({ routes: [[/enrichmentTypes/, types], [/enrichmentStored/, stored], [/enrichmentRun/, ENR_RUN]] });
+    const p = pivot(g, 'enrich');
+    const s = await p.summarize([IP('8.8.8.8')], {}, {});
+    const facet = s.facets[0];
+    eq('only a fresh ok answer is pre-ticked, never a fresh error, timeout, or silent run', facet.default, ['ipasn']);
+    await p.fetch([IP('8.8.8.8')], { module: ['ipasn', 'mmdb_lookup', 'whois', 'shodan'] }, { graph: g.graph });
+    const runs = g.fetchLog.filter(f => /enrichmentRun/.test(f.url)).map(f => JSON.parse(f.init.body));
+    eq('fresh ok reads stored; fresh error, timeout, and silent re-query as press',
+       runs.map(x => x.module + ':' + x.mode).sort(),
+       ['ipasn:stored', 'mmdb_lookup:press', 'shodan:press', 'whois:press']);
+});
+
+test('enrich: fresh stored failures count toward the 25-query cap', async () => {
+    const stored = body => JSON.parse(body.body).items.map(i => ({
+        value: i.value, type: i.type,
+        modules: { whois: { state: 'error', ran_at: NOW() - 60, total: 0, fresh: true } },
+    }));
+    const g = await enrichGraph({ routes: [[/enrichmentTypes/, ENR_TYPES], [/enrichmentStored/, stored], [/enrichmentRun/, ENR_RUN]] });
+    const nodes = [];
+    for (let i = 0; i < 26; i++) nodes.push(IP('10.0.1.' + i));
+    let msg = null;
+    await pivot(g, 'enrich').fetch(nodes, { module: ['whois'] }, { graph: g.graph })
+        .catch(e => { msg = e.message; });
+    ok('fresh error rows count as live asks and hit the cap', /^26 module queries would be sent; 25 at most/.test(msg || ''), msg);
+    ok('no module was asked', !g.fetchLog.some(f => /enrichmentRun/.test(f.url)));
 });
 
 test('enrich: over 25 asked pairs is refused before any call (E10)', async () => {
