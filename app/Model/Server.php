@@ -1888,6 +1888,17 @@ class Server extends AppModel
                                 $setting[$flag] = true;
                             }
                         }
+                        if (
+                            $moduleType === 'Enrichment' &&
+                            !in_array($result['name'], ['enabled', 'restrict', 'execution_timeout', 'hover_execution_timeout'], true)
+                        ) {
+                            $setting['afterHook'] = function ($settingName, $value, $oldValue) use ($module) {
+                                if ($value !== $oldValue) {
+                                    $this->purgeModuleEnrichmentRuns($module);
+                                }
+                                return true;
+                            };
+                        }
                         $serverSettings['Plugin'][$moduleType . '_' . $module . '_' .  $result['name']] = $setting;
                     }
                 }
@@ -1908,6 +1919,22 @@ class Server extends AppModel
             }
         }
         return $serverSettings;
+    }
+
+    /**
+     * Drop stored Value Intelligence / Pivot Explorer enrichment runs for a
+     * module whose configuration just changed.
+     *
+     * @param string $module
+     * @return void
+     */
+    protected function purgeModuleEnrichmentRuns($module)
+    {
+        try {
+            ClassRegistry::init('ValueEnrichmentRun')->purgeModule($module);
+        } catch (Exception $e) {
+            $this->logException('Failed to purge stored enrichment runs for module ' . $module, $e);
+        }
     }
 
     private function __serverSettingsRead($serverSettings, $currentSettings)
